@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261128i">
+<link rel="stylesheet" href="css/style.css?v=20261128n">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -31,9 +31,9 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Home</span>
       </a>
-      <button type="button" class="btn btn-primary" id="btn-menu" hidden>
-        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="4" y="13" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13" y="13" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
-        <span>Activities</span>
+      <button type="button" class="btn btn-primary" id="btn-menu" aria-label="Back to the Sensory Room" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 5 3 12l7 7M4 12h17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Sensory Room</span>
       </button>
       <button type="button" class="btn btn-scan" id="btn-scan" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/></svg>
@@ -65,7 +65,7 @@
 
     <div class="play" id="play" role="button" tabindex="0" hidden>
       <canvas id="canvas" aria-hidden="true"></canvas>
-      <p class="hold-hint" id="hold-hint" hidden>Keep holding to go back to the activities</p>
+      <p class="hold-hint" id="hold-hint" hidden>Keep holding to go back to the Sensory Room</p>
     </div>
   </main>
 
@@ -148,7 +148,7 @@
         </select>
       </div>
       <div class="field">
-        <label for="set-hold">Hold the switch to go back to the menu</label>
+        <label for="set-hold">Hold the switch to go back to the Sensory Room</label>
         <select id="set-hold">
           <option value="0">Off</option>
           <option value="2">Hold for 2 seconds</option>
@@ -183,6 +183,16 @@
           <option value="bells">Wind and sleigh bells</option>
         </select>
       </div>
+      <section class="lock-box" aria-labelledby="lock-title">
+        <h3 id="lock-title">Teacher lock</h3>
+        <p class="help-top" id="lock-desc">Hides the Home button, so students stay in the Sensory Room. To turn it off, press and hold the button for 3 seconds.</p>
+        <p class="lock-state" id="lock-state">Teacher lock is off.</p>
+        <button type="button" class="btn lock-btn" id="btn-lock" aria-describedby="lock-desc">
+          <span class="lock-fill" aria-hidden="true"></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><path id="lock-shackle" d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+          <span id="lock-label">Turn on teacher lock</span>
+        </button>
+      </section>
     </div>
   </div>
 </div>
@@ -258,8 +268,8 @@
   </div>
 </div>
 
-<script src="js/config.js?v=20261128i"></script>
-<script src="js/pictures.js?v=20261128i"></script>
-<script src="js/game.js?v=20261128i"></script>
+<script src="js/config.js?v=20261128n"></script>
+<script src="js/pictures.js?v=20261128n"></script>
+<script src="js/game.js?v=20261128n"></script>
 </body>
 </html>

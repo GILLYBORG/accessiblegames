@@ -391,3 +391,29 @@ h1 {
 
 /* Switch scanning button (menu only; the whole bar hides in full screen) */
 .in-activity .btn-scan { display: none; }
+
+/* ---------- Navigation and teacher lock ---------- */
+/* Inside an activity the main button goes back to the Sensory Room; Home is only on the menu. */
+.in-activity #btn-home,
+.teacher-lock #btn-home { display: none; }
+.lock-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 2px solid var(--tile-edge);
+}
+.lock-box h3 { margin: 0; font-size: 1.2rem; }
+.lock-state { margin: 0; font-weight: 700; }
+.lock-btn { position: relative; overflow: hidden; align-self: flex-start; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.lock-btn > svg, .lock-btn > span:not(.lock-fill) { position: relative; }
+.lock-fill {
+  position: absolute;
+  inset: 0;
+  width: 0;
+  background: currentColor;
+  opacity: 0.25;
+  pointer-events: none;
+}
+.lock-btn.is-holding .lock-fill { width: 100%; transition: width var(--lock-hold, 3s) linear; }
