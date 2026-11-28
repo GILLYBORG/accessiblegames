@@ -248,7 +248,7 @@
   // Speech never cuts itself off: a phrase always finishes before the next one starts.
   // If several phrases pile up (lots of quick presses), only the newest waiting one is kept.
   var keepAlive = [];
-  var speaking = false, waiting = null, speakGen = 0;
+  var speaking = false, waiting = null, speakGen = 0, speakingDone = null;
   function voiceOn() { return settings.voice && settings.volume > 0; }
   function speechOk() { return synth && window.SpeechSynthesisUtterance; }
 
@@ -272,10 +272,12 @@
       else list.push(x);
     });
     var i = 0, gen = speakGen;
+    speakingDone = done || null;
     (function next() {
-      if (gen !== speakGen) i = list.length; // hushed: skip the rest
+      if (gen !== speakGen) return; // hushed: hush() already tidied up
       if (i >= list.length) {
         speaking = false;
+        speakingDone = null;
         if (done) done();
         if (waiting) {
           var w = waiting; waiting = null;
@@ -383,11 +385,18 @@
     return clip ? { clip: clip, text: w + "." } : w + ".";
   }
   // Stop talking now (new game, closing the game).
+  // Also used when the student presses the right key: the old "Find S" is no longer
+  // needed, so it stops at once and the next words are not stuck waiting behind it.
   function hush() {
+    var d = speakingDone, w = waiting;
     waiting = null;
+    speakingDone = null;
     speakGen++;
+    speaking = false;
     try { player.pause(); if (player.onended) player.onended(); } catch (e) { /* ignore */ }
     if (synth && (synth.speaking || synth.pending)) { try { synth.cancel(); } catch (e) { /* ignore */ } }
+    if (d) d();
+    if (w && w.done) w.done();
   }
 
   /* ---------- Sound: made in the browser (no files) ---------- */
@@ -721,6 +730,9 @@
   }
 
   function right(c, fromKey) {
+    // Stop the old instruction now. Without this, the next letter waited for the
+    // whole "Find S" to finish and then for the echo, about 2 seconds a key.
+    hush();
     lettersDone++;
     if (wrongs === 0) firstTry++;
     flyToMonster(c);
