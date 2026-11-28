@@ -20,8 +20,9 @@
   };
   var settings = Object.assign({}, defaults, load(SKEY));
   function saveSettings() { store(SKEY, settings); }
-  // Teacher links (not saved): ?mode=quiz|count|build|explore&answer=one|two&wait=10&spin=0|1|2&voice=0&all=1
-  if (params.get("answer") === "one" || params.get("answer") === "two") settings.answer = params.get("answer");
+  // Teacher links (not saved): ?mode=quiz|count|build|explore&answer=one|two|blink&wait=10&spin=0|1|2&voice=0&all=1
+  if (/^(one|two|blink)$/.test(params.get("answer") || "")) settings.answer = params.get("answer");
+  if (settings.answer === "blink" && !window.LongBlink) settings.answer = "two";
   var pw = Number(params.get("wait")); if (pw >= 3 && pw <= 60) settings.wait = pw;
   if (params.get("voice") === "0") settings.voice = false;
   if (params.has("spin") && /^[012]$/.test(params.get("spin"))) settings.spin = Number(params.get("spin"));
@@ -567,15 +568,16 @@
     else if (S.screen === "code") lab.render();
   }
 
-  /* One switch: no press before the wait ends counts as "not yes". */
+  /* One switch or camera: no yes before the wait ends counts as "not yes". */
+  function waitsForYes() { return settings.answer === "one" || settings.answer === "blink"; }
   var waitTimer = null, waitStart = 0, waitRaf = 0;
   function startWait() {
-    if (settings.answer !== "one" || S.phase !== "ask" || !started) return;
+    if (!waitsForYes() || S.phase !== "ask" || !started) return;
     stopWait();
     el.wait.hidden = false;
     waitStart = performance.now();
     var total = settings.wait * 1000;
-    el.waitText.textContent = "Press for yes. Waiting " + settings.wait + " seconds, then it counts as not yes.";
+    el.waitText.textContent = (settings.answer === "blink" ? "Long blink for yes." : "Press for yes.") + " Waiting " + settings.wait + " seconds, then it counts as not yes.";
     (function tick() {
       var p = Math.min(1, (performance.now() - waitStart) / total);
       el.waitFill.style.width = (p * 100).toFixed(1) + "%";
@@ -1130,7 +1132,9 @@
 
   function applySettings() {
     root.classList.toggle("hc", !!settings.contrast);
-    $("field-wait").hidden = settings.answer !== "one";
+    $("field-wait").hidden = !waitsForYes();
+    $("blink-help").hidden = settings.answer !== "blink";
+    syncBlink();
     $("btn-no").hidden = false;
     var w = { faces: "Faces", edges: "Edges", vertices: settings.vword === "corners" ? "Corners" : "Vertices" };
     $("set-vertices").nextElementSibling.textContent = w.vertices;
@@ -1289,6 +1293,63 @@
     if (view.target) view.target.zoom = z; else view.zoom = z;
     if (S.screen === "explore" && S.explore.inspect) S.explore.zoom = z;
   }, { passive: false });
+
+  /* ---------- Long blink camera (../blink/js/longblink.js) ---------- */
+  var blink = null;
+  function blinkStatus(text, kind) {
+    var on = kind === "ready";
+    $("blink-status").textContent = on ? "Watching for a long blink" : text;
+    $("btn-blink-cam").textContent = on ? "Stop camera" : kind === "loading" ? "Starting…" : "Start camera";
+    $("btn-blink-cam").disabled = kind === "loading";
+    if (!on) { $("blink-fill").style.width = "0"; $("blink-hold").style.width = "0"; }
+  }
+  var lastBlinkText = "";
+  function blinkUpdate(st) {
+    $("blink-fill").style.width = Math.round(st.level * 100) + "%";
+    $("blink-fill").classList.toggle("is-closed", st.level >= st.threshold);
+    $("blink-line").style.left = (st.threshold * 100).toFixed(1) + "%";
+    $("blink-hold").style.width = Math.round(st.hold * 100) + "%";
+    $("blink-hold").classList.toggle("is-blocked", st.phase === "blocked");
+    var text = st.phase === "paused" ? "Paused" : !st.face ? "Looking for a face" : st.phase === "blocked" ? "Head moved, not counted" : st.moving ? "Head moving" : st.offPose ? "Head turned away" : st.phase === "holding" ? "Eyes closed…" : "Watching for a long blink";
+    if (text !== lastBlinkText) { lastBlinkText = text; $("blink-status").textContent = text; }
+  }
+  function startBlink() {
+    if (!blink) return;
+    blink.reload();
+    if (!blink.isRunning()) blink.start().catch(function () {});
+  }
+  function syncBlink() {
+    var want = settings.answer === "blink" && !!window.LongBlink;
+    $("blinkbar").hidden = !want;
+    if (want && !blink) {
+      blink = window.LongBlink.create({
+        video: $("blink-video"),
+        onYes: function () { press(true); },
+        onUpdate: blinkUpdate,
+        onStatus: blinkStatus
+      });
+      blink.settings.sound = false; // the game makes its own sound for an answer
+      $("blinkbar").classList.toggle("no-video", blink.settings.showVideo === false);
+    }
+    if (!want && blink && blink.isRunning()) blink.stop();
+  }
+  $("btn-blink-cam").addEventListener("click", function () {
+    if (!blink) return;
+    if (blink.isRunning()) blink.stop(); else startBlink();
+  });
+  // The camera starts with the first tap or key (browsers ask for camera permission once).
+  ["click", "keydown"].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      if (settings.answer !== "blink" || !blink || blink.isRunning() || e.target === $("btn-blink-cam")) return;
+      if (blinkTried) return;
+      blinkTried = true; startBlink();
+    }, true);
+  });
+  var blinkTried = false;
+  $("set-answer").addEventListener("change", function () {
+    // Runs before the settings code saves the choice, so wait a moment.
+    setTimeout(function () { if (settings.answer === "blink") { blinkTried = true; startBlink(); } }, 0);
+  });
 
   /* ---------- Start ---------- */
   applySettings();

@@ -33,6 +33,7 @@ Video-game feel: 10 points per right answer, 5 dots per level, and each new leve
 
 - `?mode=quiz` / `count` / `build` / `explore` / `code` opens that game straight away
 - `&answer=one&wait=8` one switch, 8 second wait
+- `&answer=blink` long blink camera: a long blink is yes, no blink before the wait is not yes (calibrate on the Blink Yes page, `../blink/`)
 - `&vword=corners` says corners instead of vertices
 - `&spin=0` shape stays still (`1` slow, `2` medium)
 - `&all=1` all shapes unlocked

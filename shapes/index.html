@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261126b">
+<link rel="stylesheet" href="css/style.css?v=20261128a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101a30">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -89,6 +89,16 @@
     </section>
   </main>
 
+  <div class="blinkbar" id="blinkbar" hidden>
+    <div class="blink-cam" aria-hidden="true"><video id="blink-video" playsinline muted autoplay></video></div>
+    <div class="blink-meter" aria-hidden="true">
+      <div class="blink-track"><div class="blink-fill" id="blink-fill"></div><div class="blink-line" id="blink-line"></div></div>
+      <div class="blink-track blink-hold"><div class="blink-fill hold" id="blink-hold"></div></div>
+    </div>
+    <p class="blink-status" id="blink-status" role="status" aria-live="polite">Camera off</p>
+    <button type="button" class="btn" id="btn-blink-cam">Start camera</button>
+  </div>
+
   <div class="answers" id="answers">
     <button type="button" class="answer yes" id="btn-yes">
       <svg aria-hidden="true" viewBox="0 0 48 48"><path d="M11 25l9 9 17-19" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -123,9 +133,11 @@
           <select id="set-answer" aria-describedby="answer-desc">
             <option value="two">Yes and Not yes buttons (or two switches)</option>
             <option value="one">One switch: no press means not yes</option>
+            <option value="blink">Camera: a long blink is yes, no blink means not yes</option>
           </select>
         </div>
-        <p class="help" id="answer-desc">With one switch, any press is Yes. If nobody presses before the wait runs out, it counts as Not yes and the next choice comes.</p>
+        <p class="help" id="answer-desc">With one switch, any press is Yes. If nobody presses before the wait runs out, it counts as Not yes and the next choice comes. With the camera, a long blink is Yes in the same way, and the adult can still press Yes, Not yes or Undo answer.</p>
+        <p class="help" id="blink-help" hidden>Set the hold time and sensitivity, and calibrate, on the <a href="../blink/" target="_blank" rel="noopener">Blink Yes page</a>. This game uses the same settings. The camera picture stays on this device and is never saved.</p>
         <div class="field" id="field-wait">
           <label for="set-wait">Wait before "not yes": <span id="wait-out"></span></label>
           <input type="range" id="set-wait" min="3" max="30" step="1">
@@ -221,7 +233,8 @@
   </div>
 </div>
 
+<script src="../blink/js/longblink.js?v=20261128a"></script>
 <script src="js/codelab.js?v=20261126b"></script>
-<script src="js/game.js?v=20261126b"></script>
+<script src="js/game.js?v=20261128a"></script>
 </body>
 </html>
