@@ -697,6 +697,25 @@
   });
 
   /* ---------- Toolbar ---------- */
+  // The Switch scanning button on the games menu does the same as the Settings toggle.
+  var btnScan = $("btn-scan");
+  function showScanButton() {
+    btnScan.setAttribute("aria-pressed", settings.scan ? "true" : "false");
+    $("scan-state").textContent = settings.scan ? "On" : "Off";
+    $("set-scan").checked = !!settings.scan;
+    renderHud();
+  }
+  btnScan.addEventListener("click", function () {
+    setSetting("scan", !settings.scan); showScanButton();
+    stopScan();
+    if (settings.scan) {
+      announce("Switch scanning on. Press your switch when your game lights up.");
+      setTimeout(function () { if (settings.scan && !scanTimer) startScan(); }, 1200);
+    } else {
+      announce("Switch scanning off.");
+    }
+  });
+  showScanButton();
   $("btn-menu").addEventListener("click", function () { showMenu(false); });
   $("btn-settings").addEventListener("click", function (e) { showPanel("panel-settings", e.currentTarget, e.detail === 0); });
   $("btn-results").addEventListener("click", function (e) { renderResults(); showPanel("panel-results", e.currentTarget, e.detail === 0); });
@@ -809,7 +828,7 @@
     sel("set-help", "help", true); chk("set-saywhere", "sayWhere"); sel("set-moveon", "moveOn", true); chk("set-anytap", "anyTap");
     sel("set-path", "path", false, restartFollow); rng("set-speed", "speed"); chk("set-stops", "stops");
     chk("set-switchfinds", "switchFinds"); sel("set-dwell", "dwell", true); rng("set-gap", "gap");
-    sel("set-hold", "hold", true); chk("set-scan", "scan"); sel("set-scan-speed", "scanSeconds", true);
+    sel("set-hold", "hold", true); chk("set-scan", "scan", showScanButton); sel("set-scan-speed", "scanSeconds", true);
     chk("set-voice", "voice"); rng("set-rate", "rate"); chk("set-sounds", "sounds"); rng("set-volume", "volume");
     chk("set-count", "count");
   }

@@ -190,3 +190,7 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 @media (forced-colors: active) {
   .card.is-scan { outline: 6px solid Highlight; }
 }
+
+/* Switch scanning button (menu only; the whole bar hides in full screen) */
+.in-activity .btn-scan { display: none; }
+.btn-scan[aria-pressed="true"] { background: var(--focus); border-color: var(--focus); color: #000; }
