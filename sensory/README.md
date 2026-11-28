@@ -17,9 +17,14 @@ Everything is drawn and played by the computer, so no pictures or sound files ar
 ## Switch access
 
 - **Menu:** switch scanning is on by default. The activities light up one at a time; press the switch to choose.
-- **Inside an activity:** every switch press makes something happen. Holding the switch for 3 seconds goes back to the menu.
+- **Inside an activity:** every switch press makes something happen. Holding the switch for 3 seconds goes back to the Sensory Room menu.
 - iPad Switch Control and VoiceOver also work: the scene is one big button.
 - Settings: scanning on/off and speed, hold time, and "ignore extra presses" for tremor.
+
+## Getting around
+
+- Inside an activity, the blue **Sensory Room** button goes back to the Sensory Room menu. The **Home** button (back to all the games) is only on the Sensory Room menu.
+- **Teacher lock** (bottom of Settings): hides the Home button so students stay in the Sensory Room. One tap turns it on; turning it off needs a 3 second press and hold (touch, mouse, Space or Enter), so it is hard to switch off by accident. It is remembered on the device. A link with `?lock=1` turns it on too.
 
 ## Calm and safe
 

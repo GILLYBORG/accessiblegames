@@ -3143,7 +3143,7 @@
     if (settings.holdSeconds > 0) {
       var extra = current.holdExtra || 0, hold = (settings.holdSeconds + extra) * 1000;
       hintTimer = setTimeout(function () { $("hold-hint").hidden = false; }, extra ? hold - 3000 : Math.min(1000, hold / 2));
-      holdTimer = setTimeout(function () { clearHold(); showMenu(true); announce("Back to the activities."); }, hold);
+      holdTimer = setTimeout(function () { clearHold(); showMenu(true); announce("Back to the Sensory Room."); }, hold);
     }
   });
   function letGo() { clearHold(); if (current && current.hold) current.hold(false); }
@@ -3404,6 +3404,70 @@
       snowSnd.addEventListener("change", function () { settings.snowSound = snowSnd.value; saveSettings(); });
     }
   }
+
+  /* ---------- Teacher lock ---------- */
+  // Hides the Home button so students stay in the Sensory Room.
+  // Turning it on is one tap; turning it off needs a 3 second press and hold,
+  // so a student cannot switch it off by accident. ?lock=1 in a link turns it on.
+  var LOCK_HOLD = 3000;
+  if (params.get("lock") === "1" && !settings.teacherLock) { settings.teacherLock = true; saveSettings(); }
+  var lockBtn = $("btn-lock"), lockTimer = null, ignoreClickUntil = 0;
+  lockBtn.style.setProperty("--lock-hold", (LOCK_HOLD / 1000) + "s");
+  function showLock() {
+    var on = !!settings.teacherLock;
+    root.classList.toggle("teacher-lock", on);
+    $("lock-state").textContent = on ? "Teacher lock is on. Home is hidden." : "Teacher lock is off.";
+    $("lock-label").textContent = on ? "Press and hold to turn off" : "Turn on teacher lock";
+    $("lock-shackle").setAttribute("d", on ? "M8 11V8a4 4 0 0 1 8 0v3" : "M8 11V8a4 4 0 0 1 7.5-2");
+  }
+  function cancelLockHold() {
+    if (!lockTimer) return;
+    clearTimeout(lockTimer); lockTimer = null;
+    lockBtn.classList.remove("is-holding");
+  }
+  function startLockHold() {
+    if (!settings.teacherLock || lockTimer) return;
+    lockBtn.classList.add("is-holding");
+    announce("Keep holding for 3 seconds to turn off the teacher lock.");
+    lockTimer = setTimeout(function () {
+      lockTimer = null;
+      lockBtn.classList.remove("is-holding");
+      settings.teacherLock = false; saveSettings(); showLock();
+      ignoreClickUntil = Infinity; // the click that comes when the finger or key lets go must not lock again
+      announce("Teacher lock off. The Home button is back.");
+    }, LOCK_HOLD);
+  }
+  lockBtn.addEventListener("click", function () {
+    if (Date.now() < ignoreClickUntil) return;
+    if (settings.teacherLock) { // a quick tap does nothing but explain
+      if (!lockTimer) announce("Teacher lock is on. Press and hold for 3 seconds to turn it off.");
+      return;
+    }
+    settings.teacherLock = true; saveSettings(); showLock();
+    announce("Teacher lock on. The Home button is hidden.");
+  });
+  lockBtn.addEventListener("pointerdown", function (e) {
+    if (e.button > 0) return;
+    if (lockBtn.setPointerCapture) { try { lockBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
+    startLockHold();
+  });
+  function letGoLock() {
+    cancelLockHold();
+    if (ignoreClickUntil === Infinity) ignoreClickUntil = Date.now() + 400;
+  }
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) { lockBtn.addEventListener(t, letGoLock); });
+  lockBtn.addEventListener("contextmenu", function (e) { e.preventDefault(); }); // long press on a touch screen
+  lockBtn.addEventListener("keydown", function (e) {
+    if (e.key !== " " && e.key !== "Enter") return;
+    if (!settings.teacherLock) return; // Enter or Space turns it on as a normal click
+    e.preventDefault();
+    if (!e.repeat) startLockHold();
+  });
+  lockBtn.addEventListener("keyup", function (e) {
+    if (e.key === " " || e.key === "Enter") letGoLock();
+  });
+  lockBtn.addEventListener("blur", letGoLock);
+  showLock();
 
   /* ---------- Full screen ---------- */
   function isStandalone() {
