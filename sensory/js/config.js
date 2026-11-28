@@ -6,8 +6,8 @@
  * see "pictures" under Bubbles and Look and Bloom below.
  *
  * Link straight to one activity with ?activity=fish, fireworks, snow, bongo, trails, bubbles, lamp or bloom.
- * Add &calm=1 for calm mode, &dwell=1.5 to turn on eye gaze dwell, or &scan=0
- * to turn off switch scanning on the menu.
+ * Add &calm=1 for calm mode, &dwell=1.5 to turn on eye gaze dwell, or &scan=1
+ * to turn on switch scanning on the menu from the start.
  * Example: .../sensory/?activity=bloom&dwell=1.5
  */
 window.SENSORY_CONFIG = {
@@ -142,7 +142,7 @@ window.SENSORY_CONFIG = {
     size: 1,         // 1 normal, 1.5 big, 2 extra big
     dwell: 0,        // eye gaze dwell in seconds, 0 = off
     switchGap: 0.3,  // seconds to ignore repeat switch presses
-    scan: true,      // switch scanning on the menu (activities light up in turn)
+    scan: false,     // switch scanning on the menu; starts off on each visit, the Switch scanning button turns it on
     scanSeconds: 2,  // how long each activity stays lit
     holdSeconds: 3,  // hold a switch this long inside an activity to go back to the menu (0 = off)
     teacherLock: false, // true hides the Home button so students stay in the Sensory Room (hold 3 s in Settings to turn off)

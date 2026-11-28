@@ -174,11 +174,18 @@
   var KEY = "ag-science-home";
   var settings = { scan: false, speed: 2, talk: false };
   try { var saved = JSON.parse(localStorage.getItem(KEY) || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
-  if (params.has("scan")) settings.scan = params.get("scan") !== "0";
+  // Menu switch scanning starts OFF each time someone lands on the site. Once turned on, it stays on
+  // while moving between the home page and the menus in the same tab (sessionStorage), so a switch
+  // user is not stranded. A link with ?scan=1 turns it on from the start.
+  var MENU_SCAN_KEY = "ag-menu-scan";
+  function readMenuScan() { try { return sessionStorage.getItem(MENU_SCAN_KEY) === "1"; } catch (e) { return false; } }
+  function writeMenuScan(on) { try { sessionStorage.setItem(MENU_SCAN_KEY, on ? "1" : "0"); } catch (e) {} }
+  settings.scan = readMenuScan();
+  if (params.has("scan")) { settings.scan = params.get("scan") !== "0"; writeMenuScan(settings.scan); }
   if (params.has("talk")) settings.talk = params.get("talk") !== "0";
   var sp = parseFloat(params.get("speed"));
   if (sp >= 0.5 && sp <= 10) settings.speed = sp;
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} }
+  function save() { writeMenuScan(settings.scan); try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} }
   function nameOf(card) { return card.querySelector(".name").textContent; }
   var live = document.getElementById("live");
   function announce(text) { live.textContent = ""; setTimeout(function () { live.textContent = text; }, 50); }
@@ -230,7 +237,7 @@
     openCard(cards[scanIndex]);
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Tab" && scanTimer) stopScan(); });
-  window.addEventListener("pageshow", function () { opening = false; showScan(); showTalk(); startScan(); });
+  window.addEventListener("pageshow", function () { opening = false; settings.scan = readMenuScan(); showScan(); showTalk(); startScan(); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) stopScan(); else startScan(); });
 })();
 </script>

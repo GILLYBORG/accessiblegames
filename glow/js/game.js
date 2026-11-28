@@ -24,12 +24,16 @@
     colour: "yellow", shape: "circle", size: 3, pulse: !reduceMotion, bg: "black", extra: 0,
     where: "any", pause: 1, fade: 0.6, help: 8, sayWhere: true, moveOn: 0, anyTap: false,
     path: "side", speed: 2, stops: false,
-    switchFinds: true, dwell: 0, gap: 0.25, hold: 3, scan: true, scanSeconds: 2,
+    switchFinds: true, dwell: 0, gap: 0.25, hold: 3, scan: false, scanSeconds: 2,
     voice: true, rate: 0.9, sounds: true, volume: 70, count: true, fsTipSeen: false
   };
   var saved = load(SKEY);
   var settings = Object.assign({}, defaults, saved);
-  function setSetting(key, value) { settings[key] = value; saved[key] = value; store(SKEY, saved); }
+  function setSetting(key, value) {
+    settings[key] = value;
+    if (key === "scan") { writeMenuScan(value); return; } // menu scanning is not remembered between visits
+    saved[key] = value; store(SKEY, saved);
+  }
 
   var COLOURS = {
     yellow: "#ffe14d", red: "#ff3b30", pink: "#ff5fb4", orange: "#ff9a1f",
@@ -54,8 +58,15 @@
   if (params.has("dwell")) settings.dwell = clamp(parseFloat(params.get("dwell")) || 0, 0, 5);
   if (/^(0|3|8)$/.test(params.get("extra") || "")) settings.extra = Number(params.get("extra"));
   if (params.get("bg") === "navy" || params.get("bg") === "black") settings.bg = params.get("bg");
-  if (params.get("scan") === "0") settings.scan = false;
-  if (params.get("scan") === "1") settings.scan = true;
+  // Menu switch scanning starts OFF each time someone lands on the site. Once turned on, it stays on
+  // while moving between the home page and the menus in the same tab (sessionStorage), so a switch
+  // user is not stranded. A link with ?scan=1 turns it on from the start.
+  var MENU_SCAN_KEY = "ag-menu-scan";
+  function readMenuScan() { try { return sessionStorage.getItem(MENU_SCAN_KEY) === "1"; } catch (e) { return false; } }
+  function writeMenuScan(on) { try { sessionStorage.setItem(MENU_SCAN_KEY, on ? "1" : "0"); } catch (e) {} }
+  settings.scan = readMenuScan();
+  if (params.get("scan") === "0") { settings.scan = false; writeMenuScan(false); }
+  if (params.get("scan") === "1") { settings.scan = true; writeMenuScan(true); }
   if (params.get("voice") === "0") settings.voice = false;
 
   /* ---------- Colours ---------- */
@@ -716,6 +727,11 @@
     }
   });
   showScanButton();
+  window.addEventListener("pageshow", function (e) { // coming Back from another page
+    if (!e.persisted) return;
+    settings.scan = readMenuScan(); showScanButton();
+    if (!mode) startScan();
+  });
   $("btn-menu").addEventListener("click", function () { showMenu(false); });
   $("btn-settings").addEventListener("click", function (e) { showPanel("panel-settings", e.currentTarget, e.detail === 0); });
   $("btn-results").addEventListener("click", function (e) { renderResults(); showPanel("panel-results", e.currentTarget, e.detail === 0); });
