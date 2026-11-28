@@ -1,0 +1,43 @@
+# Blink Yes
+
+A long blink means yes. The page uses the device camera to see when the eyes stay closed
+for longer than a normal blink, and shows a big YES with a chime. Made for a student who can
+only answer yes with a long blink (no blink is not yes).
+
+Live: https://gillyborg.github.io/accessiblegames/blink/ (not on the home page yet)
+
+## Using it
+1. **Start camera.** The browser asks for camera permission once.
+2. **Calibrate.** Step 1: eyes open for 3 seconds. Step 2: one long-blink yes within 6 seconds.
+3. Watch the **Eyes closed** meter. When it goes past the white line, the **Hold** bar fills.
+   When the hold bar is full (1 second by default), that is a yes.
+4. Type a question and press **Ask** if you like. With the "Not yes after" setting, no yes
+   in that time counts as not yes.
+5. **That wasn't a yes** (or U / Backspace) undoes a wrong yes. Y and N let the partner answer.
+
+## Settings (remembered on this device, shared with other games on the site)
+- Eyes closed for at least (0.5 to 3 s), sensitivity, which eye to watch.
+- Head movement guard: closed eyes don't count while the head is moving fast, has just moved,
+  or is turned or tipped far from where it was during calibration.
+- Wait after a yes, chime and volume, show or hide the camera picture, camera choice.
+
+## Privacy
+The camera picture is processed inside the browser by Google MediaPipe Face Landmarker
+(files copied into `vendor/`, Apache 2.0). It is never recorded, saved or sent anywhere.
+Only the settings and calibration numbers are saved (localStorage key `ag-long-blink`).
+The camera turns off when you leave the tab.
+
+## Using it in another game
+```html
+<script src="../blink/js/longblink.js"></script>
+<script>
+  var blink = LongBlink.create({
+    video: document.getElementById("my-video"),   // optional preview
+    onYes: function () { /* the student said yes */ },
+    onUpdate: function (s) { /* s.level, s.threshold, s.hold, s.phase, s.face */ },
+    onStatus: function (text, kind) { /* loading, ready, error, stopped */ }
+  });
+  blink.start(); // after a tap
+</script>
+```
+Shape Explorer uses it: Settings > Answer with > Camera (or `../shapes/?answer=blink`).
