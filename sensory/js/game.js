@@ -3174,6 +3174,26 @@
     scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
   }
 
+  // The Switch scanning button on the menu does the same as the Settings toggle.
+  var btnScan = $("btn-scan");
+  function showScanButton() {
+    btnScan.setAttribute("aria-pressed", settings.scan ? "true" : "false");
+    $("scan-state").textContent = settings.scan ? "On" : "Off";
+    $("set-scan").checked = !!settings.scan;
+  }
+  btnScan.addEventListener("click", function (e) {
+    settings.scan = !settings.scan; saveSettings(); showScanButton();
+    stopScan();
+    if (settings.scan) {
+      announce("Switch scanning on. Press your switch when your activity lights up.");
+      setTimeout(function () { if (settings.scan && !scanTimer) startScan(); }, 1200);
+    } else {
+      announce("Switch scanning off.");
+    }
+    if (e.detail > 0) btnScan.blur(); // after a tap, a switch press should not press this button again
+  });
+  showScanButton();
+
   /* ---------- Menu ---------- */
   var ART = {
     bongo: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><linearGradient id="b8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d0f33"/><stop offset=".65" stop-color="#341545"/><stop offset="1" stop-color="#3d2412"/></linearGradient><linearGradient id="w8" x1="0" x2="1"><stop offset="0" stop-color="#3d1a08"/><stop offset=".3" stop-color="#a85a24"/><stop offset=".45" stop-color="#dc9450"/><stop offset=".65" stop-color="#9a4c1c"/><stop offset="1" stop-color="#331505"/></linearGradient><radialGradient id="k8" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fbf1d8"/><stop offset=".7" stop-color="#ecd6a6"/><stop offset="1" stop-color="#c9a66b"/></radialGradient></defs><rect width="160" height="90" fill="url(#b8)"/><rect y="70" width="160" height="20" fill="#5a3418"/>' +
@@ -3345,7 +3365,7 @@
     scan.checked = !!settings.scan;
     selectValue(scanSpeed, settings.scanSeconds || 2);
     selectValue(hold, settings.holdSeconds || 0);
-    scan.addEventListener("change", function () { settings.scan = scan.checked; saveSettings(); });
+    scan.addEventListener("change", function () { settings.scan = scan.checked; saveSettings(); showScanButton(); });
     scanSpeed.addEventListener("change", function () { settings.scanSeconds = parseFloat(scanSpeed.value); saveSettings(); });
     hold.addEventListener("change", function () { settings.holdSeconds = parseFloat(hold.value); saveSettings(); });
     sound.checked = !!settings.sound;

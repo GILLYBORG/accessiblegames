@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261128a">
+<link rel="stylesheet" href="css/style.css?v=20261128b">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -35,6 +35,10 @@
       <button type="button" class="btn" id="btn-results" aria-haspopup="dialog" aria-controls="panel-results">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
         <span>Results</span>
+      </button>
+      <button type="button" class="btn btn-scan" id="btn-scan" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/></svg>
+        <span>Switch scanning: <span id="scan-state">Off</span></span>
       </button>
       <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
@@ -352,6 +356,6 @@
   </div>
 </div>
 
-<script src="js/game.js?v=20261128a"></script>
+<script src="js/game.js?v=20261128b"></script>
 </body>
 </html>
