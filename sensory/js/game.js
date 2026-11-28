@@ -23,6 +23,7 @@
     if (saved) Object.assign(settings, saved);
   } catch (e) { /* ignore */ }
   function saveSettings() {
+    writeMenuScan(settings.scan);
     try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
   }
   // Link options win for this visit only (they are not saved).
@@ -30,7 +31,14 @@
   if (params.has("calm")) settings.calm = params.get("calm") === "1";
   if (params.has("dwell")) settings.dwell = Math.max(0, parseFloat(params.get("dwell")) || 0);
   if (params.has("sound")) settings.sound = params.get("sound") !== "0";
-  if (params.has("scan")) settings.scan = params.get("scan") !== "0";
+  // Menu switch scanning starts OFF each time someone lands on the site. Once turned on, it stays on
+  // while moving between the home page and the menus in the same tab (sessionStorage), so a switch
+  // user is not stranded. A link with ?scan=1 turns it on from the start.
+  var MENU_SCAN_KEY = "ag-menu-scan";
+  function readMenuScan() { try { return sessionStorage.getItem(MENU_SCAN_KEY) === "1"; } catch (e) { return false; } }
+  function writeMenuScan(on) { try { sessionStorage.setItem(MENU_SCAN_KEY, on ? "1" : "0"); } catch (e) {} }
+  settings.scan = readMenuScan();
+  if (params.has("scan")) { settings.scan = params.get("scan") !== "0"; writeMenuScan(settings.scan); }
   if (params.has("size")) settings.size = Math.max(1, Math.min(2, parseFloat(params.get("size")) || 1));
 
   var live = $("live");
@@ -3193,6 +3201,11 @@
     if (e.detail > 0) btnScan.blur(); // after a tap, a switch press should not press this button again
   });
   showScanButton();
+  window.addEventListener("pageshow", function (e) { // coming Back from another page
+    if (!e.persisted) return;
+    settings.scan = readMenuScan(); showScanButton();
+    if (!current) startScan();
+  });
 
   /* ---------- Menu ---------- */
   var ART = {
