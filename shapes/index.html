@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261128a">
+<link rel="stylesheet" href="css/style.css?v=20261129a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101a30">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -137,7 +137,30 @@
           </select>
         </div>
         <p class="help" id="answer-desc">With one switch, any press is Yes. If nobody presses before the wait runs out, it counts as Not yes and the next choice comes. With the camera, a long blink is Yes in the same way, and the adult can still press Yes, Not yes or Undo answer.</p>
-        <p class="help" id="blink-help" hidden>Set the hold time and sensitivity, and calibrate, on the <a href="../blink/" target="_blank" rel="noopener">Blink Yes page</a>. This game uses the same settings. The camera picture stays on this device and is never saved.</p>
+        <p class="help" id="blink-help" hidden>Calibrate, and set the sensitivity, on the <a href="../blink/" target="_blank" rel="noopener">Blink Yes page</a>. This game uses the same settings. The camera picture stays on this device and is never saved.</p>
+        <div id="blink-settings" hidden>
+          <div class="field">
+            <label for="set-bhold">Long blink: eyes closed for at least <span id="bhold-out"></span></label>
+            <input type="range" id="set-bhold" min="0.3" max="3" step="0.1" aria-describedby="bhold-desc">
+          </div>
+          <p class="help" id="bhold-desc">Shorter is less tiring. A normal blink is about 0.1 to 0.4 seconds, so make it longer if ordinary blinks count as yes. Calibrating on the Blink Yes page suggests a time from the student's own long blinks.</p>
+          <label class="toggle" for="set-bprogress">
+            <input type="checkbox" id="set-bprogress" aria-describedby="bprogress-desc">
+            <span class="toggle-track" aria-hidden="true"></span>
+            <span class="toggle-text">Sounds while the eyes are closed</span>
+          </label>
+          <p class="help" id="bprogress-desc">A soft click when a long blink starts counting, a soft rising tone while the eyes stay closed, then a pop when the yes counts, so the student knows they can open their eyes.</p>
+          <div class="field">
+            <label for="set-bcheck">"Yes?" check</label>
+            <select id="set-bcheck" aria-describedby="bcheck-desc">
+              <option value="0">Off: a long blink answers straight away</option>
+              <option value="2">On: 2 seconds to cancel</option>
+              <option value="3">On: 3 seconds to cancel</option>
+              <option value="5">On: 5 seconds to cancel</option>
+            </select>
+          </div>
+          <p class="help" id="bcheck-desc">After a long blink the game says "Yes?" and waits. If that wasn't a yes, press Not yes or Undo answer before the time is up.</p>
+        </div>
         <div class="field" id="field-wait">
           <label for="set-wait">Wait before "not yes": <span id="wait-out"></span></label>
           <input type="range" id="set-wait" min="3" max="30" step="1">
@@ -189,6 +212,12 @@
           <span class="toggle-track" aria-hidden="true"></span>
           <span class="toggle-text">Read questions aloud</span>
         </label>
+        <label class="toggle" for="set-fbvoice">
+          <input type="checkbox" id="set-fbvoice" aria-describedby="fbvoice-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say if the answer is right</span>
+        </label>
+        <p class="help" id="fbvoice-desc">On: "Yes, that's a cube!" with a chime, or "Not this one, let's look again" with a gentle tone. Off: the words are only shown, and the sounds still play (if Soft sounds is on).</p>
         <div class="field">
           <label for="set-rate">Talking speed: <span id="rate-out"></span></label>
           <input type="range" id="set-rate" min="0.5" max="1.2" step="0.05">
@@ -233,8 +262,8 @@
   </div>
 </div>
 
-<script src="../blink/js/longblink.js?v=20261128a"></script>
+<script src="../blink/js/longblink.js?v=20261129a"></script>
 <script src="js/codelab.js?v=20261126b"></script>
-<script src="js/game.js?v=20261128a"></script>
+<script src="js/game.js?v=20261129a"></script>
 </body>
 </html>

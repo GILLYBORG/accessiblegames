@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261128a">
+<link rel="stylesheet" href="css/style.css?v=20261129a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f1a2e">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -128,14 +128,18 @@
         </li>
         <li id="step-closed">
           <h3>2. A long-blink yes</h3>
-          <p>Ask the student for one long-blink yes. Press start, then they have 6 seconds to give it.</p>
-          <button type="button" class="btn btn-primary btn-big" id="btn-cal-closed" disabled>Start step 2 (6 seconds)</button>
+          <p>Ask the student for a long-blink yes, as long as it feels comfortable. Press start, then they have 8 seconds. Two or three long blinks (with eyes open in between) give a better suggested hold time, but one is fine.</p>
+          <button type="button" class="btn btn-primary btn-big" id="btn-cal-closed" disabled>Start step 2 (8 seconds)</button>
         </li>
       </ol>
       <div class="cal-progress" id="cal-progress" hidden>
         <div class="wait-track"><div class="wait-fill" id="cal-fill"></div></div>
       </div>
       <p class="cal-msg" id="cal-msg" role="status" aria-live="polite"></p>
+      <div class="cal-suggest" id="cal-suggest" hidden>
+        <p id="cal-suggest-text"></p>
+        <button type="button" class="btn btn-primary btn-big" id="btn-cal-use">Use this hold time</button>
+      </div>
       <p class="help" id="cal-saved"></p>
       <button type="button" class="btn" id="btn-cal-reset">Forget calibration</button>
       <p class="help">Calibrate again if the camera, the lighting or the seating changes. Shape Explorer and other games on this site use the same calibration.</p>
@@ -154,9 +158,9 @@
         <h3 id="s-blink">Long blink</h3>
         <div class="field">
           <label for="set-hold">Eyes closed for at least: <span id="hold-out"></span></label>
-          <input type="range" id="set-hold" min="0.5" max="3" step="0.1" aria-describedby="hold-desc">
+          <input type="range" id="set-hold" min="0.3" max="3" step="0.1" aria-describedby="hold-desc">
         </div>
-        <p class="help" id="hold-desc">A normal blink is about 0.1 to 0.4 seconds. Make this longer if ordinary blinks are counting as yes.</p>
+        <p class="help" id="hold-desc">A normal blink is about 0.1 to 0.4 seconds. Shorter is less tiring. Make this longer if ordinary blinks are counting as yes, or turn on the "Yes?" check below. Calibrate suggests a time from the student's own long blinks.</p>
         <div class="field">
           <label for="set-sens">Sensitivity: <span id="sens-out"></span></label>
           <input type="range" id="set-sens" min="1" max="10" step="1" aria-describedby="sens-desc">
@@ -184,6 +188,16 @@
           <label for="set-gap">Wait after a yes: <span id="gap-out"></span></label>
           <input type="range" id="set-gap" min="0.5" max="5" step="0.5">
         </div>
+        <div class="field">
+          <label for="set-check">"Yes?" check</label>
+          <select id="set-check" aria-describedby="check-desc">
+            <option value="0">Off: a long blink counts straight away</option>
+            <option value="2">On: 2 seconds to cancel</option>
+            <option value="3">On: 3 seconds to cancel</option>
+            <option value="5">On: 5 seconds to cancel</option>
+          </select>
+        </div>
+        <p class="help" id="check-desc">After each long blink it says "Yes?" and waits. If that wasn't a yes, the partner presses That wasn't a yes (or N) before the time is up. Useful with a short hold time.</p>
       </section>
       <section aria-labelledby="s-ask">
         <h3 id="s-ask">Asking a question</h3>
@@ -206,10 +220,16 @@
       </section>
       <section aria-labelledby="s-look">
         <h3 id="s-look">Sound and camera</h3>
+        <label class="toggle" for="set-progress">
+          <input type="checkbox" id="set-progress" aria-describedby="progress-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Sounds while the eyes are closed</span>
+        </label>
+        <p class="help" id="progress-desc">With eyes closed the student can't see the screen, so they hear it instead: a soft click when a long blink starts counting, a soft rising tone while the eyes stay closed, and a pop when the yes counts, so they know they can open their eyes.</p>
         <label class="toggle" for="set-sound">
           <input type="checkbox" id="set-sound">
           <span class="toggle-track" aria-hidden="true"></span>
-          <span class="toggle-text">Chime on yes</span>
+          <span class="toggle-text">Chime when a yes counts</span>
         </label>
         <div class="field">
           <label for="set-volume">Volume</label>
@@ -228,7 +248,7 @@
       </section>
       <section aria-labelledby="s-keys">
         <h3 id="s-keys">Keys for the partner</h3>
-        <p class="help">U or Backspace: that wasn't a yes. Y: yes. N: not yes. P: pause or carry on watching.</p>
+        <p class="help">U or Backspace: that wasn't a yes (also cancels a "Yes?" check). Y: yes. N: not yes. P: pause or carry on watching.</p>
       </section>
     </div>
   </div>
@@ -247,7 +267,7 @@
   </div>
 </div>
 
-<script src="js/longblink.js?v=20261128a"></script>
-<script src="js/tester.js?v=20261128a"></script>
+<script src="js/longblink.js?v=20261129a"></script>
+<script src="js/tester.js?v=20261129a"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@
   var defaults = {
     answer: "two", wait: 10, keys: "enter-yes", gap: 0.5,
     faces: true, edges: true, vertices: true, vword: "vertices", allShapes: false,
-    voice: true, rate: 0.85, sounds: true, volume: 60, spin: reduceMotion ? 0 : 1, contrast: false
+    voice: true, feedbackVoice: true, rate: 0.85, sounds: true, volume: 60, spin: reduceMotion ? 0 : 1, contrast: false
   };
   var settings = Object.assign({}, defaults, load(SKEY));
   function saveSettings() { store(SKEY, settings); }
@@ -390,14 +390,14 @@
   if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice); }
   var keepAlive = [], speakToken = 0;
   // Speak, then call done() once (when speech ends, or after a safe guess if the browser never says).
-  function speak(text, done) {
+  function speak(text, done, mute) {
     var token = ++speakToken, finished = false, guard = null;
     function end() {
       if (finished || token !== speakToken) return;
       finished = true; clearTimeout(guard);
       if (done) done();
     }
-    var useVoice = settings.voice && synth && window.SpeechSynthesisUtterance && settings.volume > 0 && started;
+    var useVoice = !mute && settings.voice && synth && window.SpeechSynthesisUtterance && settings.volume > 0 && started;
     if (!useVoice) { guard = setTimeout(end, Math.min(2600, 500 + text.length * 28)); return; }
     if (!chosenVoice) pickVoice();
     var u = new SpeechSynthesisUtterance(text);
@@ -432,7 +432,8 @@
     var v = settings.volume / 100 * 0.22;
     try {
       if (kind === "press") tone(520, 0, 0.12, v * 0.5);
-      else if (kind === "good") { tone(523.25, 0, 0.5, v); tone(659.25, 0.14, 0.6, v); }
+      else if (kind === "good") { tone(523.25, 0, 0.5, v); tone(659.25, 0.12, 0.55, v); tone(783.99, 0.24, 0.6, v); tone(1046.5, 0.36, 0.9, v * 0.7); }
+      else if (kind === "gentle") { tone(392, 0, 0.45, v * 0.55); tone(329.63, 0.22, 0.7, v * 0.5); }
       else if (kind === "level") { tone(523.25, 0, 0.6, v); tone(659.25, 0.2, 0.6, v); tone(783.99, 0.4, 0.9, v); }
       else if (kind === "tick") tone(700, 0, 0.1, v * 0.45, "triangle");
     } catch (e) { /* ignore */ }
@@ -583,7 +584,9 @@
       el.waitFill.style.width = (p * 100).toFixed(1) + "%";
       if (p < 1) waitRaf = requestAnimationFrame(tick);
     })();
-    waitTimer = setTimeout(function () {
+    waitTimer = setTimeout(function waitDone() {
+      // Not while the eyes are closed in a long blink, or a "Yes?" check is running.
+      if (blink && blink.isRunning() && (blink.state.phase === "holding" || blink.hasPending())) { waitTimer = setTimeout(waitDone, 250); return; }
       stopWait();
       silentRun += 1;
       if (silentRun >= 8) { pause(); return; }
@@ -604,8 +607,13 @@
   }
 
   /* ---------- Answers ---------- */
-  function press(yes) {
+  function press(yes, fromBlink) {
     unlockAudio();
+    // During a "Yes?" check: Yes counts it now, Not yes cancels it and answers not yes.
+    if (!fromBlink && blink && blink.hasPending()) {
+      if (yes) { blink.confirmNow(); return; }
+      blink.cancel();
+    }
     var now = Date.now();
     if (now - lastPress < settings.gap * 1000) return;
     lastPress = now;
@@ -618,8 +626,10 @@
     sound("press");
     answer(yes, false);
   }
+  var lastTimedOut = false;
   function answer(yes, timedOut) {
     if (S.phase !== "ask") return;
+    lastTimedOut = !!timedOut;
     clearTimers();
     undoStack.push(JSON.stringify({ S: S, progress: progress }));
     if (undoStack.length > 40) undoStack.shift();
@@ -634,13 +644,15 @@
     else if (S.screen === "explore") answerExplore(yes);
     else if (S.screen === "code") lab.answer(yes);
   }
-  function say(text, next, pauseAfter) {
+  // feedback: a right / wrong message, which can be shown without speaking it (setting).
+  function say(text, next, pauseAfter, feedback) {
     S.phase = "busy";
     setFeedback(text);
     announce(text);
-    speak(text, function () { later(next, pauseAfter === undefined ? 900 : pauseAfter); });
+    speak(text, function () { later(next, pauseAfter === undefined ? 900 : pauseAfter); }, feedback && !settings.feedbackVoice);
   }
   function undo() {
+    if (blink && blink.cancel()) return; // a "Yes?" check was running: that wasn't a yes
     if (!undoStack.length) return;
     clearTimers(); stopSpeech();
     var snap = JSON.parse(undoStack.pop());
@@ -726,12 +738,15 @@
     if (right) {
       sound("good");
       var un = addPoint();
-      text = (yes ? "Yes! " : "That's right! ") + quizFact(q) + levelUpText(un);
-      if (un) { sound("level"); showShape(un, true); }
+      if (q.type === "name" && yes) text = "Yes, that's " + aName(q.shape) + "!";
+      else text = (yes ? "Yes! " : "That's right! ") + quizFact(q);
+      text += levelUpText(un);
+      if (un) later(function () { sound("level"); showShape(un, true); }, 700);
     } else {
-      text = (yes ? "Good try. " : "Let's look. ") + quizFact(q);
+      if (!lastTimedOut) sound("gentle");
+      text = (yes ? "Not this one. Let's look again. " : "Let's look again. ") + quizFact(q);
     }
-    say(text, function () { newQuiz(); ask(true); }, 1400);
+    say(text, function () { newQuiz(); ask(true); }, 1400, true);
   }
 
   /* ---------- Count it ---------- */
@@ -756,15 +771,16 @@
       if (c.options[c.idx] === real) {
         sound("good");
         var un = addPoint();
-        say("Yes! " + cap(name) + " has " + real + " " + w + ". Let's count them.", function () {
+        say("Yes, that's right! " + cap(name) + " has " + real + " " + w + ". Let's count them.", function () {
           countTogether(function () {
             say(real + " " + w + "!" + levelUpText(un), function () { if (un) { sound("level"); showShape(un, true); } later(function () { newCount(); ask(true); }, un ? 2500 : 0); }, 900);
           });
-        }, 300);
+        }, 300, true);
       } else {
-        say("Good try. Let's count them together.", function () {
+        sound("gentle");
+        say("Not this one. Let's count them together.", function () {
           countTogether(function () { say(cap(name) + " has " + real + " " + w + ".", function () { newCount(); ask(true); }, 1200); });
-        }, 300);
+        }, 300, true);
       }
       return;
     }
@@ -1134,6 +1150,7 @@
     root.classList.toggle("hc", !!settings.contrast);
     $("field-wait").hidden = !waitsForYes();
     $("blink-help").hidden = settings.answer !== "blink";
+    $("blink-settings").hidden = settings.answer !== "blink";
     syncBlink();
     $("btn-no").hidden = false;
     var w = { faces: "Faces", edges: "Edges", vertices: settings.vword === "corners" ? "Corners" : "Vertices" };
@@ -1156,12 +1173,27 @@
     };
     bindSel("set-answer", "answer"); bindSel("set-keys", "keys"); bindSel("set-vword", "vword"); bindSel("set-spin", "spin", true);
     bindChk("set-faces", "faces"); bindChk("set-edges", "edges"); bindChk("set-vertices", "vertices");
-    bindChk("set-all", "allShapes"); bindChk("set-voice", "voice"); bindChk("set-sounds", "sounds"); bindChk("set-contrast", "contrast");
+    bindChk("set-all", "allShapes"); bindChk("set-voice", "voice"); bindChk("set-fbvoice", "feedbackVoice"); bindChk("set-sounds", "sounds"); bindChk("set-contrast", "contrast");
     bindRange("set-wait", "wait", "wait-out", function (v) { return v + " seconds"; });
     bindRange("set-gap", "gap", "gap-out", function (v) { return v ? v + " s" : "Off"; });
     bindRange("set-rate", "rate", "rate-out", function (v) { return v < 0.75 ? "Slow" : v > 1 ? "Fast" : "Normal"; });
     var vol = $("set-volume"); vol.value = String(settings.volume);
     vol.addEventListener("input", function () { settings.volume = Number(vol.value); saveSettings(); });
+    // Long blink settings are shared with the Blink Yes page (saved by ../blink/js/longblink.js).
+    if (window.LongBlink) {
+      var bs = window.LongBlink.loadSettings();
+      var setBlink = function (key, val) {
+        var cur = window.LongBlink.loadSettings(); cur[key] = val; window.LongBlink.saveSettings(cur);
+        if (blink) blink.reload();
+      };
+      var hold = $("set-bhold"), holdOut = function () { $("bhold-out").textContent = Number(hold.value).toFixed(1) + " seconds"; };
+      hold.value = String(bs.hold); holdOut();
+      hold.addEventListener("input", function () { holdOut(); setBlink("hold", Number(hold.value)); });
+      var prog = $("set-bprogress"); prog.checked = !!bs.progressSound;
+      prog.addEventListener("change", function () { setBlink("progressSound", prog.checked); });
+      var chk = $("set-bcheck"); chk.value = String(bs.check || 0);
+      chk.addEventListener("change", function () { setBlink("check", Number(chk.value)); });
+    }
     var armed = false;
     $("btn-reset").addEventListener("click", function () {
       if (!armed) { armed = true; $("reset-msg").textContent = "Press again to go back to level 1 with 0 points."; return; }
@@ -1310,7 +1342,7 @@
     $("blink-line").style.left = (st.threshold * 100).toFixed(1) + "%";
     $("blink-hold").style.width = Math.round(st.hold * 100) + "%";
     $("blink-hold").classList.toggle("is-blocked", st.phase === "blocked");
-    var text = st.phase === "paused" ? "Paused" : !st.face ? "Looking for a face" : st.phase === "blocked" ? "Head moved, not counted" : st.moving ? "Head moving" : st.offPose ? "Head turned away" : st.phase === "holding" ? "Eyes closed…" : "Watching for a long blink";
+    var text = st.pending ? "Yes? Not yes or Undo cancels it" : st.phase === "paused" ? "Paused" : !st.face ? "Looking for a face" : st.phase === "blocked" ? "Head moved, not counted" : st.moving ? "Head moving" : st.offPose ? "Head turned away" : st.phase === "holding" ? "Eyes closed…" : "Watching for a long blink";
     if (text !== lastBlinkText) { lastBlinkText = text; $("blink-status").textContent = text; }
   }
   function startBlink() {
@@ -1324,11 +1356,26 @@
     if (want && !blink) {
       blink = window.LongBlink.create({
         video: $("blink-video"),
-        onYes: function () { press(true); },
+        onYes: function () { setFeedback(""); press(true, true); },
         onUpdate: blinkUpdate,
-        onStatus: blinkStatus
+        onStatus: blinkStatus,
+        yesSound: false, // the game makes its own sound for a right or wrong answer
+        volume: function () { return settings.volume; },
+        say: function (t) { speak(t); },
+        // Only check a yes that will answer a question.
+        shouldCheck: function () { return started && !paused && S.phase === "ask" && !openPanel; },
+        onPending: function (e) {
+          stopWait();
+          $("btn-undo").disabled = false;
+          setFeedback("Yes? If that wasn't a yes, press Not yes or Undo answer within " + e.seconds + " seconds.");
+        },
+        onCancel: function () {
+          $("btn-undo").disabled = !undoStack.length;
+          setFeedback("That yes was cancelled.");
+          announce("That yes was cancelled.");
+          later(function () { if (S.phase === "ask") { setFeedback(""); startWait(); } }, 1200);
+        }
       });
-      blink.settings.sound = false; // the game makes its own sound for an answer
       $("blinkbar").classList.toggle("no-video", blink.settings.showVideo === false);
     }
     if (!want && blink && blink.isRunning()) blink.stop();
@@ -1364,5 +1411,5 @@
   setFeedback("Press Yes, Not yes or Say again to begin.");
   if (isStandalone()) { pseudoFs = true; updateFs(); }
   requestAnimationFrame(frame);
-  window.ShapeExplorer = { state: function () { return S; }, view: view };
+  window.ShapeExplorer = { state: function () { return S; }, view: view, blink: function () { return blink; } };
 })();

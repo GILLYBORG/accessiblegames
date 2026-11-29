@@ -8,15 +8,20 @@ Live: https://gillyborg.github.io/accessiblegames/blink/ (not on the home page y
 
 ## Using it
 1. **Start camera.** The browser asks for camera permission once.
-2. **Calibrate.** Step 1: eyes open for 3 seconds. Step 2: one long-blink yes within 6 seconds.
+2. **Calibrate.** Step 1: eyes open for 3 seconds. Step 2: one or more long-blink yeses within
+   8 seconds. It then suggests a hold time from the student's own long blinks (**Use** button).
 3. Watch the **Eyes closed** meter. When it goes past the white line, the **Hold** bar fills.
-   When the hold bar is full (1 second by default), that is a yes.
+   When the hold bar is full (0.5 seconds by default), that is a yes.
+   While the eyes are closed the student hears a soft click, a rising tone, then a pop when the yes counts.
 4. Type a question and press **Ask** if you like. With the "Not yes after" setting, no yes
    in that time counts as not yes.
 5. **That wasn't a yes** (or U / Backspace) undoes a wrong yes. Y and N let the partner answer.
 
 ## Settings (remembered on this device, shared with other games on the site)
-- Eyes closed for at least (0.5 to 3 s), sensitivity, which eye to watch.
+- Eyes closed for at least (0.3 to 3 s, default 0.5), sensitivity, which eye to watch.
+- "Yes?" check: after a long blink it says "Yes?" and waits 2, 3 or 5 seconds so the partner
+  can cancel it (That wasn't a yes, U, Backspace or N).
+- Sounds while the eyes are closed (click, rising tone, pop).
 - Head movement guard: closed eyes don't count while the head is moving fast, has just moved,
   or is turned or tipped far from where it was during calibration.
 - Wait after a yes, chime and volume, show or hide the camera picture, camera choice.

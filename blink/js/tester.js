@@ -9,7 +9,21 @@
     video: $("video"),
     onYes: function () { gotYes(false); },
     onUpdate: render,
-    onStatus: onStatus
+    onStatus: onStatus,
+    onPending: function (e) {
+      stopAskWait();
+      clearTimeout(resultTimer);
+      showResult("is-pending", "Yes?");
+      $("btn-undo").disabled = false;
+      announce("Yes? Press That wasn't a yes within " + e.seconds + " seconds to cancel.");
+    },
+    onCancel: function () {
+      showResult("is-undone", "Not counted");
+      announce("That yes was cancelled.");
+      setCount();
+      clearTimeout(resultTimer);
+      resultTimer = setTimeout(function () { if (asking) { showResult("", "Waiting for yes"); startAskWait(); } else idle(); }, 1500);
+    }
   });
   var S = blink.settings;
   if (S.askWait === undefined) S.askWait = 0;
@@ -89,7 +103,7 @@
   /* ---------- Answers ---------- */
   function showResult(kind, text) {
     var r = $("result");
-    r.classList.remove("is-yes", "is-notyes", "is-undone");
+    r.classList.remove("is-yes", "is-notyes", "is-undone", "is-pending");
     if (kind) r.classList.add(kind);
     $("result-big").textContent = text;
   }
@@ -111,9 +125,10 @@
   function setCount() {
     $("count").textContent = count;
     $("count-word").textContent = count === 1 ? "yes" : "yeses";
-    $("btn-undo").disabled = !log.some(function (e) { return e.yes && !e.undone; });
+    $("btn-undo").disabled = !blink.hasPending() && !log.some(function (e) { return e.yes && !e.undone; });
   }
   function gotYes(partner) {
+    if (partner && blink.hasPending()) { blink.confirmNow(); return; }
     var q = asking;
     stopAskWait();
     asking = null;
@@ -127,6 +142,7 @@
     resultTimer = setTimeout(function () { if (!asking) { $("result-q").textContent = ""; showResult("", "Watching"); } }, q ? 6000 : 2500);
   }
   function gotNotYes(timedOut) {
+    if (!timedOut && blink.cancel()) { clearTimeout(resultTimer); }
     if (!asking) return;
     var q = asking;
     stopAskWait();
@@ -138,6 +154,7 @@
     resultTimer = setTimeout(function () { if (!asking) idle(); }, 6000);
   }
   function undo() {
+    if (blink.cancel()) return; // a "Yes?" check was running: that wasn't a yes
     for (var i = log.length - 1; i >= 0; i--) {
       var e = log[i];
       if (e.yes && !e.undone) {
@@ -236,9 +253,10 @@
     calBusy = true; calButtons();
     var wasPaused = blink.isPaused();
     blink.pause(true); // don't count the calibration blink as a yes
-    $("cal-msg").textContent = "Now one long blink…";
-    calProgress(6000);
-    blink.calibrateClosed(openRes, 6000).then(function (r) {
+    $("cal-msg").textContent = "Now a long blink…";
+    $("cal-suggest").hidden = true;
+    calProgress(8000);
+    blink.calibrateClosed(openRes, 8000).then(function (r) {
       calBusy = false;
       blink.pause(wasPaused);
       if (!r.ok) {
@@ -247,9 +265,29 @@
       }
       blink.applyCalibration(openRes, r);
       $("step-closed").classList.add("done");
+      var sug = blink.suggestHold(openRes, r);
       $("cal-msg").textContent = "Calibrated. Close this and try a long blink. The meter should go past the line.";
+      if (sug) showSuggestion(sug);
       savedText(); calButtons();
     });
+  }
+  var suggested = null;
+  function showSuggestion(sug) {
+    suggested = sug;
+    var said = (sug.count > 1 ? "The shortest of their " + sug.count + " long blinks lasted about " : "Their long blink lasted about ") + sug.longBlink.toFixed(1) + " seconds";
+    said += sug.normalMax > 0 ? ", and their ordinary blinks about " + sug.normalMax.toFixed(1) + " seconds. " : ". ";
+    $("cal-suggest-text").textContent = said + "Suggested hold time: " + sug.hold.toFixed(1) + " seconds (now " + S.hold.toFixed(1) + " s).";
+    $("btn-cal-use").textContent = "Use " + sug.hold.toFixed(1) + " seconds";
+    $("btn-cal-use").disabled = Math.abs(sug.hold - S.hold) < 0.05;
+    $("cal-suggest").hidden = false;
+  }
+  function useSuggestion() {
+    if (!suggested) return;
+    S.hold = suggested.hold; blink.save();
+    $("set-hold").value = String(S.hold);
+    $("set-hold").dispatchEvent(new Event("input"));
+    showSuggestion(suggested);
+    $("cal-msg").textContent = "Hold time set to " + S.hold.toFixed(1) + " seconds.";
   }
   function calReset() {
     blink.resetCalibration(); openRes = null;
@@ -281,7 +319,7 @@
   bindRange("set-sens", "sensitivity", "sens-out", function (v) { return v + " of 10"; });
   bindRange("set-gap", "gap", "gap-out", function (v) { return v.toFixed(1) + " seconds"; });
   bindSel("set-eyes", "eyes"); bindSel("set-guard", "guard"); bindSel("set-wait", "askWait", true);
-  bindChk("set-sound", "sound"); bindChk("set-speak", "speak"); bindChk("set-video", "showVideo", applyVideo);
+  bindChk("set-sound", "sound"); bindChk("set-progress", "progressSound"); bindSel("set-check", "check", true); bindChk("set-speak", "speak"); bindChk("set-video", "showVideo", applyVideo);
   $("set-volume").value = String(S.volume);
   $("set-volume").addEventListener("input", function () { S.volume = Number($("set-volume").value); blink.save(); });
   $("set-camera").addEventListener("change", function () {
@@ -349,6 +387,7 @@
   $("btn-cal-open").addEventListener("click", calOpen);
   $("btn-cal-closed").addEventListener("click", calClosed);
   $("btn-cal-reset").addEventListener("click", calReset);
+  $("btn-cal-use").addEventListener("click", useSuggestion);
   $("btn-fullscreen").addEventListener("click", toggleFullscreen);
   $("btn-exit-fs").addEventListener("click", toggleFullscreen);
   document.addEventListener("keydown", function (e) {

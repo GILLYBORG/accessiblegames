@@ -5,8 +5,14 @@
      browser. It gives an "eyes closed" score for each video frame. The picture itself is
      never recorded, saved or sent anywhere. Only a few numbers (the settings and the
      calibration levels) are remembered on this device.
-   - A yes is counted only when the eyes stay closed for the hold time (1 second by default).
-     Normal blinks are much shorter, so they are ignored.
+   - A yes is counted only when the eyes stay closed for the hold time (0.5 seconds by default).
+     Most normal blinks are shorter, so they are ignored. Calibration suggests a hold time
+     from the student's own long blinks.
+   - Sounds for the student (who cannot see the screen with eyes closed): a soft click when a
+     long blink starts counting, a soft rising tone while the eyes stay closed, and a pop when
+     the yes counts, so they know they can open their eyes.
+   - Optional "Yes?" check: after a long blink it says "Yes?" and waits a few seconds, so the
+     partner can cancel a yes that wasn't meant (blink.cancel()).
    - Head movement (for example from dystonia) can make the eyes look closed for a moment.
      The movement guard does not count a closed-eyes moment while the head is moving fast,
      has just moved, or is turned or tipped far from where it was during calibration.
@@ -18,10 +24,19 @@
        video: someVideoElement,            // optional: shows the camera preview
        onYes: function (e) { ... },        // a long blink happened
        onUpdate: function (s) { ... },     // every frame: s.face, s.level (0 open..1 closed), s.threshold, s.hold (0..1), s.phase, s.note
-       onStatus: function (text, kind) {}  // "loading", "ready", "error", "stopped"
+       onStatus: function (text, kind) {}, // "loading", "ready", "error", "stopped"
+       // optional:
+       yesSound: false,                    // don't play the chime on yes (the game makes its own)
+       volume: function () { return 60; }, // use the game's volume (0..100) for the blink sounds
+       say: function (text) {},            // speak "Yes?" with the game's own voice
+       shouldCheck: function () { return true; }, // false = skip the "Yes?" check this time
+       onPending: function (e) {},         // "Yes?" check started (e.seconds to cancel)
+       onCancel: function () {}            // the partner cancelled that yes
      });
      blink.start();    // must follow a tap the first time on iPad (camera permission)
      blink.pause(true); blink.stop();
+     blink.cancel();     // during a "Yes?" check: that wasn't a yes (returns true if one was cancelled)
+     blink.confirmNow(); // during a "Yes?" check: count it now
    Settings and calibration are shared by every game on the site (localStorage "ag-long-blink"). */
 (function () {
   "use strict";
@@ -31,12 +46,15 @@
   var BASE = new URL("../vendor/", SCRIPT_URL).href;
 
   var DEFAULTS = {
-    hold: 1.0,           // seconds the eyes must stay closed
+    v: 2,                // settings version
+    hold: 0.5,           // seconds the eyes must stay closed
     sensitivity: 5,      // 1 (eyes must be fully shut) .. 10 (half closed is enough)
     eyes: "both",        // "both" | "left" | "right" (left / right of the picture on screen)
     guard: "gentle",     // head movement guard: "off" | "gentle" | "strict"
     gap: 1.5,            // seconds after a yes before another can count
-    sound: true,
+    sound: true,         // chime when a yes counts
+    progressSound: true, // click, rising tone and pop while the eyes are closed
+    check: 0,            // "Yes?" check: seconds the partner has to cancel (0 = off)
     volume: 70,
     showVideo: true,
     camera: "",          // chosen camera deviceId ("" = front camera)
@@ -55,6 +73,8 @@
   function loadSettings() {
     var s = {};
     try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { s = {}; }
+    // Version 1 saved a 1 second hold by default. Move anyone still on that old default to 0.5 s.
+    if (!s.v) { if (s.hold === 1) s.hold = DEFAULTS.hold; s.v = DEFAULTS.v; }
     return Object.assign({}, DEFAULTS, s);
   }
   function saveSettings(s) {
@@ -145,8 +165,10 @@
     // Detector state
     var st = {
       face: false, level: 0, raw: 0, threshold: 0.5, hold: 0, phase: "off", note: "",
-      moving: false, offPose: false, yesCount: 0
+      moving: false, offPose: false, yesCount: 0, pending: false
     };
+    var CUE = 0.12; // seconds closed before the click and rising tone start (most quick blinks are over by then)
+    var cueOn = false, pending = null;
     var smooth = null, prev = null, speedE = 0, turnE = 0, lastBigMove = -1e9;
     var holdStart = 0, holdSpoiled = "", dipStart = 0, needOpen = false, openSince = 0, lastYes = -1e9, faceLostAt = 0;
 
@@ -163,12 +185,12 @@
     function step(m, t) {
       var g = guard(), thr = threshold(), reopen = thr * 0.6;
       st.threshold = thr;
-      if (collector) collector.push(m);
+      if (collector) collector.push({ m: m, t: t });
       if (!m) {
         if (st.face) faceLostAt = t;
         st.face = false; st.level = 0; st.hold = 0; prev = null; smooth = null;
         if (holdStart) { holdStart = 0; }
-        needOpen = false;
+        needOpen = false; cueOff();
         st.phase = paused ? "paused" : "noface"; st.note = "Looking for a face";
         return;
       }
@@ -196,7 +218,7 @@
       var cp = settings.calib && settings.calib.pose;
       st.offPose = !!(cp && m.pose && (Math.abs(m.pose.yaw - cp.yaw) > g.yaw || Math.abs(m.pose.pitch - cp.pitch) > g.pitch));
 
-      if (paused) { st.phase = "paused"; st.hold = 0; holdStart = 0; st.note = "Paused"; return; }
+      if (paused) { st.phase = "paused"; st.hold = 0; holdStart = 0; st.note = "Paused"; cueOff(); return; }
 
       // After a yes the eyes must open again.
       if (needOpen) {
@@ -217,16 +239,17 @@
         else if (st.offPose) holdSpoiled = "head turned away";
         var held = (t - holdStart) / 1000;
         st.hold = clamp(held / settings.hold, 0, 1);
-        if (holdSpoiled) { st.phase = "blocked"; st.note = "Eyes closed, but the " + holdSpoiled + ". Not counted."; return; }
-        if (t - lastYes < settings.gap * 1000) { st.phase = "wait"; st.note = "Just had a yes. Waiting a moment."; return; }
+        if (holdSpoiled) { st.phase = "blocked"; st.note = "Eyes closed, but the " + holdSpoiled + ". Not counted."; cueOff(); return; }
+        if (t - lastYes < settings.gap * 1000 || pending) { st.phase = "wait"; st.note = pending ? "Checking the last yes." : "Just had a yes. Waiting a moment."; return; }
         st.phase = "holding"; st.note = "Eyes closed " + held.toFixed(1) + " s";
         if (held >= settings.hold) fire(t, held);
+        else if (!cueOn && held >= Math.min(CUE, settings.hold * 0.5)) { cueOn = true; cueStart(settings.hold - held); }
       } else if (holdStart) {
         // A very short flicker open (tracking noise) does not end the hold.
         if (!dipStart) dipStart = t;
         if (t - dipStart > 140) {
           var len = (dipStart - holdStart) / 1000;
-          holdStart = 0; dipStart = 0; st.hold = 0;
+          holdStart = 0; dipStart = 0; st.hold = 0; cueOff();
           st.phase = "open";
           st.note = holdSpoiled ? "Not counted: the " + holdSpoiled + "." : len < settings.hold ? "Short blink (" + len.toFixed(1) + " s). Not a yes." : "";
           if (opts.onIgnored) opts.onIgnored({ length: len, reason: holdSpoiled || "short" });
@@ -239,8 +262,44 @@
     function fire(t, held) {
       lastYes = t; needOpen = true; openSince = 0; holdStart = 0; st.yesCount += 1;
       st.phase = "yes"; st.hold = 1; st.note = "Yes!";
-      if (settings.sound) chime();
-      if (opts.onYes) opts.onYes({ time: Date.now(), held: held, count: st.yesCount });
+      cueOff();
+      if (settings.progressSound) pop();
+      var e = { time: Date.now(), held: held, count: st.yesCount };
+      var secs = Number(settings.check) || 0;
+      if (secs > 0 && (!opts.shouldCheck || opts.shouldCheck())) {
+        pending = { e: e, timer: setTimeout(commit, secs * 1000) };
+        st.pending = true; st.note = "Yes? Waiting " + secs + " s in case it wasn't a yes.";
+        setTimeout(function () {
+          if (!pending) return;
+          askSound();
+          if (opts.say) opts.say("Yes?"); else defaultSay("Yes?");
+        }, settings.progressSound ? 180 : 0);
+        if (opts.onPending) opts.onPending({ seconds: secs, held: held });
+        return;
+      }
+      yes(e);
+    }
+    function yes(e) {
+      if (settings.sound && opts.yesSound !== false) chime();
+      if (opts.onYes) opts.onYes(e);
+    }
+    function commit() {
+      if (!pending) return;
+      var e = pending.e; clearTimeout(pending.timer); pending = null; st.pending = false;
+      if (st.note.indexOf("Yes?") === 0) st.note = "Yes!";
+      yes(e);
+    }
+    function cancel() {
+      if (!pending) return false;
+      clearTimeout(pending.timer); pending = null; st.pending = false;
+      st.yesCount = Math.max(0, st.yesCount - 1); st.note = "That yes was cancelled.";
+      if (opts.onCancel) opts.onCancel();
+      if (opts.onUpdate) opts.onUpdate(st);
+      return true;
+    }
+    function defaultSay(text) {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance || vol() <= 0) return;
+      try { var u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.volume = vol() / 100; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (err) { /* no voice */ }
     }
 
     function loop() {
@@ -315,6 +374,7 @@
       document.removeEventListener("visibilitychange", onVisibility);
       stopStream();
       holdStart = 0; needOpen = false; st.phase = "off"; st.face = false; st.hold = 0; st.level = 0;
+      cueOff(); cancel();
       if (opts.onUpdate) opts.onUpdate(st);
       status("Camera off", "stopped");
     }
@@ -337,21 +397,22 @@
     }
     function calibrateOpen(ms) {
       return collect(ms || 3000).then(function (list) {
-        var faces = list.filter(Boolean);
+        var faces = list.map(function (e) { return e.m; }).filter(Boolean);
         if (faces.length < Math.max(5, list.length * 0.6)) return { ok: false, reason: "face" };
         // Use the most-open moments, so a blink during this step doesn't spoil it.
         var pick = function (k, q) { return quantile(faces.map(function (f) { return f[k]; }).filter(isFinite), q); };
         var poses = faces.map(function (f) { return f.pose; }).filter(Boolean);
         return {
-          ok: true,
+          ok: true, frames: list,
           blend: pick("blend", 0.3), earL: pick("earL", 0.7), earR: pick("earR", 0.7),
           pose: poses.length ? { yaw: median(poses.map(function (p) { return p.yaw; })), pitch: median(poses.map(function (p) { return p.pitch; })), roll: median(poses.map(function (p) { return p.roll; })) } : null
         };
       });
     }
-    // The student gives one long blink during this time. We take the most-closed moments.
+    // The student gives one or more long blinks during this time. We take the most-closed moments.
     function calibrateClosed(open, ms) {
-      return collect(ms || 6000).then(function (list) {
+      return collect(ms || 8000).then(function (all) {
+        var list = all.map(function (e) { return e.m; });
         var faces = list.filter(Boolean);
         if (faces.length < 8) return { ok: false, reason: "face" };
         // The most-closed level that lasted at least 3 frames in a row (so one noisy frame doesn't count).
@@ -365,10 +426,41 @@
           }
           return best;
         };
-        var res = { ok: true, blend: sustained("blend", true), earL: sustained("earL", false), earR: sustained("earR", false) };
+        var res = { ok: true, frames: all, blend: sustained("blend", true), earL: sustained("earL", false), earR: sustained("earR", false) };
         if (!(res.blend - open.blend > 0.15)) return { ok: false, reason: "closed" };
         return res;
       });
+    }
+    // How long each eyes-closed stretch lasted (seconds), using the new calibration levels.
+    function closedRuns(frames, open, closed) {
+      var sig = signal(), lo = open[sig], hi = closed[sig];
+      if (!isFinite(lo) || !isFinite(hi) || Math.abs(hi - lo) < 0.01) { sig = "blend"; lo = open.blend; hi = closed.blend; }
+      var thr = threshold(), runs = [], start = 0, last = 0, dip = 0;
+      (frames || []).forEach(function (e) {
+        var v = e.m ? e.m[sig] : NaN;
+        var shut = isFinite(v) && clamp((v - lo) / (hi - lo), 0, 1) >= (start ? thr * 0.8 : thr);
+        if (shut) { if (!start) start = e.t; last = e.t; dip = 0; }
+        else if (start) {
+          if (!dip) dip = e.t;
+          if (e.t - dip > 140) { runs.push((last - start) / 1000 + 0.033); start = 0; dip = 0; }
+        }
+      });
+      if (start) runs.push((last - start) / 1000 + 0.033);
+      return runs;
+    }
+    // Suggest a hold time from the long blinks in step 2 and the ordinary blinks in step 1.
+    function suggestHold(open, closed) {
+      var longs = closedRuns(closed.frames, open, closed);
+      var longest = longs.length ? Math.max.apply(null, longs) : 0;
+      if (longest < 0.25) return null;
+      longs = longs.filter(function (x) { return x >= longest * 0.5; });
+      var shortest = Math.min.apply(null, longs);
+      var normal = closedRuns(open.frames, open, closed);
+      var normalMax = normal.length ? Math.max.apply(null, normal) : 0;
+      var h = Math.max(shortest * 0.6, normalMax + 0.15, 0.3);
+      h = Math.min(h, Math.max(0.3, shortest - 0.1));
+      h = clamp(Math.round(h * 10) / 10, 0.3, 3);
+      return { hold: h, longBlink: Math.round(shortest * 10) / 10, count: longs.length, normalMax: Math.round(normalMax * 10) / 10 };
     }
     function applyCalibration(open, closed) {
       var mk = function (k) { return { open: open[k], closed: closed[k] }; };
@@ -384,14 +476,63 @@
       if (!actx) { try { actx = new AC(); } catch (e) { return; } }
       if (actx.state === "suspended" && actx.resume) actx.resume();
     }
+    function vol() { var v = opts.volume ? Number(opts.volume()) : settings.volume; return isFinite(v) ? clamp(v, 0, 100) : 70; }
+    function note(freq, at, len, peak, type, toFreq) {
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.type = type || "sine";
+      o.frequency.setValueAtTime(freq, at);
+      if (toFreq) o.frequency.exponentialRampToValueAtTime(toFreq, at + len * 0.6);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(peak, at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      o.connect(g); g.connect(actx.destination);
+      o.start(at); o.stop(at + len + 0.05);
+    }
+    var tone = null; // the rising tone while the eyes are closed
+    function cueStart(left) {
+      if (!settings.progressSound || !actx || vol() <= 0) return;
+      try {
+        var now = actx.currentTime, v = vol() / 100;
+        note(1400, now, 0.05, v * 0.12, "triangle"); // soft click
+        var o = actx.createOscillator(), g = actx.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(330, now);
+        o.frequency.exponentialRampToValueAtTime(660, now + Math.max(0.15, left));
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(v * 0.09, now + 0.08);
+        o.connect(g); g.connect(actx.destination);
+        o.start(now);
+        tone = { o: o, g: g };
+      } catch (e) { tone = null; }
+    }
+    function cueOff() {
+      cueOn = false;
+      if (!tone || !actx) { tone = null; return; }
+      try {
+        var now = actx.currentTime;
+        tone.g.gain.cancelScheduledValues(now);
+        tone.g.gain.setValueAtTime(Math.max(0.0001, tone.g.gain.value), now);
+        tone.g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+        tone.o.stop(now + 0.1);
+      } catch (e) { /* ignore */ }
+      tone = null;
+    }
+    function pop() {
+      if (!actx || vol() <= 0) return;
+      try { var now = actx.currentTime, v = vol() / 100; note(420, now, 0.14, v * 0.35, "sine", 1250); } catch (e) { /* ignore */ }
+    }
+    function askSound() {
+      if (!actx || vol() <= 0) return;
+      try { var now = actx.currentTime, v = vol() / 100 * 0.18; note(587.33, now, 0.22, v); note(880, now + 0.16, 0.3, v); } catch (e) { /* ignore */ }
+    }
     function chime() {
-      if (!actx || settings.volume <= 0) return;
-      var now = actx.currentTime, vol = settings.volume / 100 * 0.3;
+      if (!actx || vol() <= 0) return;
+      var now = actx.currentTime, vol0 = vol() / 100 * 0.3;
       [[523.25, 0], [659.25, 0.12], [783.99, 0.24]].forEach(function (n) {
         var o = actx.createOscillator(), g = actx.createGain();
         o.type = "sine"; o.frequency.value = n[0];
         g.gain.setValueAtTime(0.0001, now + n[1]);
-        g.gain.exponentialRampToValueAtTime(vol, now + n[1] + 0.02);
+        g.gain.exponentialRampToValueAtTime(vol0, now + n[1] + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0001, now + n[1] + 0.6);
         o.connect(g); g.connect(actx.destination);
         o.start(now + n[1]); o.stop(now + n[1] + 0.65);
@@ -401,7 +542,10 @@
     return {
       start: start,
       stop: stop,
-      pause: function (on) { paused = !!on; holdStart = 0; },
+      pause: function (on) { paused = !!on; holdStart = 0; cueOff(); if (paused) cancel(); },
+      cancel: cancel,
+      confirmNow: commit,
+      hasPending: function () { return !!pending; },
       isRunning: function () { return running; },
       isPaused: function () { return paused; },
       state: st,
@@ -413,8 +557,10 @@
       calibrateOpen: calibrateOpen,
       calibrateClosed: calibrateClosed,
       applyCalibration: applyCalibration,
+      suggestHold: suggestHold,
       unlockAudio: unlockAudio,
       chime: chime,
+      pop: pop,
       cameras: function () {
         if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
         return navigator.mediaDevices.enumerateDevices().then(function (d) { return d.filter(function (x) { return x.kind === "videoinput"; }); });
