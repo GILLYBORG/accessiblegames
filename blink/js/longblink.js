@@ -313,10 +313,17 @@
       lastTs = t;
       var res;
       try { res = landmarker.detectForVideo(video, t); } catch (e) { return; }
-      step(measure(res), t);
-      if (opts.onUpdate) opts.onUpdate(st);
+      // A problem in one frame (for example with a sound) must never stop the camera watching.
+      try { step(measure(res), t); } catch (e) { reportOnce(e); }
+      try { if (opts.onUpdate) opts.onUpdate(st); } catch (e) { reportOnce(e); }
     }
 
+    var reported = false;
+    function reportOnce(e) {
+      if (reported) return; reported = true;
+      if (window.console) console.error("LongBlink:", e);
+      try { if (tone) { tone = null; } settings.progressSound = false; } catch (x) { /* ignore */ }
+    }
     function openCamera() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         return Promise.reject(new Error(location.protocol === "https:" || location.hostname === "localhost" ? "This browser cannot use the camera." : "The camera only works on a secure (https) page."));
