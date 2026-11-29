@@ -103,18 +103,27 @@
   function unlockAudio() {
     setupAudio();
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* ignore */ }
-    try { if (actx && actx.state !== "running" && actx.resume) actx.resume(); } catch (e) { /* ignore */ }
-    if (unlocked || !actx) return;
+    try { if (actx && actx.state !== "running" && actx.resume) { var rp = actx.resume(); if (rp && rp.catch) rp.catch(function () {}); } } catch (e) { /* ignore */ }
+    if (!actx || (unlocked && actx.state === "running")) return;
     unlocked = true;
     try {
       var b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource();
       s.buffer = b; s.connect(actx.destination); s.start(0);
     } catch (e) { /* ignore */ }
   }
-  ["touchend", "pointerup", "click", "keydown"].forEach(function (type) {
-    document.addEventListener(type, unlockAudio, true);
+  // pointerdown and touchstart too, so the sound engine is made (and asked to
+  // start) the moment a finger goes down, before the activity plays its sound.
+  var lastGesture = 0;
+  ["pointerdown", "touchstart", "touchend", "pointerup", "click", "keydown"].forEach(function (type) {
+    document.addEventListener(type, function () { lastGesture = Date.now(); unlockAudio(); }, { capture: true, passive: true });
   });
-  function audioReady() { return actx && settings.sound && actx.state === "running"; }
+  // Ready when running, or still starting up after a tap or key press: then the
+  // sound is queued and plays as soon as the engine starts, instead of being lost.
+  function audioReady() {
+    if (!actx || !settings.sound) return false;
+    if (actx.state === "running") return true;
+    return actx.state !== "closed" && Date.now() - lastGesture < 1500;
+  }
 
   // Notes from a pentatonic scale, so any mix of notes sounds pleasant.
   var STEPS = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3];
@@ -123,7 +132,7 @@
     var oct = Math.floor(i / 5), step = ((i % 5) + 5) % 5;
     return 196 * STEPS[step] * Math.pow(2, oct); // starts at G3
   }
-  var lastNoteAt = 0;
+  var lastNoteAt = -1; // not 0: the clock reads 0 until the engine starts, so 0 would block the first note
   // A bell-like note. opts: gain, attack, decay, type, delay, bend (start pitch factor)
   function chime(freq, opts) {
     if (!audioReady()) return;
