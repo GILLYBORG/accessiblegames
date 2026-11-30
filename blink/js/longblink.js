@@ -32,6 +32,8 @@
        shouldCheck: function () { return true; }, // false = skip the "Yes?" check this time
        onPending: function (e) {},         // "Yes?" check started (e.seconds to cancel)
        onCancel: function () {}            // the partner cancelled that yes
+       audioContext: function () { return ctx; }, // use the game's own sound engine (one engine per page)
+       onLog: function (text) {}           // hear what the camera is doing (for finding problems)
      });
      blink.start();    // must follow a tap the first time on iPad (camera permission)
      blink.pause(true); blink.stop();
@@ -229,6 +231,8 @@
     var holdStart = 0, holdSpoiled = "", dipStart = 0, needOpen = false, openSince = 0, lastYes = -1e9, faceLostAt = 0;
 
     function status(text, kind) { if (opts.onStatus) opts.onStatus(text, kind || "info"); }
+    // For finding problems: opts.onLog(text) hears what the camera is doing (Shape Explorer ?debug=1).
+    function log(text) { if (opts.onLog) { try { opts.onLog(text); } catch (e) { /* ignore */ } } }
     function levels(sig) {
       var c = settings.calib && settings.calib[sig];
       return c && isFinite(c.open) && isFinite(c.closed) && Math.abs(c.closed - c.open) > 0.01 ? c : TYPICAL[sig];
@@ -451,6 +455,7 @@
 
     // Health: when the camera picture last moved, and how face tracking is going.
     var lastFrameAt = 0, lastDetectOk = 0, detectFails = 0, detectMs = 0, nextDetectAt = 0;
+    var fpsCount = 0, fpsAt = 0;
     var watchdog = 0, nudgedAt = 0, recovering = false, restarts = [], camGen = 0;
 
     function loop() {
@@ -473,6 +478,7 @@
       try {
         res = landmarker.detectForVideo(frameFor(rot), t);
         detectFails = 0; lastDetectOk = t0;
+        fpsCount++; if (t0 - fpsAt >= 1000) { st.fps = Math.round(fpsCount * 1000 / (t0 - fpsAt)); fpsCount = 0; fpsAt = t0; }
       } catch (e) {
         if (++detectFails === 1 && window.console) console.warn("LongBlink: face tracking problem", e);
         return;
@@ -480,6 +486,7 @@
         var d = performance.now() - t0;
         detectMs = detectMs ? detectMs * 0.85 + d * 0.15 : d;
         nextDetectAt = performance.now() + Math.min(detectMs * 0.5, 150);
+        st.detectMs = Math.round(detectMs);
       }
       // A problem in one frame (for example with a sound) must never stop the camera watching.
       try { step(measure(res, settings.mirror), t); } catch (e) { reportOnce(e); }
@@ -503,7 +510,7 @@
       if (still > 6000) { recover("camera", "The camera picture froze."); return; }
       if (still > 2500 && now - nudgedAt > 2500) {
         // Often enough to get an iPhone's picture moving again.
-        nudgedAt = now;
+        nudgedAt = now; log("picture still for " + Math.round(still) + " ms: nudging the video");
         try { if (video.srcObject !== stream) video.srcObject = stream; else { video.srcObject = null; video.srcObject = stream; } } catch (e) { /* ignore */ }
         playVideo();
       }
@@ -518,6 +525,7 @@
       st.recoveries = (st.recoveries || 0) + 1; st.lastRecovery = why;
       holdStart = 0; dipStart = 0; smooth = null; prev = null; st.hold = 0; cueOff();
       if (window.console) console.warn("LongBlink: " + why + " Starting the " + kind + " again.");
+      log("restart " + kind + ": " + why);
       status(why + " Starting it again…", "loading");
       if (opts.onRecover) { try { opts.onRecover({ kind: kind, reason: why }); } catch (e) { /* ignore */ } }
       (kind === "tracker" ? restartTracker() : restartCamera()).then(function () {
@@ -548,7 +556,10 @@
         }
       });
       s.getVideoTracks().forEach(function (tr) {
+        tr.addEventListener("mute", function () { log("camera muted by the device"); });
+        tr.addEventListener("unmute", function () { log("camera unmuted"); });
         tr.addEventListener("ended", function () {
+          log("camera ended");
           if (running && !recovering && stream === s && !document.hidden) recover("camera", "The camera stopped.");
         });
       });
@@ -574,6 +585,7 @@
     }
     // An iPhone may pause the video (for example when another sound starts). Play it again.
     video.addEventListener("pause", function () {
+      if (running && !recovering && !document.hidden && stream) log("video paused by the device");
       if (running && !recovering && !document.hidden && stream) setTimeout(function () { if (running && video.paused) playVideo(); }, 250);
     });
 
@@ -740,7 +752,17 @@
 
     /* Sound */
     var actx = null;
+    // opts.audioContext(): the game's own sound engine, so the page uses one sound engine, not two
+    // (on an iPhone a second one can interrupt the game's spoken words).
+    function ready() {
+      var g = null;
+      try { g = opts.audioContext ? opts.audioContext() : null; } catch (e) { g = null; }
+      if (g && g !== actx) actx = g;
+      return !!actx;
+    }
     function unlockAudio() {
+      if (ready() && opts.audioContext) { if (actx.state === "suspended" && actx.resume) actx.resume(); return; }
+      if (opts.audioContext) return; // the game makes its sound engine on its own tap
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (!actx) { try { actx = new AC(); } catch (e) { return; } }
@@ -760,7 +782,7 @@
     }
     var tone = null; // the rising tone while the eyes are closed
     function cueStart(left) {
-      if (!settings.progressSound || !actx || vol() <= 0) return;
+      if (!settings.progressSound || !ready() || vol() <= 0) return;
       try {
         var now = actx.currentTime, v = vol() / 100;
         note(1400, now, 0.05, v * 0.12, "triangle"); // soft click
@@ -788,15 +810,15 @@
       tone = null;
     }
     function pop() {
-      if (!actx || vol() <= 0) return;
+      if (!ready() || vol() <= 0) return;
       try { var now = actx.currentTime, v = vol() / 100; note(420, now, 0.14, v * 0.35, "sine", 1250); } catch (e) { /* ignore */ }
     }
     function askSound() {
-      if (!actx || vol() <= 0) return;
+      if (!ready() || vol() <= 0) return;
       try { var now = actx.currentTime, v = vol() / 100 * 0.18; note(587.33, now, 0.22, v); note(880, now + 0.16, 0.3, v); } catch (e) { /* ignore */ }
     }
     function chime() {
-      if (!actx || vol() <= 0) return;
+      if (!ready() || vol() <= 0) return;
       var now = actx.currentTime, vol0 = vol() / 100 * 0.3;
       [[523.25, 0], [659.25, 0.12], [783.99, 0.24]].forEach(function (n) {
         var o = actx.createOscillator(), g = actx.createGain();
