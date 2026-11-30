@@ -24,7 +24,8 @@ Live: https://gillyborg.github.io/accessiblegames/blink/ (not on the home page y
 - Sounds while the eyes are closed (click, rising tone, pop).
 - Head movement guard: closed eyes don't count while the head is moving fast, has just moved,
   or is turned or tipped far from where it was during calibration.
-- Wait after a yes, chime and volume, show or hide the camera picture, camera choice.
+- Wait after a yes, chime and volume, show or hide the camera picture, camera choice, turn the camera picture (Automatic, or upside down / a quarter turn), mirror the picture.
+- Some plug-in webcams send the picture upside down or on its side. Face tracking can't read an upside-down face (it can even look like closed eyes), so the picture is turned before it is tracked. Automatic compares how surely a face is found each way up, turns the picture, and remembers the turn. No yes counts until it has checked.
 
 ## Privacy
 The camera picture is processed inside the browser by Google MediaPipe Face Landmarker

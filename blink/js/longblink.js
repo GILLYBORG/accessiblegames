@@ -58,6 +58,9 @@
     volume: 70,
     showVideo: true,
     camera: "",          // chosen camera deviceId ("" = front camera)
+    rotate: "auto",      // turn the camera picture: "auto" (find the face) | 0 | 90 | 180 | 270 degrees clockwise
+    autoRot: 0,          // the turn "auto" found last time, so it starts the right way up
+    mirror: true,        // show the picture like a mirror
     calib: null          // { blend:{open,closed}, earL:{open,closed}, earR:{open,closed}, pose:{yaw,pitch,roll}, at }
   };
   // Movement guard limits. speed: face widths per second. turn: degrees per second.
@@ -103,7 +106,17 @@
       roll: Math.atan2(r(1, 0), r(0, 0)) * deg
     };
   }
-  function measure(res) {
+  // Is the face on its side? Uses the face finder's points (0, 1: eyes, 3: mouth). Returns the
+  // clockwise turn (0, 90 or 270) that stands it up. The face finder can't tell upside down
+  // from the right way up by these points (it puts them the right way up either way), so upside
+  // down is found by comparing how sure it is about the picture both ways (see checkTurn).
+  function sidewaysTurn(k, w, h) {
+    if (!k || k.length < 4) return 0;
+    var ex = (k[0].x + k[1].x) / 2 * w, ey = (k[0].y + k[1].y) / 2 * h;
+    var a = Math.atan2(k[3].x * w - ex, k[3].y * h - ey) * 180 / Math.PI; // 0 = mouth below the eyes
+    return a > 55 && a < 125 ? 90 : a < -55 && a > -125 ? 270 : 0;
+  }
+  function measure(res, mirror) {
     if (!res || !res.faceLandmarks || !res.faceLandmarks.length) return null;
     var lm = res.faceLandmarks[0];
     var bl = 0, br = 0;
@@ -115,8 +128,9 @@
     // Eye corners: 33/133 and 362/263. Lids: 159/145, 158/153 and 386/374, 385/380.
     var eA = ear(lm, 33, 133, 159, 145, 158, 153), eB = ear(lm, 362, 263, 386, 374, 385, 380);
     var aLeft = (lm[33].x + lm[133].x) < (lm[362].x + lm[263].x); // is eye A on the left of the camera picture?
-    // The preview is shown mirrored, like a mirror. "left" means the left of the picture on screen,
-    // which is the right of the camera picture.
+    // "left" means the left of the picture on screen. The preview is usually mirrored, so then that is
+    // the right of the camera picture.
+    if (mirror === false) aLeft = !aLeft;
     var earLeftScreen = aLeft ? eB : eA, earRightScreen = aLeft ? eA : eB;
     var w = dist(lm[234], lm[454]) || 0.0001;
     return {
@@ -128,11 +142,12 @@
   }
 
   /* ---- MediaPipe loading (shared by every detector on the page) ---- */
-  var landmarkerPromise = null;
+  var landmarkerPromise = null, finderPromise = null, visionFiles = null;
   function loadLandmarker() {
     if (landmarkerPromise) return landmarkerPromise;
     landmarkerPromise = import(BASE + "mediapipe/vision_bundle.mjs").then(function (vision) {
       return vision.FilesetResolver.forVisionTasks(BASE + "mediapipe/wasm").then(function (files) {
+        visionFiles = { vision: vision, files: files };
         function make(delegate) {
           return vision.FaceLandmarker.createFromOptions(files, {
             baseOptions: { modelAssetPath: BASE + "face_landmarker.task", delegate: delegate },
@@ -152,6 +167,20 @@
     });
     landmarkerPromise.catch(function () { landmarkerPromise = null; });
     return landmarkerPromise;
+  }
+  // A small face finder (the one inside the face landmarker), used only to work out which way up
+  // the camera picture is. If it can't load, the picture is simply not turned automatically.
+  function loadFinder() {
+    if (finderPromise) return finderPromise;
+    finderPromise = loadLandmarker().then(function () {
+      return visionFiles.vision.FaceDetector.createFromOptions(visionFiles.files, {
+        baseOptions: { modelAssetPath: BASE + "face_detector.tflite", delegate: "CPU" },
+        runningMode: "IMAGE",
+        minDetectionConfidence: 0.3
+      });
+    });
+    finderPromise.catch(function () { finderPromise = null; });
+    return finderPromise;
   }
 
   function create(opts) {
@@ -242,7 +271,7 @@
         if (holdSpoiled) { st.phase = "blocked"; st.note = "Eyes closed, but the " + holdSpoiled + ". Not counted."; cueOff(); return; }
         if (t - lastYes < settings.gap * 1000 || pending) { st.phase = "wait"; st.note = pending ? "Checking the last yes." : "Just had a yes. Waiting a moment."; return; }
         st.phase = "holding"; st.note = "Eyes closed " + held.toFixed(1) + " s";
-        if (held >= settings.hold) fire(t, held);
+        if (held >= settings.hold && (settled || (finderAt && t - finderAt > 3000) || t - startedAt > 15000)) fire(t, held);
         else if (!cueOn && held >= Math.min(CUE, settings.hold * 0.5)) { cueOn = true; cueStart(settings.hold - held); }
       } else if (holdStart) {
         // A very short flicker open (tracking noise) does not end the hold.
@@ -302,6 +331,94 @@
       try { var u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.volume = vol() / 100; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (err) { /* no voice */ }
     }
 
+    /* ---- Turning the picture ----
+       Some cameras (often a plug-in webcam, or one clipped on upside down) send the picture upside down
+       or on its side. Face tracking only finds faces that are the right way up, so the picture is
+       turned before it goes to the face tracker, and the preview is turned the same way.
+       "auto": if no face is found, other turns are tried quietly; if a face is found the wrong way up,
+       the picture is turned to stand it upright. The turn that works is remembered. */
+    var settled = true, startedAt = 0, finderAt = 0; // "auto": no yes counts until the picture is known to be the right way up
+    var rot = 0, finder = null, lastCheck = 0, checksSinceStart = 0, votes = [], frames = 0;
+    var canvas = null, cctx = null, canvas2 = null, cctx2 = null, previews = [video];
+    function fixedTurn() { var r = Number(settings.rotate); return settings.rotate === "auto" || !isFinite(r) ? -1 : ((r % 360) + 360) % 360; }
+    function setRot(r, remember) {
+      r = ((r % 360) + 360) % 360;
+      if (r !== rot) { rot = r; prev = null; smooth = null; holdStart = 0; votes = []; cueOff(); applyPreview(); }
+      if (remember && settings.rotate === "auto" && settings.autoRot !== r) {
+        settings.autoRot = r;
+        var cur = loadSettings(); cur.autoRot = r; saveSettings(cur); // keep other pages' changes
+      }
+      st.rotation = rot;
+    }
+    function drawTurned(cv, cx, r) {
+      var w = video.videoWidth, h = video.videoHeight, side = r === 90 || r === 270;
+      var cw = side ? h : w, ch = side ? w : h;
+      if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+      cx.setTransform(1, 0, 0, 1, 0, 0);
+      cx.translate(cw / 2, ch / 2);
+      cx.rotate(r * Math.PI / 180);
+      cx.drawImage(video, -w / 2, -h / 2, w, h);
+      return cv;
+    }
+    function frameFor(r) {
+      if (!r) return video;
+      if (!canvas) { canvas = document.createElement("canvas"); cctx = canvas.getContext("2d"); }
+      return drawTurned(canvas, cctx, r);
+    }
+    function applyPreview() {
+      previews.forEach(function (el) {
+        if (!el || !el.style) return;
+        var s = 1;
+        if (rot === 90 || rot === 270) {
+          var W = el.clientWidth, H = el.clientHeight;
+          if (W && H) {
+            var fit = (window.getComputedStyle ? getComputedStyle(el).objectFit : "") || "contain";
+            var vw = video.videoWidth || 4, vh = video.videoHeight || 3;
+            if (fit === "cover") s = Math.max(W / H, H / W);
+            else { var k = Math.min(W / vw, H / vh); s = Math.min(W / (vh * k), H / (vw * k)); } // fit the turned picture in the box
+          }
+        }
+        el.style.transform = (settings.mirror === false ? "" : "scaleX(-1) ") + "rotate(" + rot + "deg)" + (s !== 1 ? " scale(" + s.toFixed(3) + ")" : "");
+      });
+    }
+    window.addEventListener("resize", applyPreview);
+    // "auto": now and then, ask the face finder how sure it is that there is a face in the picture
+    // as it is, and turned upside down (and on its sides if neither finds one). An upside-down face
+    // is found much less surely. After 3 checks in a row agree on a different turn, use it.
+    function bestFace(r) {
+      if (!canvas2) { canvas2 = document.createElement("canvas"); cctx2 = canvas2.getContext("2d"); }
+      var cv = drawTurned(canvas2, cctx2, r), res = finder.detect(cv), best = null;
+      (res && res.detections || []).forEach(function (d) {
+        var sc = d.categories && d.categories[0] ? d.categories[0].score : 0;
+        if (!best || sc > best.score) best = { score: sc, k: d.keypoints, w: cv.width, h: cv.height };
+      });
+      return best;
+    }
+    function checkTurn(t) {
+      if (fixedTurn() >= 0 || !finder || pending || paused) return;
+      // Often just after the camera starts or while no face is found; otherwise every 3 seconds.
+      var every = checksSinceStart < 8 || !st.face ? 400 : 3000;
+      if (t - lastCheck < every) return;
+      lastCheck = t; checksSinceStart++;
+      var cur = bestFace(rot), flip = bestFace((rot + 180) % 360);
+      var pick = rot, pickFace = cur, s0 = cur ? cur.score : 0, s1 = flip ? flip.score : 0;
+      if (s1 > s0 + 0.12) { pick = (rot + 180) % 360; pickFace = flip; }
+      if (!cur && !flip) {
+        [90, 270].forEach(function (d) {
+          var f = bestFace((rot + d) % 360);
+          if (f && (!pickFace || f.score > pickFace.score)) { pick = (rot + d) % 360; pickFace = f; }
+        });
+      }
+      if (!pickFace) { votes = []; return; }
+      pick = (pick + sidewaysTurn(pickFace.k, pickFace.w, pickFace.h)) % 360;
+      votes.push(pick); if (votes.length > 3) votes.shift();
+      if (votes.length === 3 && votes[0] === votes[1] && votes[1] === votes[2]) {
+        if (pick !== rot) setRot(pick, true);
+        else if (settings.autoRot !== rot) setRot(rot, true);
+        votes = []; settled = true;
+      }
+    }
+
     function loop() {
       if (!running) return;
       raf = requestAnimationFrame(loop);
@@ -311,10 +428,12 @@
       var t = performance.now();
       if (t <= lastTs) t = lastTs + 1;
       lastTs = t;
+      if (++frames % 30 === 1) applyPreview(); // the preview box may have changed size
+      try { checkTurn(t); } catch (e) { finder = null; settled = true; } // never let this stop the watching
       var res;
-      try { res = landmarker.detectForVideo(video, t); } catch (e) { return; }
+      try { res = landmarker.detectForVideo(frameFor(rot), t); } catch (e) { return; }
       // A problem in one frame (for example with a sound) must never stop the camera watching.
-      try { step(measure(res), t); } catch (e) { reportOnce(e); }
+      try { step(measure(res, settings.mirror), t); } catch (e) { reportOnce(e); }
       try { if (opts.onUpdate) opts.onUpdate(st); } catch (e) { reportOnce(e); }
     }
 
@@ -359,6 +478,9 @@
       }).then(function (lmk) {
         if (!stream) throw new Error("stopped");
         landmarker = lmk; running = true; lastVideoTime = -1;
+        var fixed = fixedTurn(); setRot(fixed >= 0 ? fixed : Number(settings.autoRot) || 0); applyPreview();
+        checksSinceStart = 0; lastCheck = 0; votes = []; startedAt = performance.now(); finderAt = 0; settled = fixed >= 0;
+        loadFinder().then(function (f) { finder = f; finderAt = performance.now(); }).catch(function () { finder = null; settled = true; });
         st.phase = "noface"; st.note = "Looking for a face";
         status("Watching for a long blink", "ready");
         document.addEventListener("visibilitychange", onVisibility);
@@ -559,7 +681,17 @@
       video: video,
       settings: settings,
       save: function () { saveSettings(settings); },
-      reload: function () { Object.assign(settings, loadSettings()); },
+      reload: function () { Object.assign(settings, loadSettings()); var f = fixedTurn(); setRot(f >= 0 ? f : Number(settings.autoRot) || 0); applyPreview(); },
+      // Turn the picture now (r: "auto" or 0/90/180/270 clockwise) and remember it.
+      setRotate: function (r) {
+        settings.rotate = r === "auto" ? "auto" : Number(r);
+        if (r === "auto") { checksSinceStart = 0; votes = []; } else setRot(Number(r));
+        saveSettings(settings); applyPreview();
+      },
+      setMirror: function (on) { settings.mirror = !!on; saveSettings(settings); applyPreview(); },
+      // Another video element showing the same camera (it is turned and mirrored the same way).
+      addPreview: function (el) { if (el && previews.indexOf(el) < 0) previews.push(el); applyPreview(); },
+      rotation: function () { return rot; },
       resetCalibration: function () { settings.calib = null; saveSettings(settings); },
       calibrateOpen: calibrateOpen,
       calibrateClosed: calibrateClosed,

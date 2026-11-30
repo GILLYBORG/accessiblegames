@@ -160,6 +160,17 @@
             </select>
           </div>
           <p class="help" id="bcheck-desc">After a long blink the game says "Yes?" and waits. If that wasn't a yes, press Not yes or Undo answer before the time is up.</p>
+          <div class="field">
+            <label for="set-brotate">Turn the camera picture</label>
+            <select id="set-brotate" aria-describedby="brotate-desc">
+              <option value="auto">Automatic: turn it to find the face</option>
+              <option value="0">The right way up</option>
+              <option value="180">Turn upside down</option>
+              <option value="90">Turn a quarter to the right</option>
+              <option value="270">Turn a quarter to the left</option>
+            </select>
+          </div>
+          <p class="help" id="brotate-desc">Some plug-in webcams show the picture upside down or on its side. Automatic turns it until the face is the right way up.</p>
         </div>
         <div class="field" id="field-wait">
           <label for="set-wait">Wait before "not yes": <span id="wait-out"></span></label>
