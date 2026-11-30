@@ -3228,6 +3228,13 @@
       '<rect x="96" y="54" width="24" height="15" fill="#a8553a"/><path d="M93 55L108 44L123 55Z" fill="#f6faff"/><rect x="100" y="58" width="6" height="5" fill="#ffd27a"/><circle cx="44" cy="63" r="6" fill="#fff"/><circle cx="44" cy="54" r="4.3" fill="#fff"/><circle cx="44" cy="47" r="3.2" fill="#fff"/>' +
       [[12,14,3],[30,30,4.5],[55,12,2.5],[70,38,5.5],[86,20,3],[104,32,4],[124,14,3.5],[140,34,5],[150,18,2.5],[24,48,3],[62,58,4],[130,70,5],[84,76,3.5],[40,24,2]].map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="url(#f7)"/>'; }).join("") +
       '<rect width="160" height="90" fill="url(#v7)"/><path d="M18 46A76 50 0 0 1 52 8" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="3.5" stroke-linecap="round"/></svg>',
+    "peek-colours": '<svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#2f3440"/>' +
+      ["#ff6200", "#ff0000", "#000000", "#008000", "#994c00", "#ffffff", "#9619ff", "", "#ffe100", "#ff00aa"].map(function (c, i) {
+        var x = 9 + (i % 5) * 29, y = 7 + Math.floor(i / 5) * 40;
+        var card = '<rect x="' + x + '" y="' + y + '" width="25" height="36" rx="4" fill="#fff" stroke="#8a8a8a" stroke-width="1.5"/>';
+        if (!c) return card + '<g transform="translate(' + (x + 12.5) + ' ' + (y + 18) + ')"><circle cx="-6" cy="-8" r="3.2" fill="#fff" stroke="#7c8ea3"/><circle cx="6" cy="-8" r="3.2" fill="#fff" stroke="#7c8ea3"/><ellipse cy="-1" rx="9" ry="8" fill="#fff" stroke="#7c8ea3"/><circle cx="-3" cy="-3" r="1.2" fill="#1b2330"/><circle cx="3" cy="-3" r="1.2" fill="#1b2330"/><ellipse cy="1" rx="2" ry="1.4" fill="#1b2330"/><ellipse cy="10" rx="10" ry="6" fill="#fff" stroke="#7c8ea3"/></g>';
+        return card + '<circle cx="' + (x + 12.5) + '" cy="' + (y + 18) + '" r="10" fill="' + c + '"' + (c === "#ffffff" ? ' stroke="#9a9a9a"' : '') + '/>';
+      }).join("") + '</svg>',
     peek: '<img src="../home/thumbs/peek-and-find.jpg" alt="" style="width:100%;height:100%;object-fit:cover;display:block">',
     fireworks: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><filter id="a6" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.2"/></filter></defs><rect width="160" height="90" fill="#070a22"/><g filter="url(#a6)" stroke-linecap="round" stroke-width="2.5">' +
       [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(function (a) {

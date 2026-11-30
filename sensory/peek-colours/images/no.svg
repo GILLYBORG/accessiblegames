@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- "No" symbol: red circle with a diagonal slash. Drawn for this game (free to use). -->
+  <circle cx="100" cy="100" r="78" fill="none" stroke="#d80000" stroke-width="22"/>
+  <line x1="45" y1="45" x2="155" y2="155" stroke="#d80000" stroke-width="22"/>
+</svg>
