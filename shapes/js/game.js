@@ -1375,6 +1375,8 @@
     var want = settings.answer === "blink" && !!window.LongBlink;
     $("blinkbar").hidden = !want;
     if (want && !blink) {
+      // Start loading face tracking now, so the camera is ready sooner after the first tap.
+      try { window.LongBlink.preload().catch(function () {}); } catch (e) { /* ignore */ }
       blink = window.LongBlink.create({
         video: $("blink-video"),
         onYes: function () { setFeedback(""); press(true, true); },
