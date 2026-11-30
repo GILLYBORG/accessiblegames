@@ -2,7 +2,7 @@
  * Peek and Find Colours: teachers choose their own hidden picture (the polar bear by default).
  * Pictures are never uploaded. By default they are kept in memory only and are gone when
  * the page is refreshed or closed. "Keep my pictures on this device" saves them in the browser.
- * The background remover is shared with the Sensory Room (../js/pictures.js).
+ * The background remover is shared with the Sensory Room (sensory/js/pictures.js).
  */
 (function () {
   "use strict";

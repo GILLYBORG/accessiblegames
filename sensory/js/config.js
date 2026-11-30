@@ -25,12 +25,7 @@ window.SENSORY_CONFIG = {
       href: "peek-and-find/" // opens its own page
     },
     end hidden */
-    {
-      id: "peek-colours",
-      name: "Peek and Find Colours",
-      hint: "Tap the coloured circles to find the hiding polar bear.",
-      href: "peek-colours/" // opens its own page
-    },
+    // Peek and Find Colours moved to the home page Math section (peek-colours/).
     {
       id: "fish",
       name: "Fish Tank",
