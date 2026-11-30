@@ -6,8 +6,8 @@ and one hides the polar bear. Finding the bear plays a cheerful sound and the ca
 bounces gently for a few seconds, then every card turns back and the bear hides under a
 **different** card. Tapping an open "no" card turns it back to its circle.
 
-Live: https://gillyborg.github.io/accessiblegames/sensory/peek-colours/
-(also on the Sensory Room menu). The original 5 x 5 Peek and Find is unchanged.
+Live: https://gillyborg.github.io/accessiblegames/peek-colours/
+(in the Math section of the home page; the old sensory/peek-colours/ link still works). The original 5 x 5 Peek and Find is unchanged.
 
 ## Change things
 
