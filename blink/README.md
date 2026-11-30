@@ -47,3 +47,17 @@ The camera turns off when you leave the tab.
 </script>
 ```
 Shape Explorer uses it: Settings > Answer with > Camera (or `../shapes/?answer=blink`).
+
+## Keeping the camera going (iPhone and iPad)
+
+Every second the detector checks that the camera picture is still moving and that face tracking
+still works. If the picture stops, it first nudges the video, then starts the camera again by
+itself (or reloads face tracking) and shows "Starting it again…". If that happens 3 times in a
+minute it stops and asks for a tap on Start camera. On slower phones face tracking leaves gaps
+between frames so the picture, the game and the sounds don't get stuck.
+
+## Works on a weak connection
+
+After the face tracking files (about 14 MB) have loaded once, `blink-files-sw.js` (at the top of
+the site) keeps a copy on the device, so the camera starts quickly and works without internet.
+It only handles files in `blink/vendor/`. If those files are replaced, change `VERSION` in it.

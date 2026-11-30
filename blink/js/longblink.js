@@ -161,13 +161,40 @@
           });
         }
         // The GPU is faster on Chromebooks. Safari on iPad is more reliable on the CPU.
-        if (isSafari()) return make("CPU");
-        return make("GPU").catch(function () { return make("CPU"); });
+        var made = isSafari() ? make("CPU") : make("GPU").catch(function () { return make("CPU"); });
+        return made.then(function (lmk) { keepOnDevice(files); return lmk; });
       });
     });
     landmarkerPromise.catch(function () { landmarkerPromise = null; });
     return landmarkerPromise;
   }
+
+  /* ---- Keep the face tracking files on this device ----
+     The face tracking files are big (about 14 MB). After they have loaded once, a small helper
+     (blink-files-sw.js at the top of the site) keeps a copy on this device, so the camera starts
+     quickly next time and still works on a weak or missing internet connection. It only ever
+     handles the files in blink/vendor/; every other file loads from the internet as usual. */
+  var swReg = null;
+  function registerKeeper() {
+    if (swReg || !("serviceWorker" in navigator) || !window.isSecureContext) return swReg;
+    try {
+      swReg = navigator.serviceWorker.register(new URL("../../blink-files-sw.js", SCRIPT_URL).href, { scope: new URL("./", location.href).href });
+      swReg.catch(function () { swReg = null; });
+    } catch (e) { swReg = null; }
+    return swReg;
+  }
+  function keepOnDevice(files) {
+    var reg = registerKeeper();
+    if (!reg) return;
+    var list = [BASE + "mediapipe/vision_bundle.mjs", BASE + "face_landmarker.task", BASE + "face_detector.tflite"];
+    if (files && files.wasmLoaderPath) list.push(new URL(files.wasmLoaderPath, location.href).href);
+    if (files && files.wasmBinaryPath) list.push(new URL(files.wasmBinaryPath, location.href).href);
+    // The files are in the browser's own cache by now, so this does not download them again.
+    navigator.serviceWorker.ready.then(function (r) {
+      if (r.active) r.active.postMessage({ type: "keep", files: list });
+    }).catch(function () { /* not kept: they just load from the internet next time */ });
+  }
+  registerKeeper();
   // A small face finder (the one inside the face landmarker), used only to work out which way up
   // the camera picture is. If it can't load, the picture is simply not turned automatically.
   function loadFinder() {
@@ -350,8 +377,11 @@
       }
       st.rotation = rot;
     }
-    function drawTurned(cv, cx, r) {
-      var w = video.videoWidth, h = video.videoHeight, side = r === 90 || r === 270;
+    // maxSide: make the copy smaller (the face finder only needs a small picture, and a phone is
+    // much quicker with one).
+    function drawTurned(cv, cx, r, maxSide) {
+      var k = maxSide ? Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight)) : 1;
+      var w = Math.round(video.videoWidth * k), h = Math.round(video.videoHeight * k), side = r === 90 || r === 270;
       var cw = side ? h : w, ch = side ? w : h;
       if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
       cx.setTransform(1, 0, 0, 1, 0, 0);
@@ -387,7 +417,7 @@
     // is found much less surely. After 3 checks in a row agree on a different turn, use it.
     function bestFace(r) {
       if (!canvas2) { canvas2 = document.createElement("canvas"); cctx2 = canvas2.getContext("2d"); }
-      var cv = drawTurned(canvas2, cctx2, r), res = finder.detect(cv), best = null;
+      var cv = drawTurned(canvas2, cctx2, r, 320), res = finder.detect(cv), best = null;
       (res && res.detections || []).forEach(function (d) {
         var sc = d.categories && d.categories[0] ? d.categories[0].score : 0;
         if (!best || sc > best.score) best = { score: sc, k: d.keypoints, w: cv.width, h: cv.height };
@@ -419,23 +449,133 @@
       }
     }
 
+    // Health: when the camera picture last moved, and how face tracking is going.
+    var lastFrameAt = 0, lastDetectOk = 0, detectFails = 0, detectMs = 0, nextDetectAt = 0;
+    var watchdog = 0, nudgedAt = 0, recovering = false, restarts = [], camGen = 0;
+
     function loop() {
       if (!running) return;
       raf = requestAnimationFrame(loop);
-      if (!landmarker || video.readyState < 2 || !video.videoWidth) return;
+      if (!landmarker || recovering || video.readyState < 2 || !video.videoWidth) return;
       if (video.currentTime === lastVideoTime) return;
       lastVideoTime = video.currentTime;
-      var t = performance.now();
+      var now = performance.now();
+      lastFrameAt = now;
+      // A phone can't always track every frame. Leave it time between frames for the picture,
+      // the game and the sounds, so nothing gets stuck (at most about two thirds of the time).
+      if (now < nextDetectAt) return;
+      var t = now;
       if (t <= lastTs) t = lastTs + 1;
       lastTs = t;
       if (++frames % 30 === 1) applyPreview(); // the preview box may have changed size
       try { checkTurn(t); } catch (e) { finder = null; settled = true; } // never let this stop the watching
-      var res;
-      try { res = landmarker.detectForVideo(frameFor(rot), t); } catch (e) { return; }
+      var res, t0 = performance.now();
+      try {
+        res = landmarker.detectForVideo(frameFor(rot), t);
+        detectFails = 0; lastDetectOk = t0;
+      } catch (e) {
+        if (++detectFails === 1 && window.console) console.warn("LongBlink: face tracking problem", e);
+        return;
+      } finally {
+        var d = performance.now() - t0;
+        detectMs = detectMs ? detectMs * 0.85 + d * 0.15 : d;
+        nextDetectAt = performance.now() + Math.min(detectMs * 0.5, 150);
+      }
       // A problem in one frame (for example with a sound) must never stop the camera watching.
       try { step(measure(res, settings.mirror), t); } catch (e) { reportOnce(e); }
       try { if (opts.onUpdate) opts.onUpdate(st); } catch (e) { reportOnce(e); }
     }
+
+    /* ---- Keeping the camera going ----
+       On an iPhone or iPad the camera picture can stop: the phone may pause the video, end the
+       camera when it is busy or hot, or lose the face tracker's drawing memory. Every second this
+       checks that the picture is still moving and face tracking still works. If not, it nudges the
+       video, then starts the camera (or face tracking) again by itself and says so on screen.
+       If that keeps failing (3 times in a minute), it stops and asks for a tap on Start camera. */
+    function playVideo() { try { var p = video.play(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } }
+    function checkHealth() {
+      if (!running || recovering || document.hidden) return;
+      var now = performance.now();
+      var track = stream && stream.getVideoTracks()[0];
+      if (!track || track.readyState === "ended") { recover("camera", "The camera stopped."); return; }
+      if (video.paused) playVideo();
+      var still = now - lastFrameAt;
+      if (still > 6000) { recover("camera", "The camera picture froze."); return; }
+      if (still > 2500 && now - nudgedAt > 2500) {
+        // Often enough to get an iPhone's picture moving again.
+        nudgedAt = now;
+        try { if (video.srcObject !== stream) video.srcObject = stream; else { video.srcObject = null; video.srcObject = stream; } } catch (e) { /* ignore */ }
+        playVideo();
+      }
+      if (landmarker && detectFails >= 10 && now - lastDetectOk > 4000) recover("tracker", "Face tracking stopped.");
+    }
+    function recover(kind, why) {
+      var now = performance.now();
+      restarts = restarts.filter(function (x) { return now - x < 60000; });
+      if (restarts.length >= 3) { giveUp(why); return; }
+      restarts.push(now);
+      recovering = true;
+      st.recoveries = (st.recoveries || 0) + 1; st.lastRecovery = why;
+      holdStart = 0; dipStart = 0; smooth = null; prev = null; st.hold = 0; cueOff();
+      if (window.console) console.warn("LongBlink: " + why + " Starting the " + kind + " again.");
+      status(why + " Starting it again…", "loading");
+      if (opts.onRecover) { try { opts.onRecover({ kind: kind, reason: why }); } catch (e) { /* ignore */ } }
+      (kind === "tracker" ? restartTracker() : restartCamera()).then(function () {
+        if (!running) return;
+        recovering = false;
+        var t = performance.now();
+        lastFrameAt = t; lastDetectOk = t; detectFails = 0; lastVideoTime = -1; nudgedAt = t;
+        status("Watching for a long blink", "ready");
+      }).catch(function (err) {
+        recovering = false;
+        if (!running || (err && err.message === "stopped")) return;
+        giveUp(kind === "camera" ? friendly(err) : why);
+      });
+    }
+    function giveUp(why) {
+      stop();
+      status(why + " Tap Start camera to try again.", "error");
+    }
+    function attachStream(s) {
+      var old = stream;
+      stream = s;
+      video.srcObject = s;
+      playVideo();
+      // Other previews of the same camera (for example on the calibration screen) follow along.
+      previews.forEach(function (el) {
+        if (el && el !== video && el.srcObject && el.srcObject === old) {
+          el.srcObject = s; try { var p = el.play(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ }
+        }
+      });
+      s.getVideoTracks().forEach(function (tr) {
+        tr.addEventListener("ended", function () {
+          if (running && !recovering && stream === s && !document.hidden) recover("camera", "The camera stopped.");
+        });
+      });
+    }
+    function restartCamera() {
+      var gen = ++camGen, old = stream;
+      if (old) old.getTracks().forEach(function (tr) { tr.stop(); });
+      return openCamera().then(function (s) {
+        if (!running || gen !== camGen) { s.getTracks().forEach(function (tr) { tr.stop(); }); throw new Error("stopped"); }
+        stream = old; // so the previews know which stream to swap
+        attachStream(s);
+      });
+    }
+    function restartTracker() {
+      var old = landmarker;
+      landmarker = null;
+      try { if (old && old.close) old.close(); } catch (e) { /* ignore */ }
+      landmarkerPromise = null;
+      return loadLandmarker().then(function (lmk) {
+        if (!running) { try { lmk.close(); } catch (e) { /* ignore */ } landmarkerPromise = null; throw new Error("stopped"); }
+        landmarker = lmk;
+      });
+    }
+    // An iPhone may pause the video (for example when another sound starts). Play it again.
+    video.addEventListener("pause", function () {
+      if (running && !recovering && !document.hidden && stream) setTimeout(function () { if (running && video.paused) playVideo(); }, 250);
+    });
 
     var reported = false;
     function reportOnce(e) {
@@ -470,14 +610,15 @@
       status("Starting the camera…", "loading");
       st.phase = "loading";
       return openCamera().then(function (s) {
-        stream = s;
-        video.srcObject = s;
-        var p = video.play(); if (p && p.catch) p.catch(function () {});
+        attachStream(s);
         status("Loading face tracking…", "loading");
         return loadLandmarker();
       }).then(function (lmk) {
         if (!stream) throw new Error("stopped");
-        landmarker = lmk; running = true; lastVideoTime = -1;
+        landmarker = lmk; running = true; lastVideoTime = -1; recovering = false;
+        var now = performance.now();
+        lastFrameAt = now; lastDetectOk = now; detectFails = 0; nudgedAt = now; restarts = []; nextDetectAt = 0;
+        clearInterval(watchdog); watchdog = setInterval(checkHealth, 1000);
         var fixed = fixedTurn(); setRot(fixed >= 0 ? fixed : Number(settings.autoRot) || 0); applyPreview();
         checksSinceStart = 0; lastCheck = 0; votes = []; startedAt = performance.now(); finderAt = 0; settled = fixed >= 0;
         loadFinder().then(function (f) { finder = f; finderAt = performance.now(); }).catch(function () { finder = null; settled = true; });
@@ -499,7 +640,7 @@
       try { video.srcObject = null; } catch (e) { /* ignore */ }
     }
     function stop() {
-      running = false; cancelAnimationFrame(raf);
+      running = false; cancelAnimationFrame(raf); clearInterval(watchdog); recovering = false; camGen++;
       document.removeEventListener("visibilitychange", onVisibility);
       stopStream();
       holdStart = 0; needOpen = false; st.phase = "off"; st.face = false; st.hold = 0; st.level = 0;
