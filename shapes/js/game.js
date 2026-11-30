@@ -468,7 +468,23 @@
   };
   function setQuestion(text) { el.question.textContent = text; }
   function setBig(html) { if (html === null) { el.big.hidden = true; el.big.innerHTML = ""; } else { el.big.hidden = false; el.big.innerHTML = html; } }
-  function setFeedback(text) { el.feedback.hidden = !text; el.feedback.textContent = text || ""; }
+  // tone: "right" or "try" adds a mark and colour; verdict is shown on its own line above the fact.
+  function setFeedback(text, tone, verdict) {
+    el.feedback.hidden = !text;
+    el.feedback.className = "feedback" + (tone ? " is-" + tone : "");
+    el.feedback.textContent = "";
+    if (!text) return;
+    if (verdict) {
+      var v = document.createElement("span");
+      v.className = "fb-verdict";
+      v.textContent = verdict;
+      el.feedback.appendChild(v);
+      var f = document.createElement("span");
+      f.className = "fb-fact";
+      f.textContent = text.slice(verdict.length).trim();
+      if (f.textContent) el.feedback.appendChild(f);
+    } else el.feedback.textContent = text;
+  }
   function renderHud() {
     $("hud-level").textContent = progress.level >= MAX_LEVEL && !settings.allShapes ? "Level " + progress.level + " · Shape master" : "Level " + progress.level;
     $("hud-points").textContent = progress.points;
@@ -645,9 +661,10 @@
     else if (S.screen === "code") lab.answer(yes);
   }
   // feedback: a right / wrong message, which can be shown without speaking it (setting).
+  // feedback can be { tone: "right" | "try", verdict: "first part of text" }.
   function say(text, next, pauseAfter, feedback) {
     S.phase = "busy";
-    setFeedback(text);
+    setFeedback(text, feedback && feedback.tone, feedback && feedback.verdict);
     announce(text);
     speak(text, function () { later(next, pauseAfter === undefined ? 900 : pauseAfter); }, feedback && !settings.feedbackVoice);
   }
@@ -720,33 +737,35 @@
       var real = sh[q.what];
       q.truth = Math.random() < 0.5;
       q.n = q.truth ? real : Math.max(1, real + pick([-2, -1, 1, 2]));
-      if (q.n === real) q.n = real + 1;
+      if (!q.truth && q.n === real) q.n = real + 1;
       q.text = "Does it have " + q.n + " " + vword(q.what) + "?";
     }
     S.quiz = q;
   }
-  function quizFact(q, positive) {
+  // The fact that answers the question, e.g. "A hexagonal prism has 8 faces, not 9."
+  function quizFact(q) {
     var A = cap(aName(q.shape));
     if (q.type === "name") return q.truth ? "It is " + aName(q.shape) + "." : "It is " + aName(q.shape) + ", not " + aName(q.other) + ".";
     if (q.type === "prop") return (q.truth ? PROPS[q.prop].yes : PROPS[q.prop].no).replace("{A}", A);
     var real = SHAPES[q.shape][q.what];
     return A + " has " + real + " " + vword(q.what) + (q.truth ? "." : ", not " + q.n + ".");
   }
+  // Feedback always starts by saying plainly whether the answer was yes or not yes,
+  // then gives the fact. A wrong yes never sounds like praise.
   function answerQuiz(yes) {
-    var q = S.quiz, right = yes === q.truth, text;
+    var q = S.quiz, right = yes === q.truth, verdict, un = null;
     $("shape-name").textContent = cap(SHAPES[q.shape].name);
     if (right) {
       sound("good");
-      var un = addPoint();
-      if (q.type === "name" && yes) text = "Yes, that's " + aName(q.shape) + "!";
-      else text = (yes ? "Yes! " : "That's right! ") + quizFact(q);
-      text += levelUpText(un);
-      if (un) later(function () { sound("level"); showShape(un, true); }, 700);
+      un = addPoint();
+      verdict = yes ? "Yes, that's right!" : "That's right! The answer is not yes.";
     } else {
       if (!lastTimedOut) sound("gentle");
-      text = (yes ? "Not this one. Let's look again. " : "Let's look again. ") + quizFact(q);
+      verdict = "Good try. The answer is " + (q.truth ? "yes." : "not yes.");
     }
-    say(text, function () { newQuiz(); ask(true); }, 1400, true);
+    var text = verdict + " " + quizFact(q) + levelUpText(un);
+    if (un) later(function () { sound("level"); showShape(un, true); }, 700);
+    say(text, function () { newQuiz(); ask(true); }, 1400, { tone: right ? "right" : "try", verdict: verdict });
   }
 
   /* ---------- Count it ---------- */
@@ -775,12 +794,12 @@
           countTogether(function () {
             say(real + " " + w + "!" + levelUpText(un), function () { if (un) { sound("level"); showShape(un, true); } later(function () { newCount(); ask(true); }, un ? 2500 : 0); }, 900);
           });
-        }, 300, true);
+        }, 300, { tone: "right" });
       } else {
         sound("gentle");
-        say("Not this one. Let's count them together.", function () {
+        say("Good try. It is not " + c.options[c.idx] + ". Let's count them together.", function () {
           countTogether(function () { say(cap(name) + " has " + real + " " + w + ".", function () { newCount(); ask(true); }, 1200); });
-        }, 300, true);
+        }, 300, { tone: "try" });
       }
       return;
     }
