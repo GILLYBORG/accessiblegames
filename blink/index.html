@@ -245,6 +245,22 @@
           <label for="set-camera">Camera</label>
           <select id="set-camera"></select>
         </div>
+        <div class="field">
+          <label for="set-rotate">Turn the camera picture</label>
+          <select id="set-rotate" aria-describedby="rotate-desc">
+            <option value="auto">Automatic: turn it to find the face</option>
+            <option value="0">The right way up</option>
+            <option value="180">Turn upside down</option>
+            <option value="90">Turn a quarter to the right</option>
+            <option value="270">Turn a quarter to the left</option>
+          </select>
+        </div>
+        <p class="help" id="rotate-desc">Some plug-in webcams show the picture upside down or on its side, and then the face can't be found. Automatic turns the picture until the face is the right way up and remembers it. Choose a turn yourself if Automatic gets it wrong, then calibrate again.</p>
+        <label class="toggle" for="set-mirror">
+          <input type="checkbox" id="set-mirror">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show the picture like a mirror</span>
+        </label>
       </section>
       <section aria-labelledby="s-keys">
         <h3 id="s-keys">Keys for the partner</h3>

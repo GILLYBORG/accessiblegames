@@ -1193,6 +1193,8 @@
       prog.addEventListener("change", function () { setBlink("progressSound", prog.checked); });
       var chk = $("set-bcheck"); chk.value = String(bs.check || 0);
       chk.addEventListener("change", function () { setBlink("check", Number(chk.value)); });
+      var brot = $("set-brotate"); brot.value = String(bs.rotate == null ? "auto" : bs.rotate);
+      brot.addEventListener("change", function () { setBlink("rotate", brot.value === "auto" ? "auto" : Number(brot.value)); });
     }
     var armed = false;
     $("btn-reset").addEventListener("click", function () {

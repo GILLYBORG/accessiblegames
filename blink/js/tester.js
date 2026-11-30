@@ -322,6 +322,12 @@
   bindChk("set-sound", "sound"); bindChk("set-progress", "progressSound"); bindSel("set-check", "check", true); bindChk("set-speak", "speak"); bindChk("set-video", "showVideo", applyVideo);
   $("set-volume").value = String(S.volume);
   $("set-volume").addEventListener("input", function () { S.volume = Number($("set-volume").value); blink.save(); });
+  var rotSel = $("set-rotate");
+  rotSel.value = String(S.rotate == null ? "auto" : S.rotate);
+  rotSel.addEventListener("change", function () { blink.setRotate(rotSel.value); });
+  $("set-mirror").checked = S.mirror !== false;
+  $("set-mirror").addEventListener("change", function () { blink.setMirror($("set-mirror").checked); });
+  blink.addPreview($("cal-video"));
   $("set-camera").addEventListener("change", function () {
     S.camera = $("set-camera").value; blink.save();
     if (blink.isRunning()) { blink.stop(); blink.start().catch(function () {}); }
