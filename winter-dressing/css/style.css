@@ -420,7 +420,19 @@ h1 {
   transform: translateY(-4px) scale(1.03);
   z-index: 2;
 }
-.card.is-dragging { z-index: 10; opacity: 0.92; transition: none; box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35); }
+/* While its clothing is being dragged, the card shows an empty dashed spot. */
+.card.is-lifted { border-style: dashed; }
+.card.is-lifted .card-pic { visibility: hidden; }
+.ghost { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 30; pointer-events: none; }
+.ghost img {
+  position: absolute;
+  left: 0; top: 0;
+  max-width: none;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.35));
+  -webkit-user-drag: none;
+  user-select: none;
+}
 .card.is-done { opacity: 0.35; cursor: default; }
 .card.is-done::after {
   content: "✓";
