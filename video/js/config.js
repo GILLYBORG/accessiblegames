@@ -1,14 +1,17 @@
-/* Switch Video: site settings.
+/* Switch Video: the "Ready to go" videos.
 
-   searchKey: a YouTube Data API key that every visitor's in-page search can use.
-   Leave it empty ("") and each teacher can add their own key in Settings (kept on their device only),
-   or Search opens YouTube in a new tab instead.
+   To change the list, edit the lines below. Each video needs:
+     link:  the YouTube link (from Share, then Copy link). A bare video ID works too.
+     title: the name shown on the card (and read aloud when scanning).
+   Optional:
+     start: where to start, like "0:30" (also taken from a ?t= in the link).
 
-   A key written here is visible to anyone who looks at the page's code. That is normal for this kind of
-   key, but protect it in Google Cloud Console: under "Application restrictions" pick "Websites" and add
-   https://excessability.ca/*, and under "API restrictions" allow only "YouTube Data API v3".
-   Then other websites cannot use it. Each search uses 100 of the free 10,000 daily units
-   (about 100 searches a day for the whole site). */
+   The cards show YouTube's own picture for each video. They appear in this order.
+   PLACEHOLDERS: these are free Blender animated films, until SG sends the real list. */
 window.SWITCH_VIDEO_CONFIG = {
-  searchKey: ""
+  videos: [
+    { link: "https://www.youtube.com/watch?v=aqz-KE-bpKQ", title: "Big Buck Bunny", start: "0:30" },
+    { link: "https://www.youtube.com/watch?v=Z4C82eyhwgU", title: "Llama Drama" },
+    { link: "https://www.youtube.com/watch?v=WhWc3b3KhnY", title: "Spring" }
+  ]
 };

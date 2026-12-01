@@ -6,19 +6,16 @@ Not on the home page yet. Direct link: `excessability.ca/video/`
 
 ## Picking a video
 
-- **Search**: with a search key, results show right on the page (strict SafeSearch, only videos allowed to play on other websites). Without a key, Search opens YouTube in a new tab: copy the video's link there and paste it here.
-- **Paste a link**: watch, youtu.be, Shorts and embed links all work, and a `t=` time in the link sets the start.
-- **Videos used on this device**: a list of recent videos, each with a Remove button.
+- **Ready to go**: big picture cards for a list of chosen videos, so a teacher can start straight away. The list is in `js/config.js` (a link and a name for each video, and an optional start time). The current three are placeholder Blender animated films until SG's list arrives.
+- **Paste a link**: any YouTube video. Watch, youtu.be, Shorts and embed links all work, and a `t=` time in the link sets the start. There is a link to open YouTube in a new tab to find one.
+- **Videos used on this device**: pasted videos stay in a list on that device, each with a Remove button.
+- **Switch scanning**: the Switch scanning button (or Settings) lights up the video cards one at a time, and any key or switch picks the lit one. It can read each name aloud. Off when someone lands on the site, and stays on in the same tab (same rule as the home page). Tab stops it.
 
-### Search key
-
-The YouTube Data API needs a key. A key in a static site is visible to anyone, so either:
-- put one site key in `js/config.js`, restricted in Google Cloud Console to the website `https://excessability.ca/*` and to the YouTube Data API v3 only (about 100 searches a day for the whole site), or
-- each teacher adds their own key in Settings (kept on that device only, never put in a link).
+There is no search inside the page. YouTube's search needs a Google key, and a key in a public website can be seen and used by anyone.
 
 ## Settings (saved on this device)
 
-Play for (2 seconds to 2 minutes, or until the video ends), wait after the press before it plays, rest before the switch works again, what a press does while playing (nothing, play longer, stop), fade the sound out, start time (per video), loop or stop at the end, volume, dim or darken the picture while waiting, big "Press" sign, time-left bar, say "Press again".
+Play for (2 seconds to 2 minutes, or until the video ends), wait after the press before it plays, rest before the switch works again, what a press does while playing (nothing, play longer, stop), fade the sound out, start time (per video), loop or stop at the end, volume, dim or darken the picture while waiting, big "Press" sign, time-left bar, say "Press again", switch scanning (on or off, time on each video, read names aloud).
 
 ## Links for teachers
 
