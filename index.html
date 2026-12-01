@@ -29,13 +29,15 @@
   }
   .wrap { max-width: 1280px; margin: 0 auto; }
 
-  /* ---------- Site name banner (plain text, not a button, so switch scanning skips it) ---------- */
+  /* ---------- Site name banner with QR code (plain text and a picture, not buttons, so switch scanning skips it) ---------- */
   .site-banner {
+    display: flex; align-items: center; justify-content: center; gap: 12px 22px;
     margin: 0 0 18px; padding: 10px 16px; border-radius: 14px;
-    background: var(--text); color: var(--bg); text-align: center;
-    font: 800 clamp(22px, 3vw, 30px)/1.2 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif;
-    letter-spacing: .03em; overflow-wrap: anywhere;
+    background: var(--text); color: var(--bg);
   }
+  .site-banner .qr { flex: none; display: block; width: clamp(88px, 12vw, 130px); height: auto; aspect-ratio: 1; background: #fff; border-radius: 6px; }
+  .site-banner .site-name { display: block; font: 800 clamp(22px, 3vw, 30px)/1.2 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif; letter-spacing: .03em; overflow-wrap: anywhere; }
+  .site-banner .scan-hint { display: block; margin-top: 2px; font-size: clamp(15px, 1.8vw, 18px); color: #3c4a66; }
 
   /* ---------- Top bar ---------- */
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 20px; }
@@ -107,7 +109,11 @@
 </head>
 <body>
 <div class="wrap">
-  <p class="site-banner">excessability.ca</p>
+  <div class="site-banner">
+    <img class="qr" src="home/qr.svg" width="41" height="41" alt="QR code that opens excessability.ca">
+    <p style="margin:0"><span class="site-name">excessability.ca</span>
+    <span class="scan-hint">Scan with a tablet camera to play on your own device.</span></p>
+  </div>
   <header class="top">
     <h1>Let's play!</h1>
     <div class="tools">
