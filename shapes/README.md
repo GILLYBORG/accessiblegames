@@ -42,3 +42,9 @@ Video-game feel: 10 points per right answer, 5 dots per level, and each new leve
 Example: `https://gillyborg.github.io/accessiblegames/shapes/?mode=count&answer=one&wait=10`
 
 Everything is drawn in the browser (no picture or sound files), so there is nothing to replace. Nothing is uploaded or recorded.
+
+## Finding problems on a phone (?debug=1)
+
+Add `&debug=1` to the link (for example `shapes/?answer=blink&debug=1`) to show a small log at the
+bottom of the screen: when the voice starts, ends or is cut off, what the camera is doing (checks
+per second, restarts) and every long blink that was or wasn't counted. A screenshot of it helps.

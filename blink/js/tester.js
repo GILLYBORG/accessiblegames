@@ -10,6 +10,7 @@
     onYes: function () { gotYes(false); },
     onUpdate: render,
     onStatus: onStatus,
+    onCameras: showCameras,
     onPending: function (e) {
       stopAskWait();
       clearTimeout(resultTimer);
@@ -43,7 +44,6 @@
     $("btn-camera").disabled = kind === "loading";
     $("btn-pause").disabled = !on;
     if (!on) setPill("Camera off", "");
-    if (on) listCameras();
     linkCalVideo();
   }
   function toggleCamera() {
@@ -57,20 +57,14 @@
     var v = $("cal-video"), src = blink.video.srcObject || null;
     if (v.srcObject !== src) { v.srcObject = src; if (src) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); } }
   }
-  function listCameras() {
-    blink.cameras().then(function (list) {
-      var sel = $("set-camera");
-      $("field-camera").hidden = list.length < 2;
-      sel.innerHTML = "";
-      var o = document.createElement("option"); o.value = ""; o.textContent = "Front camera"; sel.appendChild(o);
-      list.forEach(function (d, i) {
-        var op = document.createElement("option");
-        op.value = d.deviceId; op.textContent = d.label || "Camera " + (i + 1);
-        sel.appendChild(op);
-      });
-      sel.value = S.camera || "";
-    });
+  // The camera chooser (by the camera and in Settings). Shown when there are 2 or more cameras.
+  function showCameras(list, inUse) {
+    var n = 0;
+    ["cam-select", "set-camera"].forEach(function (id) { n = LongBlink.fillCameraSelect($(id), list, inUse); });
+    $("cam-pick").hidden = n < 2;
+    $("field-camera").hidden = n < 2;
   }
+  function listCameras() { blink.cameras().then(function (list) { showCameras(list, blink.cameraId()); }); }
   function togglePause() {
     if (!blink.isRunning()) return;
     blink.pause(!blink.isPaused());
@@ -328,10 +322,17 @@
   $("set-mirror").checked = S.mirror !== false;
   $("set-mirror").addEventListener("change", function () { blink.setMirror($("set-mirror").checked); });
   blink.addPreview($("cal-video"));
-  $("set-camera").addEventListener("change", function () {
-    S.camera = $("set-camera").value; blink.save();
-    if (blink.isRunning()) { blink.stop(); blink.start().catch(function () {}); }
+  ["cam-select", "set-camera"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      var v = $(id).value;
+      blink.useCamera(v).then(function () {
+        announce("Camera changed.");
+        // Not started yet: start with the chosen camera (choosing is a tap, so the browser allows it).
+        if (!blink.isRunning()) blink.start().catch(function () {});
+      });
+    });
   });
+  listCameras();
   applyVideo();
 
   /* ---------- Panels ---------- */

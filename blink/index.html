@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261129a">
+<link rel="stylesheet" href="css/style.css?v=20261201a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f1a2e">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -57,6 +57,7 @@
       <div class="row">
         <button type="button" class="btn btn-primary btn-big" id="btn-camera">Start camera</button>
         <button type="button" class="btn" id="btn-pause" disabled>Pause watching</button>
+        <label class="cam-pick" id="cam-pick" hidden><span>Camera</span> <select id="cam-select"></select></label>
       </div>
       <p class="help" id="cam-status" role="status" aria-live="polite">The camera picture stays on this device. It is never recorded, saved or sent anywhere.</p>
     </section>
@@ -245,6 +246,7 @@
           <label for="set-camera">Camera</label>
           <select id="set-camera"></select>
         </div>
+        <p class="help" id="camera-desc">Choose a plug-in webcam here (it is remembered on this device). Plugging it in switches to it; unplugging it switches back. Each camera remembers which way up its picture is.</p>
         <div class="field">
           <label for="set-rotate">Turn the camera picture</label>
           <select id="set-rotate" aria-describedby="rotate-desc">
@@ -284,7 +286,7 @@
 </div>
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
-<script src="js/longblink.js?v=20261130a"></script>
-<script src="js/tester.js?v=20261129a"></script>
+<script src="js/longblink.js?v=20261201a"></script>
+<script src="js/tester.js?v=20261201a"></script>
 </body>
 </html>

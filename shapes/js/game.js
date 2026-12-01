@@ -208,7 +208,7 @@
   }
   function hexToRgb(h) { var n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   var LIGHT = (function () { var l = [-0.45, 0.65, 0.62], s = Math.sqrt(dot(l, l)); return [l[0] / s, l[1] / s, l[2] / s]; })();
-  var lastT = 0;
+  var lastT = 0, lastDraw = 0;
   function frame(t) {
     var dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0;
     lastT = t;
@@ -219,7 +219,9 @@
       view.tilt += (view.target.tilt - view.tilt) * k;
       view.zoom += (view.target.zoom - view.zoom) * k;
     } else if (view.spin && speed && !view.dragging) view.angle += dt * speed;
-    draw(t);
+    // While the camera watches for blinks, draw at most 30 times a second, so a phone has time
+    // to watch the eyes (drawing 60 times a second left too little on an iPhone).
+    if (!(blink && blink.isRunning() && t - lastDraw < 30)) { lastDraw = t; draw(t); }
     requestAnimationFrame(frame);
   }
   function draw(t) {
@@ -349,6 +351,26 @@
     }
   }
 
+  /* ---------- ?debug=1: a log on screen, for finding problems on a phone ---------- */
+  var debugOn = params.get("debug") === "1", debugLines = [], debugEl = null, debugT0 = performance.now();
+  function dlog(text) {
+    if (!debugOn) return;
+    debugLines.push(((performance.now() - debugT0) / 1000).toFixed(1) + "s " + text);
+    if (debugLines.length > 60) debugLines.shift();
+    if (!debugEl) {
+      debugEl = document.createElement("pre");
+      debugEl.setAttribute("aria-hidden", "true");
+      debugEl.style.cssText = "position:fixed;left:4px;right:4px;bottom:4px;max-height:34vh;overflow:auto;margin:0;padding:6px 8px;font:11px/1.35 ui-monospace,Menlo,monospace;background:rgba(0,0,0,.82);color:#b8f5b0;z-index:9999;border-radius:8px;white-space:pre-wrap;pointer-events:auto";
+      document.body.appendChild(debugEl);
+    }
+    debugEl.textContent = debugLines.slice().reverse().join("\n");
+  }
+  if (debugOn) setInterval(function () {
+    if (!blink || !blink.isRunning()) return;
+    var st = blink.state;
+    dlog("camera: " + (st.fps || 0) + " checks/s, " + (st.detectMs || 0) + " ms each, face " + (st.face ? "yes" : "no") + ", level " + (st.level || 0).toFixed(2) + "/" + (st.threshold || 0).toFixed(2) + (actx ? ", sound " + actx.state : ""));
+  }, 5000);
+
   /* ---------- Speech and sound ---------- */
   var live = $("live");
   function announce(text) { live.textContent = ""; setTimeout(function () { live.textContent = text; }, 40); }
@@ -390,29 +412,67 @@
   if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice); }
   var keepAlive = [], speakToken = 0;
   // Speak, then call done() once (when speech ends, or after a safe guess if the browser never says).
+  // On an iPhone the voice is sometimes cut off part way (for example when another sound or the
+  // camera takes over the speaker for a moment). Then it carries on from the word it reached,
+  // up to twice per sentence. And it never moves on while the voice is still talking.
   function speak(text, done, mute) {
-    var token = ++speakToken, finished = false, guard = null;
+    var token = ++speakToken, finished = false, guard = null, resumes = 0, startedAt = 0;
     function end() {
       if (finished || token !== speakToken) return;
       finished = true; clearTimeout(guard);
       if (done) done();
     }
+    function patient() {
+      // The safe guess ran out: wait longer while the voice is still talking (up to 3 times).
+      var tries = 0;
+      guard = setTimeout(function again() {
+        if (token !== speakToken || finished) return;
+        if (synth && synth.speaking && ++tries <= 3) { dlog("voice still talking, waiting"); guard = setTimeout(again, 2500); return; }
+        dlog("voice: moved on (no end heard)"); end();
+      }, 2500 + text.length * 95 / settings.rate);
+    }
     var useVoice = !mute && settings.voice && synth && window.SpeechSynthesisUtterance && settings.volume > 0 && started;
     if (!useVoice) { guard = setTimeout(end, Math.min(2600, 500 + text.length * 28)); return; }
     if (!chosenVoice) pickVoice();
-    var u = new SpeechSynthesisUtterance(text);
-    if (chosenVoice) { u.voice = chosenVoice; u.lang = chosenVoice.lang; } else { u.lang = "en-US"; }
-    u.rate = settings.rate;
-    u.volume = Math.max(0, Math.min(100, settings.volume)) / 100;
-    u.onend = end; u.onerror = end;
-    keepAlive.push(u); if (keepAlive.length > 8) keepAlive.shift();
+    function utter(part, offset) {
+      var u = new SpeechSynthesisUtterance(part), reached = -1;
+      if (chosenVoice) { u.voice = chosenVoice; u.lang = chosenVoice.lang; } else { u.lang = "en-US"; }
+      u.rate = settings.rate;
+      u.volume = Math.max(0, Math.min(100, settings.volume)) / 100;
+      u.onstart = function () { if (token === speakToken) { startedAt = performance.now(); dlog("voice start: " + part.slice(0, 40)); } };
+      u.onboundary = function (e) { if (typeof e.charIndex === "number" && e.charIndex > reached) reached = e.charIndex; };
+      function over(e) {
+        if (token !== speakToken || finished) return;
+        var err = e && e.error ? " (" + e.error + ")" : "";
+        // Words left after the last word the voice reached (only known if the voice tells us).
+        var left = reached >= 0 ? part.slice(reached).trim() : "";
+        if (left.split(/\s+/).length > 2 && resumes < 2) {
+          // Start again from the beginning of the sentence it was in, so it still makes sense.
+          var from = Math.max(part.lastIndexOf(". ", reached), part.lastIndexOf("? ", reached), part.lastIndexOf("! ", reached));
+          left = part.slice(from < 0 ? 0 : from + 2).trim();
+          resumes++;
+          dlog("voice cut off" + err + " after " + Math.round(performance.now() - startedAt) + " ms; carrying on: " + left.slice(0, 40));
+          setTimeout(function () { if (token === speakToken && !finished) say1(left, offset + reached); }, 120);
+          return;
+        }
+        dlog("voice end" + err);
+        end();
+      }
+      u.onend = over; u.onerror = over;
+      keepAlive.push(u); if (keepAlive.length > 8) keepAlive.shift();
+      return u;
+    }
+    function say1(part, offset) {
+      clearTimeout(guard);
+      synth.speak(utter(part, offset));
+      patient();
+    }
     if (synth.speaking || synth.pending) {
       synth.cancel();
-      setTimeout(function () { if (token === speakToken) synth.speak(u); }, 90); // Safari drops a phrase spoken right after cancel()
+      setTimeout(function () { if (token === speakToken) say1(text, 0); }, 90); // Safari drops a phrase spoken right after cancel()
     } else {
-      synth.speak(u);
+      say1(text, 0);
     }
-    guard = setTimeout(end, 2500 + text.length * 95 / settings.rate);
   }
   function stopSpeech() { speakToken++; if (synth && (synth.speaking || synth.pending)) synth.cancel(); }
 
@@ -1379,12 +1439,19 @@
       try { window.LongBlink.preload().catch(function () {}); } catch (e) { /* ignore */ }
       blink = window.LongBlink.create({
         video: $("blink-video"),
-        onYes: function () { setFeedback(""); press(true, true); },
+        onYes: function (e) {
+          dlog("long blink " + e.held.toFixed(2) + " s = yes" + (S.phase !== "ask" ? " (but not asking now: " + S.phase + ")" : ""));
+          setFeedback(""); press(true, true);
+        },
         onUpdate: blinkUpdate,
-        onStatus: blinkStatus,
+        onStatus: function (text, kind) { dlog("camera status: " + text); blinkStatus(text, kind); },
         yesSound: false, // the game makes its own sound for a right or wrong answer
         volume: function () { return settings.volume; },
         say: function (t) { speak(t); },
+        audioContext: function () { return actx; }, // one sound engine for the game and the camera sounds
+        onLog: function (t) { dlog("camera: " + t); },
+        onCameras: showCameras,
+        onIgnored: function (e) { if (e.length >= 0.25) dlog("blink " + e.length.toFixed(2) + " s not counted (" + e.reason + ")"); },
         // Only check a yes that will answer a question.
         shouldCheck: function () { return started && !paused && S.phase === "ask" && !openPanel; },
         onPending: function (e) {
@@ -1400,9 +1467,29 @@
         }
       });
       $("blinkbar").classList.toggle("no-video", blink.settings.showVideo === false);
+      blink.cameras().then(function (list) { showCameras(list, ""); }); // known already if the camera was allowed before
     }
     if (!want && blink && blink.isRunning()) blink.stop();
   }
+  // Camera chooser: a Switch camera button by the picture and a list in Settings (2 or more cameras).
+  function showCameras(list, inUse) {
+    var n = window.LongBlink.fillCameraSelect($("set-bcamera"), list, inUse);
+    $("field-bcamera").hidden = n < 2;
+    $("bcamera-desc").hidden = n < 2;
+    $("btn-blink-switch").hidden = n < 2;
+  }
+  function cameraName() { var sel = $("set-bcamera"), o = sel.options[sel.selectedIndex]; return o ? o.textContent : ""; }
+  $("btn-blink-switch").addEventListener("click", function () {
+    if (!blink) return;
+    blink.nextCamera().then(function () {
+      if (!blink.isRunning()) startBlink();
+      setTimeout(function () { var nm = cameraName(); if (nm) announce("Camera: " + nm); }, 300);
+    });
+  });
+  $("set-bcamera").addEventListener("change", function () {
+    if (!blink) return;
+    blink.useCamera($("set-bcamera").value).then(function () { if (!blink.isRunning()) startBlink(); });
+  });
   $("btn-blink-cam").addEventListener("click", function () {
     if (!blink) return;
     if (blink.isRunning()) blink.stop(); else startBlink();
@@ -1410,7 +1497,7 @@
   // The camera starts with the first tap or key (browsers ask for camera permission once).
   ["click", "keydown"].forEach(function (type) {
     document.addEventListener(type, function (e) {
-      if (settings.answer !== "blink" || !blink || blink.isRunning() || e.target === $("btn-blink-cam")) return;
+      if (settings.answer !== "blink" || !blink || blink.isRunning() || e.target === $("btn-blink-cam") || e.target === $("btn-blink-switch")) return;
       if (blinkTried) return;
       blinkTried = true; startBlink();
     }, true);

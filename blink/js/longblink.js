@@ -32,6 +32,9 @@
        shouldCheck: function () { return true; }, // false = skip the "Yes?" check this time
        onPending: function (e) {},         // "Yes?" check started (e.seconds to cancel)
        onCancel: function () {}            // the partner cancelled that yes
+       audioContext: function () { return ctx; }, // use the game's own sound engine (one engine per page)
+       onLog: function (text) {},          // hear what the camera is doing (for finding problems)
+       onCameras: function (list, inUseId) {} // the cameras changed (plugged in, unplugged, named after permission)
      });
      blink.start();    // must follow a tap the first time on iPad (camera permission)
      blink.pause(true); blink.stop();
@@ -60,6 +63,7 @@
     camera: "",          // chosen camera deviceId ("" = front camera)
     rotate: "auto",      // turn the camera picture: "auto" (find the face) | 0 | 90 | 180 | 270 degrees clockwise
     autoRot: 0,          // the turn "auto" found last time, so it starts the right way up
+    autoRotBy: null,     // the same, for each camera (by deviceId)
     mirror: true,        // show the picture like a mirror
     calib: null          // { blend:{open,closed}, earL:{open,closed}, earR:{open,closed}, pose:{yaw,pitch,roll}, at }
   };
@@ -229,6 +233,8 @@
     var holdStart = 0, holdSpoiled = "", dipStart = 0, needOpen = false, openSince = 0, lastYes = -1e9, faceLostAt = 0;
 
     function status(text, kind) { if (opts.onStatus) opts.onStatus(text, kind || "info"); }
+    // For finding problems: opts.onLog(text) hears what the camera is doing (Shape Explorer ?debug=1).
+    function log(text) { if (opts.onLog) { try { opts.onLog(text); } catch (e) { /* ignore */ } } }
     function levels(sig) {
       var c = settings.calib && settings.calib[sig];
       return c && isFinite(c.open) && isFinite(c.closed) && Math.abs(c.closed - c.open) > 0.01 ? c : TYPICAL[sig];
@@ -371,9 +377,14 @@
     function setRot(r, remember) {
       r = ((r % 360) + 360) % 360;
       if (r !== rot) { rot = r; prev = null; smooth = null; holdStart = 0; votes = []; cueOff(); applyPreview(); }
-      if (remember && settings.rotate === "auto" && settings.autoRot !== r) {
-        settings.autoRot = r;
-        var cur = loadSettings(); cur.autoRot = r; saveSettings(cur); // keep other pages' changes
+      if (remember && settings.rotate === "auto") {
+        // Remembered for each camera, so a built-in camera and an upside-down plug-in one each
+        // start the right way up.
+        var id = cameraId(), by = Object.assign({}, settings.autoRotBy || {});
+        if (settings.autoRot !== r || (id && by[id] !== r)) {
+          settings.autoRot = r; if (id) by[id] = r; settings.autoRotBy = by;
+          var cur = loadSettings(); cur.autoRot = r; cur.autoRotBy = by; saveSettings(cur); // keep other pages' changes
+        }
       }
       st.rotation = rot;
     }
@@ -451,6 +462,7 @@
 
     // Health: when the camera picture last moved, and how face tracking is going.
     var lastFrameAt = 0, lastDetectOk = 0, detectFails = 0, detectMs = 0, nextDetectAt = 0;
+    var fpsCount = 0, fpsAt = 0;
     var watchdog = 0, nudgedAt = 0, recovering = false, restarts = [], camGen = 0;
 
     function loop() {
@@ -473,6 +485,7 @@
       try {
         res = landmarker.detectForVideo(frameFor(rot), t);
         detectFails = 0; lastDetectOk = t0;
+        fpsCount++; if (t0 - fpsAt >= 1000) { st.fps = Math.round(fpsCount * 1000 / (t0 - fpsAt)); fpsCount = 0; fpsAt = t0; }
       } catch (e) {
         if (++detectFails === 1 && window.console) console.warn("LongBlink: face tracking problem", e);
         return;
@@ -480,6 +493,7 @@
         var d = performance.now() - t0;
         detectMs = detectMs ? detectMs * 0.85 + d * 0.15 : d;
         nextDetectAt = performance.now() + Math.min(detectMs * 0.5, 150);
+        st.detectMs = Math.round(detectMs);
       }
       // A problem in one frame (for example with a sound) must never stop the camera watching.
       try { step(measure(res, settings.mirror), t); } catch (e) { reportOnce(e); }
@@ -503,7 +517,7 @@
       if (still > 6000) { recover("camera", "The camera picture froze."); return; }
       if (still > 2500 && now - nudgedAt > 2500) {
         // Often enough to get an iPhone's picture moving again.
-        nudgedAt = now;
+        nudgedAt = now; log("picture still for " + Math.round(still) + " ms: nudging the video");
         try { if (video.srcObject !== stream) video.srcObject = stream; else { video.srcObject = null; video.srcObject = stream; } } catch (e) { /* ignore */ }
         playVideo();
       }
@@ -518,6 +532,7 @@
       st.recoveries = (st.recoveries || 0) + 1; st.lastRecovery = why;
       holdStart = 0; dipStart = 0; smooth = null; prev = null; st.hold = 0; cueOff();
       if (window.console) console.warn("LongBlink: " + why + " Starting the " + kind + " again.");
+      log("restart " + kind + ": " + why);
       status(why + " Starting it again…", "loading");
       if (opts.onRecover) { try { opts.onRecover({ kind: kind, reason: why }); } catch (e) { /* ignore */ } }
       (kind === "tracker" ? restartTracker() : restartCamera()).then(function () {
@@ -548,20 +563,92 @@
         }
       });
       s.getVideoTracks().forEach(function (tr) {
+        tr.addEventListener("mute", function () { log("camera muted by the device"); });
+        tr.addEventListener("unmute", function () { log("camera unmuted"); });
         tr.addEventListener("ended", function () {
+          log("camera ended");
           if (running && !recovering && stream === s && !document.hidden) recover("camera", "The camera stopped.");
         });
       });
     }
     function restartCamera() {
-      var gen = ++camGen, old = stream;
+      var gen = ++camGen, old = stream, before = cameraId();
       if (old) old.getTracks().forEach(function (tr) { tr.stop(); });
       return openCamera().then(function (s) {
         if (!running || gen !== camGen) { s.getTracks().forEach(function (tr) { tr.stop(); }); throw new Error("stopped"); }
         stream = old; // so the previews know which stream to swap
         attachStream(s);
+        if (cameraId() !== before) cameraChanged();
       });
     }
+
+    /* ---- Choosing the camera ----
+       settings.camera is the chosen camera ("" = the built-in front camera). It is remembered on
+       this device. Plugging in the chosen camera switches to it; unplugging the camera in use
+       switches to another one. */
+    function cameraId() {
+      var tr = stream && stream.getVideoTracks()[0];
+      try { return (tr && tr.getSettings && tr.getSettings().deviceId) || ""; } catch (e) { return ""; }
+    }
+    function listCameras() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
+      return navigator.mediaDevices.enumerateDevices().then(function (d) {
+        var cams = d.filter(function (x) { return x.kind === "videoinput"; });
+        var named = cams.filter(function (x) { return x.deviceId; });
+        return named.length ? named : cams;
+      }).catch(function () { return []; });
+    }
+    function tellCameras() {
+      if (!opts.onCameras) return;
+      listCameras().then(function (list) { try { opts.onCameras(list, cameraId()); } catch (e) { /* ignore */ } });
+    }
+    // A different camera is now in use: start it the right way up (as found for that camera before),
+    // or find which way up it is.
+    function cameraChanged() {
+      if (fixedTurn() < 0) {
+        var by = settings.autoRotBy || {}, id = cameraId();
+        if (id && by[id] != null) setRot(Number(by[id]));
+        else settled = false; // no yes until it knows which way up this camera is
+        checksSinceStart = 0; lastCheck = 0; votes = []; startedAt = performance.now();
+      }
+      tellCameras();
+    }
+    function switchCamera(msg) {
+      if (recovering || !running) return Promise.resolve();
+      recovering = true;
+      holdStart = 0; dipStart = 0; smooth = null; prev = null; st.hold = 0; cueOff();
+      log(msg);
+      status(msg, "loading");
+      return restartCamera().then(function () {
+        if (!running) return;
+        recovering = false;
+        var t = performance.now();
+        lastFrameAt = t; lastDetectOk = t; detectFails = 0; lastVideoTime = -1; nudgedAt = t;
+        status("Watching for a long blink", "ready");
+        tellCameras();
+      }).catch(function (err) {
+        recovering = false;
+        if (!running || (err && err.message === "stopped")) return;
+        giveUp(friendly(err));
+      });
+    }
+    function useCamera(id) {
+      settings.camera = id || "";
+      var cur = loadSettings(); cur.camera = settings.camera; saveSettings(cur);
+      if (!running || (id && id === cameraId())) { tellCameras(); return Promise.resolve(); }
+      return switchCamera("Changing the camera…");
+    }
+    function onDeviceChange() {
+      listCameras().then(function (list) {
+        try { if (opts.onCameras) opts.onCameras(list, cameraId()); } catch (e) { /* ignore */ }
+        if (!running || recovering) return;
+        var cur = cameraId();
+        var has = function (id) { return list.some(function (d) { return d.deviceId === id; }); };
+        if (settings.camera && settings.camera !== cur && has(settings.camera)) switchCamera("The chosen camera was plugged in. Changing to it…");
+        else if (cur && list.length && list[0].deviceId && !has(cur)) switchCamera("The camera was unplugged. Changing camera…");
+      });
+    }
+    try { if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", onDeviceChange); } catch (e) { /* ignore */ }
     function restartTracker() {
       var old = landmarker;
       landmarker = null;
@@ -574,6 +661,7 @@
     }
     // An iPhone may pause the video (for example when another sound starts). Play it again.
     video.addEventListener("pause", function () {
+      if (running && !recovering && !document.hidden && stream) log("video paused by the device");
       if (running && !recovering && !document.hidden && stream) setTimeout(function () { if (running && video.paused) playVideo(); }, 250);
     });
 
@@ -619,8 +707,10 @@
         var now = performance.now();
         lastFrameAt = now; lastDetectOk = now; detectFails = 0; nudgedAt = now; restarts = []; nextDetectAt = 0;
         clearInterval(watchdog); watchdog = setInterval(checkHealth, 1000);
-        var fixed = fixedTurn(); setRot(fixed >= 0 ? fixed : Number(settings.autoRot) || 0); applyPreview();
+        var fixed = fixedTurn(), by = settings.autoRotBy || {}, known = by[cameraId()];
+        setRot(fixed >= 0 ? fixed : known != null ? Number(known) : Number(settings.autoRot) || 0); applyPreview();
         checksSinceStart = 0; lastCheck = 0; votes = []; startedAt = performance.now(); finderAt = 0; settled = fixed >= 0;
+        tellCameras(); // the camera names can be read now that the camera is allowed
         loadFinder().then(function (f) { finder = f; finderAt = performance.now(); }).catch(function () { finder = null; settled = true; });
         st.phase = "noface"; st.note = "Looking for a face";
         status("Watching for a long blink", "ready");
@@ -740,7 +830,17 @@
 
     /* Sound */
     var actx = null;
+    // opts.audioContext(): the game's own sound engine, so the page uses one sound engine, not two
+    // (on an iPhone a second one can interrupt the game's spoken words).
+    function ready() {
+      var g = null;
+      try { g = opts.audioContext ? opts.audioContext() : null; } catch (e) { g = null; }
+      if (g && g !== actx) actx = g;
+      return !!actx;
+    }
     function unlockAudio() {
+      if (ready() && opts.audioContext) { if (actx.state === "suspended" && actx.resume) actx.resume(); return; }
+      if (opts.audioContext) return; // the game makes its sound engine on its own tap
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (!actx) { try { actx = new AC(); } catch (e) { return; } }
@@ -760,7 +860,7 @@
     }
     var tone = null; // the rising tone while the eyes are closed
     function cueStart(left) {
-      if (!settings.progressSound || !actx || vol() <= 0) return;
+      if (!settings.progressSound || !ready() || vol() <= 0) return;
       try {
         var now = actx.currentTime, v = vol() / 100;
         note(1400, now, 0.05, v * 0.12, "triangle"); // soft click
@@ -788,15 +888,15 @@
       tone = null;
     }
     function pop() {
-      if (!actx || vol() <= 0) return;
+      if (!ready() || vol() <= 0) return;
       try { var now = actx.currentTime, v = vol() / 100; note(420, now, 0.14, v * 0.35, "sine", 1250); } catch (e) { /* ignore */ }
     }
     function askSound() {
-      if (!actx || vol() <= 0) return;
+      if (!ready() || vol() <= 0) return;
       try { var now = actx.currentTime, v = vol() / 100 * 0.18; note(587.33, now, 0.22, v); note(880, now + 0.16, 0.3, v); } catch (e) { /* ignore */ }
     }
     function chime() {
-      if (!actx || vol() <= 0) return;
+      if (!ready() || vol() <= 0) return;
       var now = actx.currentTime, vol0 = vol() / 100 * 0.3;
       [[523.25, 0], [659.25, 0.12], [783.99, 0.24]].forEach(function (n) {
         var o = actx.createOscillator(), g = actx.createGain();
@@ -822,7 +922,11 @@
       video: video,
       settings: settings,
       save: function () { saveSettings(settings); },
-      reload: function () { Object.assign(settings, loadSettings()); var f = fixedTurn(); setRot(f >= 0 ? f : Number(settings.autoRot) || 0); applyPreview(); },
+      reload: function () {
+        Object.assign(settings, loadSettings());
+        var f = fixedTurn(), k = (settings.autoRotBy || {})[cameraId()];
+        setRot(f >= 0 ? f : k != null ? Number(k) : Number(settings.autoRot) || 0); applyPreview();
+      },
       // Turn the picture now (r: "auto" or 0/90/180/270 clockwise) and remember it.
       setRotate: function (r) {
         settings.rotate = r === "auto" ? "auto" : Number(r);
@@ -841,14 +945,41 @@
       unlockAudio: unlockAudio,
       chime: chime,
       pop: pop,
-      cameras: function () {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
-        return navigator.mediaDevices.enumerateDevices().then(function (d) { return d.filter(function (x) { return x.kind === "videoinput"; }); });
+      cameras: listCameras,
+      cameraId: cameraId,          // the camera in use now ("" if off)
+      useCamera: useCamera,        // choose a camera by deviceId ("" = built-in front camera); switches now if on
+      // Change to the next camera in the list. Resolves with the camera now chosen (or null).
+      nextCamera: function () {
+        return listCameras().then(function (list) {
+          if (list.length < 2) return null;
+          var cur = cameraId() || settings.camera, i = -1;
+          list.forEach(function (d, k) { if (d.deviceId === cur) i = k; });
+          var n = list[(i + 1) % list.length];
+          return useCamera(n.deviceId).then(function () { return n; });
+        });
       },
       // For testing without a camera: feed one measurement (or null for no face).
       _feed: function (m, t) { step(m, t); if (opts.onUpdate) opts.onUpdate(st); }
     };
   }
 
-  window.LongBlink = { create: create, loadSettings: loadSettings, saveSettings: saveSettings, DEFAULTS: DEFAULTS, preload: loadLandmarker };
+  // Fill a <select> with the cameras (for a "Camera" chooser on a page). Shows the camera in use, or
+  // the chosen one. Returns how many cameras there are (pages hide the chooser if fewer than 2).
+  function fillCameraSelect(sel, list, inUseId) {
+    if (!sel) return 0;
+    list = list.filter(function (d) { return d.deviceId; }); // before the camera is allowed they have no ids
+    var chosen = inUseId || loadSettings().camera || "";
+    sel.innerHTML = "";
+    list.forEach(function (d, i) {
+      var op = document.createElement("option");
+      op.value = d.deviceId;
+      // Computers often add a code to the name, like "(046d:0825)". Leave it off.
+      op.textContent = (d.label || "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "") || "Camera " + (i + 1);
+      sel.appendChild(op);
+    });
+    if (list.some(function (d) { return d.deviceId === chosen; })) sel.value = chosen;
+    return list.length;
+  }
+
+  window.LongBlink = { create: create, fillCameraSelect: fillCameraSelect, loadSettings: loadSettings, saveSettings: saveSettings, DEFAULTS: DEFAULTS, preload: loadLandmarker };
 })();
