@@ -6,7 +6,7 @@ Not on the home page yet. Direct link: `excessability.ca/video/`
 
 ## Picking a video
 
-- **Video sections**: big picture cards, so a teacher can start straight away. Now: **Read Alouds** (Storyline Online picture books read by actors) and **Transportation** (Toronto streetcars, subway, trains, buses). The sections live in `js/config.js` (a title, then a link and a name for each video, optional "read by" and start time).
+- **Video sections**: big picture cards, so a teacher can start straight away. Now: **Read Alouds** (Storyline Online picture books read by actors) and **Transportation** (Toronto streetcars, subway, trains, buses, construction vehicles). The sections live in `js/config.js` (a title, then a link and a name for each video, optional "read by" and start time).
 - **Paste a link** (top of the page): any YouTube video. Watch, youtu.be, Shorts and embed links all work, and a `t=` time in the link sets the start. There is a link to open YouTube in a new tab to find one.
 - **Videos used on this device**: pasted videos stay in a list on that device, each with a Remove button.
 - **Switch scanning**: the Switch scanning button (or Settings) lights up the video cards one at a time, and any key or switch picks the lit one. It can read each name aloud. Off when someone lands on the site, and stays on in the same tab (same rule as the home page). Tab stops it.

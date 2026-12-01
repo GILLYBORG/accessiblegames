@@ -35,7 +35,12 @@ window.SWITCH_VIDEO_CONFIG = {
         { link: "https://www.youtube.com/watch?v=LvwB2-T9cNY", title: "Big trains" },
         { link: "https://www.youtube.com/watch?v=_ErdYT3yeyk", title: "Freight trains in a tunnel" },
         { link: "https://www.youtube.com/watch?v=Qz0ZjXaWOfc", title: "Toronto buses" },
-        { link: "https://www.youtube.com/watch?v=fwi9QT7VvPg", title: "New electric buses" }
+        { link: "https://www.youtube.com/watch?v=fwi9QT7VvPg", title: "New electric buses" },
+        { link: "https://www.youtube.com/watch?v=0CdOCilT44g", title: "Diggers at work" },
+        { link: "https://www.youtube.com/watch?v=DwsHy8t-kCs", title: "Excavator digging" },
+        { link: "https://www.youtube.com/watch?v=l-id93otsQA", title: "Busy construction site" },
+        { link: "https://www.youtube.com/watch?v=Ja0Dtf5p_vw", title: "Dump truck and bulldozer" },
+        { link: "https://www.youtube.com/watch?v=BhtKw90ZWjQ", title: "Crane truck at work" }
       ]
     }
   ]
