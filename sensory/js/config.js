@@ -32,8 +32,10 @@ window.SENSORY_CONFIG = {
       hint: "Touch the water and a new fish swims in.",
       label: "Fish tank. Each touch or switch press brings a new fish that swims around for a while and then swims away. The other fish wiggle and swim over to look.",
       // Optional: your own pictures to swim as fish (side view, facing right,
-      // with a see-through background). Pictures added with "My pictures" are used too.
-      pictures: []
+      // with a see-through background). Pictures added with "Add your own picture" are used too.
+      pictures: [],
+      // Shows the "Add your own picture" button in this activity, with this sentence in its panel.
+      ownPictures: "Your pictures swim into the tank as fish. A side view facing right works best."
     },
     {
       id: "fireworks",
@@ -69,7 +71,8 @@ window.SENSORY_CONFIG = {
       // Optional: your own pictures to float inside the bubbles (square PNGs
       // with see-through backgrounds look best). Example:
       // pictures: ["images/star.png", "images/fish.png"]
-      pictures: []
+      pictures: [],
+      ownPictures: "Your pictures float inside the bubbles. Square pictures with a see-through background look best."
     },
     {
       id: "lamp",
@@ -83,7 +86,8 @@ window.SENSORY_CONFIG = {
       hint: "Flowers open where you tap or look.",
       label: "Look and bloom. Tap, or look and wait, to grow a glowing flower. A switch press grows a flower somewhere new.",
       // Optional: your own flower pictures, used instead of the drawn flowers.
-      pictures: []
+      pictures: [],
+      ownPictures: "Your pictures grow as flowers where you tap or look."
     }
   ],
 
@@ -101,7 +105,7 @@ window.SENSORY_CONFIG = {
   // pulses up and down instead of swimming. size makes one bigger or smaller.
   // weight sets how often it visits (1 is normal). rare: true means it never
   // lives in the tank and only one visits at a time.
-  // Write [] to use the drawn fish. Pictures added with "My pictures" win.
+  // Write [] to use the drawn fish. Pictures added with "Add your own picture" win.
   fishPictures: [
     { src: "images/fish/clownfish.webp" },
     { src: "images/fish/bannerfish.webp" },
@@ -150,7 +154,7 @@ window.SENSORY_CONFIG = {
     snowSound: "wind", // Snow Globe sound: "wind", "music" (wind and music box) or "bells" (wind and sleigh bells)
     bongoMode: "jam",  // Bongo Drums game: "jam", "band", "roll" (drumroll), "animals" or "echo"
     bongoSwitch: "turns", // a switch press plays the drums in turn ("turns"), both together ("both"), or "two": Space is the big drum, Enter the small one
-    useMine: true,   // use pictures added with "My pictures" when there are any
+    useMine: true,   // use pictures added with "Add your own picture" when there are any
     keepPictures: false // false: added pictures are forgotten when the page closes (safer on shared devices)
   }
 };
