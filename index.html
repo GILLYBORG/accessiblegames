@@ -29,6 +29,37 @@
   }
   .wrap { max-width: 1280px; margin: 0 auto; }
 
+  /* ---------- Site name banner with QR code (plain text and a picture, not buttons, so switch scanning skips it) ---------- */
+  .site-banner {
+    display: flex; align-items: center; justify-content: center; gap: 12px 22px;
+    margin: 0 0 18px; padding: 10px 16px; border-radius: 14px;
+    background: var(--text); color: var(--bg);
+  }
+  .site-banner .qr { flex: none; display: block; width: clamp(88px, 12vw, 130px); height: auto; aspect-ratio: 1; background: #fff; border-radius: 6px; }
+  .qr-btn { flex: none; padding: 0; border: 0; background: none; border-radius: 8px; cursor: zoom-in; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .qr-btn:focus-visible { outline: 5px solid var(--bg); outline-offset: 3px; }
+
+  /* Big QR code, shown on top of everything when the small one is tapped, for scanning from across the room. */
+  .qr-big {
+    position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2vh; padding: max(92px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    background: #fff; color: #000; cursor: zoom-out; text-align: center;
+  }
+  .qr-big[hidden] { display: none; }
+  .qr-big img { display: block; width: min(92vw, 70vh); height: auto; aspect-ratio: 1; }
+  .qr-big .big-name { font: 800 clamp(28px, 5vh, 56px)/1.1 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif; letter-spacing: .03em; }
+  .qr-big .qr-close {
+    position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
+    display: inline-flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 24px;
+    border: 4px solid #000; border-radius: 16px; background: #14213d; color: #fff;
+    font: 700 24px/1.2 "Atkinson Hyperlegible", system-ui, sans-serif; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .qr-big .qr-close svg { width: 26px; height: 26px; }
+  .qr-big .qr-close:focus-visible { outline: 5px solid #1a5fd0; outline-offset: 3px; }
+  .site-banner .site-name { display: block; font: 800 clamp(22px, 3vw, 30px)/1.2 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif; letter-spacing: .03em; overflow-wrap: anywhere; }
+  .site-banner .scan-hint { display: block; margin-top: 2px; font-size: clamp(15px, 1.8vw, 18px); color: #3c4a66; }
+
   /* ---------- Top bar ---------- */
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 20px; }
   h1 { margin: 0; font: 800 clamp(32px, 5vw, 52px)/1.1 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif; letter-spacing: .01em; }
@@ -91,6 +122,7 @@
     .card, .card:hover, .card:active { transition: none; transform: none; }
   }
   @media (forced-colors: active) {
+    .site-banner { border: 3px solid CanvasText; }
     .card { border: 3px solid CanvasText; }
     .card:focus-visible, .card.is-scan { outline: 6px solid Highlight; }
   }
@@ -98,6 +130,13 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="site-banner">
+    <button type="button" class="qr-btn" id="btn-qr" aria-haspopup="dialog">
+      <img class="qr" src="home/qr.svg" width="41" height="41" alt="QR code that opens excessability.ca. Show it big">
+    </button>
+    <p style="margin:0"><span class="site-name">excessability.ca</span>
+    <span class="scan-hint">Scan with a tablet camera to play on your own device.</span></p>
+  </div>
   <header class="top">
     <h1>Let's play!</h1>
     <div class="tools">
@@ -199,7 +238,7 @@
     -->
     <section class="section" aria-labelledby="h-access">
       <h2 id="h-access">Communication and access tools</h2>
-      <p class="lead">Ways to answer yes, and games to play with them.</p>
+      <p class="lead">Ways to answer yes and to practise with a switch, and games to play with them.</p>
 
       <div class="cols">
       <div>
@@ -210,6 +249,12 @@
           <span class="scan-tag" aria-hidden="true">Press to open</span>
           <span class="text"><span class="name">Blink Yes<span class="sr-only">.</span></span>
           <span class="about">A long blink at the camera means yes.</span></span>
+        </a></li>
+        <li><a class="card" href="video/" style="--accent:#e85d75">
+          <img src="home/thumbs/video.jpg" alt="" width="800" height="600">
+          <span class="scan-tag" aria-hidden="true">Press to open</span>
+          <span class="text"><span class="name">Switch Video<span class="sr-only">.</span></span>
+          <span class="about">Press a switch to play a video for a few seconds.</span></span>
         </a></li>
       </ul>
       </div>
@@ -231,6 +276,15 @@
 
   <p class="note">Tap a game to play. Keyboard: Tab to a game, then Enter. Switch: turn on Switch scanning, then press your switch when the game or tool you want lights up.</p>
   <div class="sr-only" id="live" aria-live="polite"></div>
+</div>
+
+<div class="qr-big" id="qr-big" role="dialog" aria-modal="true" aria-label="QR code for excessability.ca" hidden>
+  <img src="home/qr.svg" width="41" height="41" alt="QR code that opens excessability.ca">
+  <div class="big-name">excessability.ca</div>
+  <button type="button" class="qr-close" id="btn-qr-close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>
+    <span>Close</span>
+  </button>
 </div>
 
 <script>
@@ -331,8 +385,15 @@
     setTimeout(function () { location.href = card.href; }, settings.talk ? 600 : 0);
   }
 
+  // After a tap or click on a top button, move focus off it, so the next switch or Space press
+  // opens the lit game instead of pressing that button again (which turned scanning off).
+  [btnScan, btnTalk].forEach(function (b) {
+    b.addEventListener("click", function (e) { if (e.detail > 0) b.blur(); });
+  });
+
   var IGNORE = { Tab: 1, Shift: 1, Control: 1, Alt: 1, Meta: 1, Escape: 1, CapsLock: 1, Fn: 1 };
   document.addEventListener("keydown", function (e) {
+    if (qrOpen) return;
     if (!settings.scan || scanIndex < 0) return;
     if (IGNORE[e.key] || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target && e.target.closest && e.target.closest(".tool")) return; // let the top buttons work
@@ -345,7 +406,30 @@
 
   // Coming back with the browser Back button: start fresh.
   window.addEventListener("pageshow", function () { opening = false; settings.scan = readMenuScan(); showScan(); showTalk(); startScan(); });
-  document.addEventListener("visibilitychange", function () { if (document.hidden) stopScan(); else startScan(); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) stopScan(); else if (!qrOpen) startScan(); });
+
+  /* ---------- Big QR code ---------- */
+  // Tap the small QR code to fill the screen with it. Tap anywhere, press Escape, or press Close to go back.
+  // Scanning pauses while it is open and starts again after.
+  var qrBig = document.getElementById("qr-big"), btnQr = document.getElementById("btn-qr");
+  var qrOpen = false, qrByKey = false;
+  btnQr.addEventListener("click", function (e) {
+    qrOpen = true; qrByKey = e.detail === 0; stopScan();
+    qrBig.hidden = false;
+    document.getElementById("btn-qr-close").focus({ preventScroll: true });
+  });
+  function closeQr() {
+    if (!qrOpen) return;
+    qrOpen = false; qrBig.hidden = true;
+    if (qrByKey) btnQr.focus({ preventScroll: true }); else btnQr.blur();
+    startScan();
+  }
+  qrBig.addEventListener("click", closeQr);
+  document.addEventListener("keydown", function (e) {
+    if (!qrOpen) return;
+    if (e.key === "Escape") { e.preventDefault(); closeQr(); }
+    else if (e.key === "Tab") { e.preventDefault(); document.getElementById("btn-qr-close").focus(); } // keep focus inside
+  });
 })();
 </script>
 </body>

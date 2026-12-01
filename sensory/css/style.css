@@ -147,6 +147,8 @@ h1 {
 }
 .btn svg { width: 26px; height: 26px; flex: none; }
 .btn-primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+/* "Add your own picture" inside an activity: a call to action, but quieter than the main button. */
+.btn-cta { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 700; }
 .btn:active { transform: translateY(1px); }
 
 :focus { outline: none; }

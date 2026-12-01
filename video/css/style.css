@@ -1,0 +1,237 @@
+/* Switch Video. Cause and effect with YouTube videos.
+   Layout: toolbar, then the stage (the teacher's video picker, or the video with one big press area). */
+:root {
+  --bg: #000000;
+  --surface: #12161f;
+  --surface-2: #1d2433;
+  --fg: #ffffff;
+  --muted: #cfd6e4;
+  --edge: #5a6680;
+  --focus: #ffe14d;
+  --focus-inner: #000000;
+  --scene: #000000;
+  --overlay: rgba(0, 0, 0, 0.82);
+  --font: "Atkinson Hyperlegible", Verdana, "Segoe UI", system-ui, sans-serif;
+  --round: Nunito, "Atkinson Hyperlegible", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 18px;
+  line-height: 1.35;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+:focus { outline: none; }
+:focus-visible { outline: 6px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 3px var(--focus-inner); }
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px))
+           max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+}
+
+/* ---------- Toolbar ---------- */
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; min-width: 52px; padding: 0 16px;
+  border: 3px solid var(--edge); border-radius: 12px;
+  background: var(--surface); color: var(--fg);
+  font: inherit; font-weight: 700; font-size: 1rem;
+  cursor: pointer; touch-action: manipulation;
+}
+.btn svg { width: 24px; height: 24px; flex: none; }
+.btn-primary { background: var(--focus); border-color: var(--focus); color: #000; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ---------- Stage ---------- */
+.stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+
+/* ---------- Full screen: only the game and one transparent exit button ---------- */
+.is-fullscreen .bar { display: none; }
+.is-fullscreen .app { padding: 0; }
+.is-fullscreen .watch { border: 0; border-radius: 0; }
+.is-fullscreen .picker { padding-top: max(78px, env(safe-area-inset-top, 0px)); }
+.fs-exit {
+  position: fixed; z-index: 15;
+  top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px));
+  background: transparent; color: #ffffff; border-color: #ffffff;
+  text-shadow: 0 0 2px #000, 0 0 4px #000, 0 0 6px #000;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(0, 0, 0, 0.75);
+}
+.fs-exit svg { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 3px #000); }
+.fs-exit:focus-visible { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(0, 0, 0, 0.75), 0 0 0 11px var(--focus-inner); }
+
+/* ---------- Panels ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+  background: var(--overlay);
+}
+.panel {
+  width: min(620px, 100%); max-height: 100%; overflow: auto; -webkit-overflow-scrolling: touch;
+  background: var(--surface); color: var(--fg); border: 3px solid var(--edge); border-radius: 18px;
+}
+.panel-head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 18px; background: var(--surface); border-bottom: 2px solid var(--edge);
+}
+.panel-head h2 { margin: 0; font-size: 1.5rem; }
+.panel-body { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.panel-body section { display: flex; flex-direction: column; gap: 10px; }
+.panel-body section + section { border-top: 2px solid var(--edge); padding-top: 16px; }
+.panel-body h3 { margin: 0; font-size: 1.25rem; }
+.prose p { margin: 0; }
+.help { margin: -4px 0 0; color: var(--muted); font-size: 0.95rem; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 700; }
+.field select {
+  min-height: 54px; padding: 0 12px; font: inherit; color: var(--fg); background: #000;
+  border: 3px solid var(--edge); border-radius: 12px;
+}
+.field input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--focus); }
+.toggle { display: flex; align-items: center; gap: 14px; min-height: 56px; cursor: pointer; font-weight: 700; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.toggle-track { position: relative; flex: none; width: 64px; height: 36px; border-radius: 18px; border: 3px solid var(--fg); background: #000; }
+.toggle-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--fg); transition: left 150ms; }
+.toggle input:checked + .toggle-track { background: var(--focus); border-color: var(--focus); }
+.toggle input:checked + .toggle-track::after { left: 31px; background: #000; }
+.toggle input:focus-visible + .toggle-track { outline: 5px solid var(--focus); outline-offset: 3px; }
+
+/* ---------- Small screens ---------- */
+@media (max-width: 760px) {
+  .actions { gap: 6px; }
+  .actions .btn { padding: 0; width: 52px; }
+  .actions .btn span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .fs-exit { padding: 0 14px; }
+}
+@media (max-width: 560px) {
+  .row { flex-wrap: wrap; }
+  .row input { flex-basis: 100%; }
+  .press-badge { font-size: 2rem; padding: 14px 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toggle-track::after { transition: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-box, .press-badge, #time-fill { transition: none !important; }
+}
+@media (forced-colors: active) {
+  .press-badge { border: 4px solid ButtonText; }
+}
+
+/* ---------- Teacher: pick a video ---------- */
+.picker { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 8px 4px 24px; }
+.picker-inner { width: min(1100px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.picker h2 { margin: 0; font: 800 clamp(1.6rem, 3.5vmin + 0.5rem, 2.4rem)/1.1 var(--round); }
+.picker h3 { margin: 0 0 10px; font-size: 1.3rem; }
+.lead { margin: -8px 0 0; color: var(--muted); font-size: 1.1rem; max-width: 60ch; }
+.row-form { display: flex; flex-direction: column; gap: 8px; }
+.row-form > label { font-weight: 700; font-size: 1.15rem; }
+.row { display: flex; gap: 10px; align-items: stretch; }
+.row input {
+  flex: 1 1 auto; min-width: 0; min-height: 56px; padding: 0 14px;
+  font: inherit; font-size: 1.1rem; color: var(--fg); background: #000;
+  border: 3px solid var(--edge); border-radius: 12px;
+}
+.row input:focus-visible { outline: 6px solid var(--focus); outline-offset: 2px; }
+.row .btn { min-height: 56px; }
+.help.error { color: #ffb3a8; font-weight: 700; }
+.help.error:empty, .help:empty { display: none; }
+.help p { margin: 0 0 6px; }
+.btn-small { min-height: 44px; padding: 0 12px; font-size: 0.95rem; }
+.video-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+.video-grid li { display: flex; flex-direction: column; gap: 6px; }
+.video-card {
+  flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 10px; text-align: left;
+  color: var(--fg); background: var(--surface); border: 4px solid var(--edge); border-radius: 18px;
+  font: inherit; cursor: pointer; touch-action: manipulation;
+}
+.video-card img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: #000; display: block; }
+.video-card strong { font-size: 1.05rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.video-card span { color: var(--muted); font-size: 0.95rem; }
+.video-card:hover { border-color: var(--focus); }
+#btn-more { margin-top: 14px; }
+
+/* ---------- Student: the video and one big press area ---------- */
+.watch { position: relative; flex: 1; min-height: 0; background: #000; border: 3px solid var(--surface-2); border-radius: 22px; overflow: hidden; }
+.player-box { position: absolute; inset: 0; transition: opacity 400ms, filter 400ms; }
+.player-box iframe, #yt { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+.watch:not([data-phase="playing"]):not([data-phase="stopping"]):not([data-phase="starting"]):not([data-phase="delay"])[data-dim="dim"] .player-box { filter: brightness(0.4); }
+.watch:not([data-phase="playing"]):not([data-phase="stopping"]):not([data-phase="starting"]):not([data-phase="delay"])[data-dim="dark"] .player-box { opacity: 0.06; }
+/* The press area covers the whole video, so taps never reach YouTube's own links or buttons. */
+.press {
+  position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; border: 0; color: #fff; font: inherit; cursor: pointer;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.press:focus-visible { outline: none; box-shadow: inset 0 0 0 6px var(--focus); }
+.is-fullscreen .press:focus-visible { box-shadow: none; }
+.let-through .press { pointer-events: none; }
+.press-badge {
+  display: inline-flex; align-items: center; gap: 16px; padding: 22px 40px; border-radius: 999px;
+  background: var(--focus); color: #000; font: 800 clamp(2rem, 7vmin, 4.5rem)/1 var(--round);
+  box-shadow: 0 0 0 6px #000, 0 10px 40px rgba(0, 0, 0, 0.6);
+  transition: opacity 300ms, transform 300ms;
+}
+.press-badge svg { width: 1.1em; height: 1.1em; }
+.watch:not([data-phase="waiting"]):not([data-phase="loading"]) .press-badge,
+.watch.no-badge .press-badge { opacity: 0; transform: scale(0.9); }
+.watch[data-phase="loading"] .press-badge { background: #cfd6e4; }
+.watch.resting .press-badge { opacity: 0.35; }
+.time-left {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: rgba(0, 0, 0, 0.55);
+  opacity: 0; transition: opacity 300ms; pointer-events: none;
+}
+.time-left.on { opacity: 1; }
+#time-fill { display: block; height: 100%; background: var(--focus); transform-origin: left center; transition: transform 100ms linear; }
+.notice {
+  position: absolute; z-index: 3; left: 50%; top: 16px; transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px)); padding: 14px 18px; border-radius: 16px;
+  background: var(--surface); border: 3px solid var(--focus); color: var(--fg);
+  display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+  pointer-events: auto;
+}
+.let-through .notice { pointer-events: none; }
+.notice p { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.is-fullscreen .notice { top: max(80px, env(safe-area-inset-top, 0px)); }
+.field input[type="text"] {
+  min-height: 54px; padding: 0 12px; font: inherit; color: var(--fg); background: #000;
+  border: 3px solid var(--edge); border-radius: 12px; max-width: 12em;
+}
+.field input[type="text"]:disabled { opacity: 0.5; }
+
+/* Ready to go: bigger picture cards */
+.video-grid.big { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+.video-grid.big .video-card { border-width: 5px; border-radius: 24px; padding: 12px; }
+.video-grid.big .video-card strong { font: 800 clamp(1.3rem, 2.6vmin + 0.4rem, 1.8rem)/1.15 var(--round); }
+.video-card.is-scan { border-color: var(--focus); box-shadow: 0 0 0 6px var(--focus); background: var(--surface-2); }
+.missing .video-card::after { content: "This video may not be available"; color: #ffb3a8; font-weight: 700; font-size: 0.95rem; }
+.help a { color: var(--focus); font-weight: 700; }
+
+/* Switch scanning button (video list only; the whole bar hides in full screen) */
+.in-activity .btn-scan { display: none; }
+.btn-scan[aria-pressed="true"] { background: var(--focus); border-color: var(--focus); color: #000; }
+@media (forced-colors: active) { .video-card.is-scan { outline: 6px solid Highlight; } }
+.ready { display: flex; flex-direction: column; gap: 22px; }

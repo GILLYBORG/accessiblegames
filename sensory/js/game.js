@@ -219,7 +219,7 @@
     });
   }
   function ready(img) { return img && img.complete && img.naturalWidth > 0; }
-  // The teacher's own pictures (My pictures) win over the ones in config.js.
+  // The teacher's own pictures ("Add your own picture") win over the ones in config.js.
   function picturesFor(activity) {
     var fromConfig = loadPictures(activity.pictures);
     return function () {
@@ -764,7 +764,7 @@
       img.src = c.src;
       return { img: img, kind: c.kind || "fish", size: c.size || 1, weight: c.weight == null ? 1 : c.weight, rare: !!c.rare };
     });
-    // Which creatures can appear: My pictures first, then the config.js pictures.
+    // Which creatures can appear: the teacher's own pictures first, then the config.js pictures.
     function creatures() {
       var pics = pictures();
       if (pics.length) return pics.map(function (img) { return { img: img, kind: "fish", size: 1, weight: 1 }; });
@@ -824,7 +824,7 @@
     function setup() {
       var count = calm() ? 5 : 7, pics = pictures(), i;
       fish = [];
-      if (pics.length) { // My pictures swim with a few of SG's fish (drawn fish only if there are none)
+      if (pics.length) { // the teacher's pictures swim with a few of SG's fish (drawn fish only if there are none)
         var mates = Math.min(3, count);
         for (i = 0; i < mates; i++) fish.push(sea.length ? creatureFish(pickCreature(true, sea), i) : makeFish(i, null));
         for (i = mates; i < count; i++) {
@@ -3292,6 +3292,7 @@
     $("menu").hidden = true;
     play.hidden = false;
     $("btn-menu").hidden = false;
+    showPicturesButton(info);
     root.classList.add("in-activity");
     $("status").textContent = info.name + ": " + info.hint;
     play.setAttribute("aria-label", info.label || info.name);
@@ -3316,6 +3317,7 @@
     play.hidden = true;
     $("menu").hidden = false;
     $("btn-menu").hidden = true;
+    showPicturesButton(null);
     root.classList.remove("in-activity");
     $("status").textContent = "Choose an activity";
     document.title = cfg.title;
@@ -3333,6 +3335,34 @@
     if (id && MAKERS[id]) openActivity(id, false); else showMenu(false);
   });
 
+  /* ---------- Add your own picture ---------- */
+  // The button sits inside each activity that can use the teacher's pictures
+  // (config.js "ownPictures"), not on the menu. The pictures are shared by those
+  // activities until the page is closed or refreshed (never kept by default).
+  var picturesBefore = null;
+  function showPicturesButton(info) {
+    $("btn-pictures").hidden = !(info && info.ownPictures && window.SensoryPictures);
+  }
+  function alsoUsedIn(id) {
+    var names = cfg.activities.filter(function (a) { return a.ownPictures && a.id !== id; })
+                              .map(function (a) { return a.name; });
+    if (!names.length) return "";
+    var list = names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+    return "They also show up in " + list + ".";
+  }
+  function picturesState() {
+    return { images: window.SensoryPictures ? window.SensoryPictures.images() : null, use: settings.useMine !== false };
+  }
+  // After the panel closes, restart the activity so new pictures appear straight away.
+  function picturesClosed() {
+    var before = picturesBefore, now = picturesState();
+    picturesBefore = null;
+    if (!before || !currentInfo) return;
+    if (before.images === now.images && before.use === now.use) return;
+    openActivity(currentInfo.id, false);
+    if (now.use && now.images && now.images.length) announce("Your pictures are in " + currentInfo.name + ".");
+  }
+
   /* ---------- Panels ---------- */
   var openPanel = null, returnFocus = null;
   function showPanel(id, opener) {
@@ -3346,12 +3376,14 @@
   }
   function hidePanel() {
     if (!openPanel) return;
+    var wasPictures = openPanel.id === "panel-pictures";
     openPanel.hidden = true;
     openPanel = null;
     $("app").removeAttribute("aria-hidden");
     if (returnFocus && returnFocus.focus && !returnFocus.hidden && returnFocus.offsetParent !== null) returnFocus.focus();
     else if (current) play.focus();
     if (!current) startScan();
+    if (wasPictures) picturesClosed();
   }
   document.querySelectorAll(".overlay").forEach(function (ov) {
     ov.addEventListener("click", function (e) {
@@ -3553,13 +3585,14 @@
   $("btn-menu").addEventListener("click", function () { showMenu(true); });
   $("btn-settings").addEventListener("click", function (e) { showPanel("panel-settings", e.currentTarget); });
   $("btn-pictures").addEventListener("click", function (e) {
-    if (window.SensoryPictures) window.SensoryPictures.opened();
+    if (!window.SensoryPictures || !currentInfo) return;
+    window.SensoryPictures.opened();
+    picturesBefore = picturesState();
+    $("pics-where").textContent = currentInfo.ownPictures + " " + alsoUsedIn(currentInfo.id);
     showPanel("panel-pictures", e.currentTarget);
   });
   if (window.SensoryPictures) {
     window.SensoryPictures.init({ settings: settings, save: saveSettings, onChange: function () {} });
-  } else {
-    $("btn-pictures").hidden = true;
   }
   if (isStandalone()) { pseudoFs = true; updateFsButton(); }
   $("btn-fullscreen").addEventListener("click", toggleFullscreen);

@@ -36,9 +36,9 @@ Everything is drawn and played by the computer, so no pictures or sound files ar
 - Bongo Drums sounds (drums, cymbal, band) are made by the computer, so there are no sound files to licence. Calm mode makes them softer and the movement slower.
 - Sounds are soft chimes from a pentatonic scale, so every mix of notes sounds pleasant.
 
-## My pictures
+## Add your own picture
 
-Teachers can add their own pictures from the **My pictures** button on the menu. They swim as fish (side view facing right works best), float inside the bubbles, and grow as flowers.
+Fish Tank, Bubble Float and Look and Bloom each have an **Add your own picture** button in the top bar. Pictures swim as fish (side view facing right works best), float inside the bubbles, and grow as flowers. Pictures added in one of these activities show up in the other two as well, until the page is closed or refreshed. The activity restarts with the new pictures when the panel closes.
 The file picker on a Chromebook or iPad can also open Google Drive. Pictures are never uploaded. By default they are forgotten when the page is closed or refreshed (safer on shared devices); "Keep my pictures on this device" saves them in the browser, and "Remove all my pictures" clears them. Peek and Find works the same way.
 
 **Remove background** (optional, also on the device):
