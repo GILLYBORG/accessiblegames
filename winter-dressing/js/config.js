@@ -72,7 +72,7 @@ window.GAME_CONFIG = {
     schedule: "pictures",  // the steps along the top: "pictures", "numbers" or "hidden"
     tell: false,           // say what goes on next (false asks "What goes on next?")
     hint: true,            // after a mistake, the right clothes glow
-    place: "child"         // "child": tap the clothes, then tap the child (or drag)
+    place: "child"         // "child": drag the clothes onto the child, or tap them, then tap the child
                            // "auto": tap the clothes and they go on by themselves
   },
 

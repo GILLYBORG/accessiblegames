@@ -401,7 +401,8 @@
 
   function deselect() { selected = null; refresh(); }
 
-  function attempt(id) {
+  // quiet: the clothes already glided onto the child (drag and drop), so no pop-in.
+  function attempt(id, quiet) {
     if (finished || isOn(id)) return;
     var want = current();
     var item = byId[id];
@@ -409,7 +410,7 @@
     if (want && id === want.id) {
       hintId = null;
       step += 1;
-      addWear(item, settings.animation);
+      addWear(item, settings.animation && !quiet);
       playSound("on");
       refresh();
       if (step >= order.length) { finish(); return; }
@@ -514,14 +515,88 @@
     if (e.key === "Escape" && selected && !openPanel) { deselect(); promptEl.textContent = ""; }
   });
 
-  /* ---------- Drag and drop ---------- */
+  /* ---------- Drag and drop ----------
+     The clothing lifts off its card, follows the finger at the size it will be
+     on the child, then glides into its place. Too early: it floats back. */
   var drag = null;
+  var flying = false;
+  function spotsOf(item) {
+    return item.wear ? [null] : (item.spots && item.spots.length ? item.spots : [{ x: 50, y: 50, w: 40 }]);
+  }
+  function figRect() { return childFig.getBoundingClientRect(); }
+  // Where each piece sits on the child, in page pixels.
+  function targetRects(item) {
+    var r = figRect();
+    return spotsOf(item).map(function (s) {
+      if (!s) return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width };
+      return { cx: r.left + s.x / 100 * r.width, cy: r.top + s.y / 100 * r.height, w: s.w / 100 * r.width };
+    });
+  }
+  function makeGhost(item) {
+    var g = document.createElement("div");
+    g.className = "ghost";
+    g.setAttribute("aria-hidden", "true");
+    var sizes = targetRects(item);
+    spotsOf(item).forEach(function (s, i) {
+      var img = document.createElement("img");
+      img.src = item.wear || item.picture;
+      img.alt = "";
+      img.draggable = false;
+      img.flip = !!(s && s.flip);
+      img.w = Math.max(72, Math.min(sizes[i].w, window.innerWidth * 0.45));
+      img.style.width = img.w + "px";
+      g.appendChild(img);
+    });
+    document.body.appendChild(g);
+    return g;
+  }
+  function imgH(img) {
+    return img.naturalWidth ? img.w * img.naturalHeight / img.naturalWidth : img.w;
+  }
+  function place(img, cx, cy, w, scale) {
+    var h = img.naturalWidth ? w * img.naturalHeight / img.naturalWidth : w;
+    img.style.width = w + "px";
+    img.style.transform = "translate(" + (cx - w / 2) + "px," + (cy - h / 2) + "px)" +
+      (scale ? " scale(" + scale + ")" : "") + (img.flip ? " scaleX(-1)" : "");
+  }
+  // Pieces held under the finger (a pair sits side by side), a little above it
+  // so the finger does not hide them.
+  function moveGhost(x, y) {
+    var imgs = drag.ghost.children, n = imgs.length;
+    var total = 0;
+    Array.prototype.forEach.call(imgs, function (img) { total += img.w; });
+    var gap = 8, left = x - (total + gap * (n - 1)) / 2;
+    Array.prototype.forEach.call(imgs, function (img) {
+      var h = imgH(img);
+      place(img, left + img.w / 2, y - Math.min(h * 0.35, 60), img.w, 1.04);
+      left += img.w + gap;
+    });
+  }
+  function glide(ghost, to, done) {
+    // to: one {cx, cy, w} per piece. Calm mode: no movement, straight there.
+    if (!settings.animation) { done(); return; }
+    flying = true;
+    Array.prototype.forEach.call(ghost.children, function (img, i) {
+      img.style.transition = "transform 380ms cubic-bezier(.3,.7,.3,1), width 380ms cubic-bezier(.3,.7,.3,1), opacity 380ms";
+      place(img, to[i].cx, to[i].cy, to[i].w);
+    });
+    var ended = false;
+    var end = function () { if (ended) return; ended = true; flying = false; done(); };
+    setTimeout(end, 420);
+  }
+  function cardHome(id, n) {
+    var r = cards[id].querySelector(".card-pic").getBoundingClientRect();
+    var out = [], w = Math.min(r.width / n, r.height) * 0.9;
+    for (var i = 0; i < n; i++) out.push({ cx: r.left + r.width * (i + 0.5) / n, cy: r.top + r.height / 2, w: w });
+    return out;
+  }
+
   function onCardPointerDown(id, e) {
-    if (settings.scanning || finished || isOn(id) || drag) return;
+    if (settings.scanning || finished || isOn(id) || drag || flying) return;
     if (e.button !== undefined && e.button !== 0) return;
     ensureAudio();
     var el = cards[id];
-    drag = { id: id, el: el, pid: e.pointerId, x0: e.clientX, y0: e.clientY, moving: false };
+    drag = { id: id, el: el, pid: e.pointerId, x0: e.clientX, y0: e.clientY, moving: false, ghost: null };
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     el.addEventListener("pointermove", onDragMove);
     el.addEventListener("pointerup", onDragEnd);
@@ -535,13 +610,15 @@
     if (!drag || e.pointerId !== drag.pid) return;
     var dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
     if (!drag.moving) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      if (setup.place === "auto") return; // one tap mode: no dragging
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       drag.moving = true;
-      drag.el.classList.add("is-dragging");
+      if (selected && selected !== drag.id) deselect();
+      drag.ghost = makeGhost(byId[drag.id]);
+      drag.el.classList.add("is-lifted");
+      playSound("pick");
     }
     e.preventDefault();
-    drag.el.style.transform = "translate(" + dx + "px," + dy + "px) scale(1.06)";
+    moveGhost(e.clientX, e.clientY);
     childBtn.classList.toggle("is-over", overChild(e.clientX, e.clientY));
   }
   function endDrag() {
@@ -550,22 +627,44 @@
     d.el.removeEventListener("pointermove", onDragMove);
     d.el.removeEventListener("pointerup", onDragEnd);
     d.el.removeEventListener("pointercancel", onDragCancel);
-    d.el.classList.remove("is-dragging");
-    d.el.style.transform = "";
     childBtn.classList.remove("is-over");
     return d;
+  }
+  function floatBack(d) {
+    if (!d.ghost) { d.el.classList.remove("is-lifted"); return; }
+    glide(d.ghost, cardHome(d.id, d.ghost.children.length), function () {
+      d.ghost.remove();
+      d.el.classList.remove("is-lifted");
+    });
   }
   function onDragEnd(e) {
     if (!drag || e.pointerId !== drag.pid) return;
     var d = endDrag();
     d.el.lastTap = Date.now();
     if (!d.moving) { select(d.id, false); return; }
-    if (overChild(e.clientX, e.clientY)) attempt(d.id);
-    else { if (selected === d.id) deselect(); announce(cap(byId[d.id].name) + " went back."); }
+    var item = byId[d.id];
+    if (!overChild(e.clientX, e.clientY)) {
+      floatBack(d);
+      if (selected === d.id) deselect();
+      announce(cap(item.name) + " went back.");
+      return;
+    }
+    var want = current();
+    if (want && want.id === d.id) {
+      // Right one: glide into place, then it stays on the child.
+      glide(d.ghost, targetRects(item), function () {
+        attempt(d.id, true);
+        d.ghost.remove();
+        d.el.classList.remove("is-lifted");
+      });
+    } else {
+      attempt(d.id);
+      floatBack(d);
+    }
   }
   function onDragCancel(e) {
     if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.pid)) return;
-    endDrag();
+    floatBack(endDrag());
   }
 
   /* ---------- Switch scanning ---------- */
