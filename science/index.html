@@ -227,6 +227,12 @@
     if (opening) return; opening = true; stopScan(); say(nameOf(card));
     setTimeout(function () { location.href = card.href; }, settings.talk ? 600 : 0);
   }
+  // After a tap or click on a top button, move focus off it, so the next switch or Space press
+  // opens the lit game instead of pressing that button again (which turned scanning off).
+  [btnScan, btnTalk].forEach(function (b) {
+    b.addEventListener("click", function (e) { if (e.detail > 0) b.blur(); });
+  });
+
   var IGNORE = { Tab: 1, Shift: 1, Control: 1, Alt: 1, Meta: 1, Escape: 1, CapsLock: 1, Fn: 1 };
   document.addEventListener("keydown", function (e) {
     if (!settings.scan || scanIndex < 0) return;
