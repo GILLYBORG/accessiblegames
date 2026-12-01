@@ -221,3 +221,16 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
   border: 3px solid var(--edge); border-radius: 12px; max-width: 12em;
 }
 .field input[type="text"]:disabled { opacity: 0.5; }
+
+/* Ready to go: bigger picture cards */
+.video-grid.big { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+.video-grid.big .video-card { border-width: 5px; border-radius: 24px; padding: 12px; }
+.video-grid.big .video-card strong { font: 800 clamp(1.3rem, 2.6vmin + 0.4rem, 1.8rem)/1.15 var(--round); }
+.video-card.is-scan { border-color: var(--focus); box-shadow: 0 0 0 6px var(--focus); background: var(--surface-2); }
+.missing .video-card::after { content: "This video may not be available"; color: #ffb3a8; font-weight: 700; font-size: 0.95rem; }
+.help a { color: var(--focus); font-weight: 700; }
+
+/* Switch scanning button (video list only; the whole bar hides in full screen) */
+.in-activity .btn-scan { display: none; }
+.btn-scan[aria-pressed="true"] { background: var(--focus); border-color: var(--focus); color: #000; }
+@media (forced-colors: active) { .video-card.is-scan { outline: 6px solid Highlight; } }

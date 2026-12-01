@@ -1,5 +1,5 @@
 /* Switch Video: cause and effect with YouTube videos.
-   A teacher picks a video (search, or paste a link). Each switch press (any key, a tap anywhere on the
+   A teacher picks a video (a "Ready to go" card from js/config.js, or a pasted link). Each switch press (any key, a tap anywhere on the
    video, Switch Control or VoiceOver) plays it for a set time, then it stops and waits for the next press.
    The video plays through YouTube's own player (youtube-nocookie.com). Nothing is uploaded.
    Settings and the list of recent videos are saved on this device only. */
@@ -13,17 +13,30 @@
   function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
 
   /* ---------- Settings (saved on this device) ---------- */
-  var SKEY = "switch-video-settings", RKEY = "switch-video-recent", KKEY = "switch-video-key";
+  var SKEY = "switch-video-settings", RKEY = "switch-video-recent";
   function load(key, fallback) { try { var v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; } }
   function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* private mode */ } }
   var defaults = {
     play: 5, delay: 0, rest: 1, during: "ignore", fade: true,
-    end: "loop", volume: 100, dim: "dim", badge: true, bar: true, say: false, fsTipSeen: false
+    end: "loop", volume: 100, dim: "dim", badge: true, bar: true, say: false,
+    scan: false, scanSeconds: 2, scanTalk: true, fsTipSeen: false
   };
   var saved = load(SKEY, {});
   if (typeof saved !== "object" || !saved) saved = {};
   var settings = Object.assign({}, defaults, saved);
-  function setSetting(key, value) { settings[key] = value; saved[key] = value; store(SKEY, saved); }
+  function setSetting(key, value) {
+    settings[key] = value;
+    if (key === "scan") { writeMenuScan(value); return; } // scanning is not remembered between visits
+    saved[key] = value; store(SKEY, saved);
+  }
+  // Switch scanning starts OFF each time someone lands on the site, and stays on while moving between
+  // the site's menus in the same tab (same rule as the home page). ?scan=1 turns it on from the start.
+  var MENU_SCAN_KEY = "ag-menu-scan";
+  function readMenuScan() { try { return sessionStorage.getItem(MENU_SCAN_KEY) === "1"; } catch (e) { return false; } }
+  function writeMenuScan(on) { try { sessionStorage.setItem(MENU_SCAN_KEY, on ? "1" : "0"); } catch (e) {} }
+  settings.scan = readMenuScan();
+  if (params.get("scan") === "0") { settings.scan = false; writeMenuScan(false); }
+  if (params.get("scan") === "1") { settings.scan = true; writeMenuScan(true); }
 
   var PLAYS = [0, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60, 120];
   var DELAYS = [0, 0.5, 1, 2, 3];
@@ -96,6 +109,9 @@
     recent.forEach(function (r) { if (r.id === id) Object.assign(r, fields); });
     saveRecent();
   }
+  function findKnown(id) {
+    return recent.concat(readyVideos()).filter(function (r) { return r.id === id; })[0];
+  }
   function thumb(id) { return "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg"; }
 
   function videoCard(v, opts) {
@@ -103,7 +119,10 @@
     var b = document.createElement("button");
     b.type = "button"; b.className = "video-card";
     var img = document.createElement("img");
-    img.src = v.thumb || thumb(v.id); img.alt = ""; img.loading = "lazy"; img.width = 320; img.height = 180;
+    img.alt = ""; img.width = 320; img.height = 180;
+    // YouTube sends a small grey picture when a video no longer exists.
+    img.addEventListener("load", function () { if (img.naturalWidth === 120 && img.naturalHeight === 90) li.classList.add("missing"); });
+    img.src = v.thumb || thumb(v.id);
     var t = document.createElement("strong"); t.textContent = v.title || "YouTube video";
     b.appendChild(img); b.appendChild(t);
     if (v.channel) { var c = document.createElement("span"); c.textContent = v.channel; b.appendChild(c); }
@@ -125,87 +144,29 @@
     }
     return li;
   }
+  function readyVideos() {
+    return (config.videos || []).map(function (c) {
+      var v = parseVideo(c && (c.link || c.id));
+      if (!v) return null;
+      var st = c.start != null ? parseTime(c.start) : null;
+      return { id: v.id, title: c.title || "", start: st || v.start || 0 };
+    }).filter(Boolean);
+  }
+  function renderReady() {
+    var list = $("ready-list"), vids = readyVideos();
+    list.textContent = "";
+    vids.forEach(function (v) { list.appendChild(videoCard(v)); });
+    $("ready").hidden = !vids.length;
+  }
   function renderRecent() {
     var list = $("recent-list");
     list.textContent = "";
-    recent.forEach(function (r) { list.appendChild(videoCard(r, { remove: true })); });
-    $("recent").hidden = !recent.length;
+    var readyIds = readyVideos().map(function (v) { return v.id; });
+    var mine = recent.filter(function (r) { return readyIds.indexOf(r.id) < 0; });
+    mine.forEach(function (r) { list.appendChild(videoCard(r, { remove: true })); });
+    $("recent").hidden = !mine.length;
   }
 
-  /* ---------- Search ---------- */
-  function deviceKey() { try { return localStorage.getItem(KKEY) || ""; } catch (e) { return ""; } }
-  function searchKey() { return deviceKey() || config.searchKey || ""; }
-  function showSearchHelp() {
-    $("search-help").textContent = searchKey()
-      ? "Shows videos that can play here, with strict SafeSearch."
-      : "Opens YouTube in a new tab. Find a video, copy its link (Share, then Copy link), come back and paste it below. To search right here, add a search key in Settings.";
-    var st = deviceKey() ? "A search key is saved on this device." :
-      config.searchKey ? "This site has a search key, so search works here. You can add your own if it runs out." :
-      "No search key yet. Search opens YouTube in a new tab instead.";
-    $("key-status").textContent = st;
-    $("btn-key-remove").hidden = !deviceKey();
-  }
-  function decodeEntities(s) { var t = document.createElement("textarea"); t.innerHTML = s || ""; return t.value; }
-  var lastQuery = "", nextPage = "";
-  function search(q, more) {
-    var key = searchKey();
-    if (!key) {
-      window.open("https://www.youtube.com/results?search_query=" + encodeURIComponent(q), "_blank", "noopener");
-      $("link-box").focus();
-      return;
-    }
-    var url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true" +
-      "&safeSearch=strict&maxResults=12&q=" + encodeURIComponent(q) + "&key=" + encodeURIComponent(key) +
-      (more && nextPage ? "&pageToken=" + encodeURIComponent(nextPage) : "");
-    var list = $("results-list");
-    $("results").hidden = false;
-    if (!more) { list.textContent = ""; }
-    $("results-title").textContent = "Searching…";
-    $("btn-more").hidden = true;
-    fetch(url).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
-      .then(function (res) {
-        if (!res.ok) {
-          var reason = (res.body && res.body.error && res.body.error.errors && res.body.error.errors[0] && res.body.error.errors[0].reason) || "";
-          throw new Error(reason === "quotaExceeded" || reason === "dailyLimitExceeded"
-            ? "Search has been used a lot today and is resting until tomorrow. Paste a link instead, or add your own key in Settings."
-            : (reason === "keyInvalid" || reason === "badRequest" || reason === "forbidden" || reason === "accessNotConfigured" || reason === "ipRefererBlocked")
-              ? "The search key did not work. Check it in Settings, or paste a link instead."
-              : "Search did not work just now. Paste a link instead, or try again.");
-        }
-        var items = (res.body.items || []).filter(function (it) { return it.id && ID_RE.test(it.id.videoId || ""); });
-        nextPage = res.body.nextPageToken || "";
-        $("results-title").textContent = items.length || more ? "Search results for “" + q + "”" : "No videos found for “" + q + "”";
-        var firstNew = null;
-        items.forEach(function (it) {
-          var sn = it.snippet || {};
-          var li = videoCard({
-            id: it.id.videoId, title: decodeEntities(sn.title), channel: decodeEntities(sn.channelTitle),
-            thumb: sn.thumbnails && sn.thumbnails.medium && sn.thumbnails.medium.url
-          });
-          if (!firstNew) firstNew = li.querySelector("button");
-          list.appendChild(li);
-        });
-        $("btn-more").hidden = !nextPage || !items.length;
-        announce(items.length ? items.length + " videos found." : "No videos found.");
-        if (more && firstNew) firstNew.focus();
-      })
-      .catch(function (err) {
-        $("results-title").textContent = err && err.message && err.message.indexOf(" ") > 0 ? err.message : "Search did not work just now. Paste a link instead, or try again.";
-        announce($("results-title").textContent);
-      });
-    lastQuery = q;
-  }
-  $("form-search").addEventListener("submit", function (e) {
-    e.preventDefault();
-    var q = $("search-box").value.trim();
-    if (!q) { $("search-box").focus(); return; }
-    // A pasted link in the search box works too.
-    var v = /youtu/i.test(q) ? parseVideo(q) : null;
-    if (v) { choose(v); return; }
-    $("search-box").blur();
-    search(q, false);
-  });
-  $("btn-more").addEventListener("click", function () { if (lastQuery) search(lastQuery, true); });
   $("form-link").addEventListener("submit", function (e) {
     e.preventDefault();
     var v = parseVideo($("link-box").value);
@@ -216,7 +177,7 @@
     }
     $("link-error").textContent = "";
     $("link-box").value = "";
-    var known = recent.filter(function (r) { return r.id === v.id; })[0];
+    var known = findKnown(v.id);
     choose({ id: v.id, title: known ? known.title : "", start: v.start || (known ? known.start : 0) });
   });
 
@@ -458,6 +419,7 @@
     showWatch();
   }
   function showWatch() {
+    stopScan(); if (window.speechSynthesis) { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
     hideNotice(); setLetThrough(false); clearTimers();
     $("picker").hidden = true; $("watch").hidden = false; $("btn-change").hidden = false;
     root.classList.add("in-activity");
@@ -479,12 +441,64 @@
     phase = "picker";
     $("watch").hidden = true; $("picker").hidden = false; $("btn-change").hidden = true;
     root.classList.remove("in-activity");
-    updateShare();
+    updateShare(); renderRecent();
     if (focus) $("picker-title").focus();
+    startScan();
   }
   $("btn-change").addEventListener("click", function () { showPicker(true); });
   $("notice-btn").addEventListener("click", function () { showPicker(true); });
   $("press").addEventListener("click", function () { press(); });
+
+  /* ---------- Switch scanning on the video list ---------- */
+  var scanIndex = -1, scanTimer = null, scanCards = [];
+  function stopScan() {
+    clearInterval(scanTimer); scanTimer = null; scanIndex = -1;
+    scanCards.forEach(function (c) { c.classList.remove("is-scan"); });
+  }
+  function scanStep() {
+    if (scanIndex >= 0 && scanCards[scanIndex]) scanCards[scanIndex].classList.remove("is-scan");
+    scanIndex = (scanIndex + 1) % scanCards.length;
+    var c = scanCards[scanIndex];
+    c.classList.add("is-scan");
+    try { c.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) { c.scrollIntoView(false); }
+    if (settings.scanTalk) say(c.querySelector("strong").textContent);
+  }
+  function startScan() {
+    stopScan();
+    if (!settings.scan || phase !== "picker" || openPanel) return;
+    scanCards = Array.prototype.slice.call(document.querySelectorAll("#ready-list .video-card, #recent-list .video-card"));
+    if (!scanCards.length) return;
+    scanStep();
+    scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
+  }
+  var btnScan = $("btn-scan");
+  function showScanButton() {
+    btnScan.setAttribute("aria-pressed", settings.scan ? "true" : "false");
+    $("scan-state").textContent = settings.scan ? "On" : "Off";
+    $("set-scan").checked = !!settings.scan;
+  }
+  btnScan.addEventListener("click", function () {
+    setSetting("scan", !settings.scan); showScanButton();
+    stopScan();
+    if (settings.scan) {
+      announce("Switch scanning on. Press your switch when your video lights up.");
+      setTimeout(function () { if (settings.scan && !scanTimer) startScan(); }, 1200);
+    } else announce("Switch scanning off.");
+  });
+  // After a tap or click on a toolbar button, take focus off it, so a switch press (Space) picks the
+  // lit video instead of pressing that button again.
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".bar .btn");
+    if (b && e.detail > 0) setTimeout(function () {
+      b.blur();
+      if (phase !== "picker" && !openPanel) { try { $("press").focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+    }, 0);
+  });
+  window.addEventListener("pageshow", function (e) { // coming Back from another page
+    if (!e.persisted) return;
+    settings.scan = readMenuScan(); showScanButton();
+    startScan();
+  });
 
   /* ---------- Keys and switches ---------- */
   var IGNORE_KEYS = { Tab: 1, Shift: 1, Control: 1, Alt: 1, Meta: 1, CapsLock: 1, Escape: 1, OS: 1, Fn: 1 };
@@ -495,6 +509,15 @@
       return;
     }
     if (e.key === "Escape") { if (pseudoFs) toggleFullscreen(); return; }
+    if (phase === "picker") {
+      if (e.key === "Tab") { if (scanTimer) { stopScan(); announce("Switch scanning paused. Use Switch scanning to start it again."); } return; }
+      // With scanning on, any key or switch picks the lit video (but typing in the link box still works).
+      if (!scanTimer || scanIndex < 0 || IGNORE_KEYS[e.key] || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target && e.target.closest && e.target.closest("input, select, textarea")) return;
+      e.preventDefault();
+      if (!e.repeat) scanCards[scanIndex].click();
+      return;
+    }
     if ($("watch").hidden || IGNORE_KEYS[e.key] || e.ctrlKey || e.metaKey || e.altKey) return;
     // Enter or Space on a toolbar button does that button's job.
     if (e.target && e.target.closest && e.target.closest(".bar, .notice, .fs-exit")) return;
@@ -509,7 +532,8 @@
     openPanel = $(id); returnFocus = opener || document.activeElement;
     openPanel.hidden = false;
     $("app").setAttribute("aria-hidden", "true");
-    if (id === "panel-settings") { updateShare(); syncStart(); showSearchHelp(); }
+    stopScan();
+    if (id === "panel-settings") { updateShare(); syncStart(); }
     setTimeout(function () { openPanel.querySelector("h2").focus(); }, 30);
   }
   function hidePanel() {
@@ -518,6 +542,7 @@
     $("app").removeAttribute("aria-hidden");
     if (!$("watch").hidden) { try { $("press").focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
     else if (returnFocus && returnFocus.focus && !returnFocus.closest("[hidden]")) returnFocus.focus();
+    startScan();
   }
   function trapTab(e) {
     var f = Array.prototype.filter.call(openPanel.querySelectorAll("button, input, select, a[href], [tabindex='-1'][id$='-title']"),
@@ -550,6 +575,8 @@
   function bindSettings() {
     sel("set-play", "play", true); sel("set-delay", "delay", true); sel("set-rest", "rest", true);
     sel("set-during", "during"); chk("set-fade", "fade");
+    chk("set-scan", "scan", function () { showScanButton(); });
+    sel("set-scan-speed", "scanSeconds", true); chk("set-scan-talk", "scanTalk");
     sel("set-end", "end"); sel("set-dim", "dim", false, updateLabels);
     chk("set-badge", "badge", updateLabels); chk("set-bar", "bar"); chk("set-say", "say");
     var vol = $("set-volume");
@@ -566,17 +593,6 @@
       el.value = formatTime(s);
       if (playerReady && phase === "waiting") { try { player.seekTo(s, true); player.pauseVideo(); } catch (e) { /* ignore */ } }
       updateShare();
-    });
-    $("btn-key-save").addEventListener("click", function () {
-      var k = $("set-key").value.trim();
-      if (!k) { $("set-key").focus(); return; }
-      try { localStorage.setItem(KKEY, k); } catch (e) { /* ignore */ }
-      $("set-key").value = "";
-      showSearchHelp(); announce("Search key saved on this device.");
-    });
-    $("btn-key-remove").addEventListener("click", function () {
-      try { localStorage.removeItem(KKEY); } catch (e) { /* ignore */ }
-      showSearchHelp(); announce("Search key removed from this device."); $("set-key").focus();
     });
     $("btn-copy").addEventListener("click", function () {
       var box = $("share-link"), done = function () { announce("Link copied."); $("btn-copy").textContent = "Copied"; setTimeout(function () { $("btn-copy").textContent = "Copy"; }, 2000); };
@@ -646,13 +662,14 @@
 
   /* ---------- Start ---------- */
   bindSettings();
-  showSearchHelp();
+  renderReady();
   renderRecent();
+  showScanButton();
   updateLabels();
   var fromLink = parseVideo(params.get("v") || "");
   if (fromLink) {
     var st = parseTime(params.get("start") || "");
-    var known = recent.filter(function (r) { return r.id === fromLink.id; })[0];
+    var known = findKnown(fromLink.id);
     choose({ id: fromLink.id, title: known ? known.title : "", start: st || fromLink.start || 0 });
   } else showPicker(false);
   if (isStandalone()) { pseudoFs = true; updateFs(); }
