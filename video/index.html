@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261201b">
+<link rel="stylesheet" href="css/style.css?v=20261201c">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -52,15 +52,10 @@
     <section class="picker" id="picker" aria-labelledby="picker-title">
       <div class="picker-inner">
         <h2 id="picker-title" tabindex="-1">Pick a video</h2>
-        <p class="lead">Pick a video. Then each press of the switch plays it for a few seconds, and it stops and waits for the next press. Change how long it plays in <strong>Settings</strong>.</p>
-
-        <div class="ready" id="ready">
-          <h3 id="ready-title">Ready to go</h3>
-          <ul class="video-grid big" id="ready-list" aria-labelledby="ready-title"></ul>
-        </div>
+        <p class="lead">Paste a link, or pick a video below. Then each press of the switch plays it for a few seconds, and it stops and waits for the next press. Change how long it plays in <strong>Settings</strong>.</p>
 
         <form class="row-form" id="form-link">
-          <label for="link-box">Or use any YouTube video: paste its link</label>
+          <label for="link-box">Paste a YouTube link</label>
           <div class="row">
             <input type="text" id="link-box" spellcheck="false" autocapitalize="off" autocomplete="off" inputmode="url" placeholder="https://www.youtube.com/watch?v=...">
             <button type="submit" class="btn btn-primary"><span>Use this video</span></button>
@@ -68,6 +63,9 @@
           <p class="help error" id="link-error" role="alert"></p>
           <p class="help">On YouTube, open the video, tap <strong>Share</strong>, then <strong>Copy link</strong>, and paste it here. <a href="https://www.youtube.com/" target="_blank" rel="noopener" id="link-youtube">Open YouTube in a new tab</a></p>
         </form>
+
+        <!-- The video sections (like Read Alouds) come from js/config.js -->
+        <div class="ready" id="ready"></div>
 
         <div class="recent" id="recent" hidden>
           <h3 id="recent-title">Videos used on this device</h3>
@@ -265,7 +263,7 @@
 </div>
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
-<script src="js/config.js?v=20261201b"></script>
-<script src="js/video.js?v=20261201b"></script>
+<script src="js/config.js?v=20261201c"></script>
+<script src="js/video.js?v=20261201c"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /* Switch Video: cause and effect with YouTube videos.
-   A teacher picks a video (a "Ready to go" card from js/config.js, or a pasted link). Each switch press (any key, a tap anywhere on the
+   A teacher picks a video (a card from a section in js/config.js, like Read Alouds, or a pasted link). Each switch press (any key, a tap anywhere on the
    video, Switch Control or VoiceOver) plays it for a set time, then it stops and waits for the next press.
    The video plays through YouTube's own player (youtube-nocookie.com). Nothing is uploaded.
    Settings and the list of recent videos are saved on this device only. */
@@ -144,19 +144,33 @@
     }
     return li;
   }
+  function toVideo(c) {
+    var v = parseVideo(c && (c.link || c.id));
+    if (!v) return null;
+    var st = c.start != null ? parseTime(c.start) : null;
+    return { id: v.id, title: c.title || "", channel: c.by ? "Read by " + c.by : (c.note || ""), start: st || v.start || 0 };
+  }
+  function readySections() {
+    var secs = Array.isArray(config.sections) ? config.sections
+      : config.videos ? [{ title: "Ready to go", videos: config.videos }] : [];
+    return secs.map(function (sec) {
+      return { title: (sec && sec.title) || "Videos", videos: ((sec && sec.videos) || []).map(toVideo).filter(Boolean) };
+    }).filter(function (sec) { return sec.videos.length; });
+  }
   function readyVideos() {
-    return (config.videos || []).map(function (c) {
-      var v = parseVideo(c && (c.link || c.id));
-      if (!v) return null;
-      var st = c.start != null ? parseTime(c.start) : null;
-      return { id: v.id, title: c.title || "", start: st || v.start || 0 };
-    }).filter(Boolean);
+    return readySections().reduce(function (all, sec) { return all.concat(sec.videos); }, []);
   }
   function renderReady() {
-    var list = $("ready-list"), vids = readyVideos();
-    list.textContent = "";
-    vids.forEach(function (v) { list.appendChild(videoCard(v)); });
-    $("ready").hidden = !vids.length;
+    var box = $("ready"), secs = readySections();
+    box.textContent = "";
+    secs.forEach(function (sec, i) {
+      var wrap = document.createElement("div"); wrap.className = "ready-section";
+      var h = document.createElement("h3"); h.id = "ready-title-" + i; h.textContent = sec.title;
+      var ul = document.createElement("ul"); ul.className = "video-grid big"; ul.setAttribute("aria-labelledby", h.id);
+      sec.videos.forEach(function (v) { ul.appendChild(videoCard(v)); });
+      wrap.appendChild(h); wrap.appendChild(ul); box.appendChild(wrap);
+    });
+    box.hidden = !secs.length;
   }
   function renderRecent() {
     var list = $("recent-list");
@@ -466,7 +480,7 @@
   function startScan() {
     stopScan();
     if (!settings.scan || phase !== "picker" || openPanel) return;
-    scanCards = Array.prototype.slice.call(document.querySelectorAll("#ready-list .video-card, #recent-list .video-card"));
+    scanCards = Array.prototype.slice.call(document.querySelectorAll("#ready .video-card, #recent-list .video-card"));
     if (!scanCards.length) return;
     scanStep();
     scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
