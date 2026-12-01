@@ -29,6 +29,14 @@
   }
   .wrap { max-width: 1280px; margin: 0 auto; }
 
+  /* ---------- Site name banner (plain text, not a button, so switch scanning skips it) ---------- */
+  .site-banner {
+    margin: 0 0 18px; padding: 10px 16px; border-radius: 14px;
+    background: var(--text); color: var(--bg); text-align: center;
+    font: 800 clamp(22px, 3vw, 30px)/1.2 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif;
+    letter-spacing: .03em; overflow-wrap: anywhere;
+  }
+
   /* ---------- Top bar ---------- */
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 20px; }
   h1 { margin: 0; font: 800 clamp(32px, 5vw, 52px)/1.1 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif; letter-spacing: .01em; }
@@ -91,6 +99,7 @@
     .card, .card:hover, .card:active { transition: none; transform: none; }
   }
   @media (forced-colors: active) {
+    .site-banner { border: 3px solid CanvasText; }
     .card { border: 3px solid CanvasText; }
     .card:focus-visible, .card.is-scan { outline: 6px solid Highlight; }
   }
@@ -98,6 +107,7 @@
 </head>
 <body>
 <div class="wrap">
+  <p class="site-banner">excessability.ca</p>
   <header class="top">
     <h1>Let's play!</h1>
     <div class="tools">
