@@ -1450,6 +1450,7 @@
         say: function (t) { speak(t); },
         audioContext: function () { return actx; }, // one sound engine for the game and the camera sounds
         onLog: function (t) { dlog("camera: " + t); },
+        onCameras: showCameras,
         onIgnored: function (e) { if (e.length >= 0.25) dlog("blink " + e.length.toFixed(2) + " s not counted (" + e.reason + ")"); },
         // Only check a yes that will answer a question.
         shouldCheck: function () { return started && !paused && S.phase === "ask" && !openPanel; },
@@ -1466,9 +1467,29 @@
         }
       });
       $("blinkbar").classList.toggle("no-video", blink.settings.showVideo === false);
+      blink.cameras().then(function (list) { showCameras(list, ""); }); // known already if the camera was allowed before
     }
     if (!want && blink && blink.isRunning()) blink.stop();
   }
+  // Camera chooser: a Switch camera button by the picture and a list in Settings (2 or more cameras).
+  function showCameras(list, inUse) {
+    var n = window.LongBlink.fillCameraSelect($("set-bcamera"), list, inUse);
+    $("field-bcamera").hidden = n < 2;
+    $("bcamera-desc").hidden = n < 2;
+    $("btn-blink-switch").hidden = n < 2;
+  }
+  function cameraName() { var sel = $("set-bcamera"), o = sel.options[sel.selectedIndex]; return o ? o.textContent : ""; }
+  $("btn-blink-switch").addEventListener("click", function () {
+    if (!blink) return;
+    blink.nextCamera().then(function () {
+      if (!blink.isRunning()) startBlink();
+      setTimeout(function () { var nm = cameraName(); if (nm) announce("Camera: " + nm); }, 300);
+    });
+  });
+  $("set-bcamera").addEventListener("change", function () {
+    if (!blink) return;
+    blink.useCamera($("set-bcamera").value).then(function () { if (!blink.isRunning()) startBlink(); });
+  });
   $("btn-blink-cam").addEventListener("click", function () {
     if (!blink) return;
     if (blink.isRunning()) blink.stop(); else startBlink();
@@ -1476,7 +1497,7 @@
   // The camera starts with the first tap or key (browsers ask for camera permission once).
   ["click", "keydown"].forEach(function (type) {
     document.addEventListener(type, function (e) {
-      if (settings.answer !== "blink" || !blink || blink.isRunning() || e.target === $("btn-blink-cam")) return;
+      if (settings.answer !== "blink" || !blink || blink.isRunning() || e.target === $("btn-blink-cam") || e.target === $("btn-blink-switch")) return;
       if (blinkTried) return;
       blinkTried = true; startBlink();
     }, true);

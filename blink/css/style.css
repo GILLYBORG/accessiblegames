@@ -233,3 +233,11 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
   .toggle-track::after { transition: none; }
   .result.is-yes .result-big { animation: none; }
 }
+
+/* Camera chooser by the camera (shown when there are 2 or more cameras) */
+.cam-pick { display: flex; align-items: center; gap: 8px; font-weight: 700; min-width: 0; }
+.cam-pick[hidden] { display: none; }
+.cam-pick select {
+  min-height: 54px; max-width: 260px; padding: 0 12px; font: inherit; color: var(--fg); background: var(--bg);
+  border: 3px solid var(--edge); border-radius: 12px;
+}

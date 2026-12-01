@@ -317,7 +317,7 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .info-f { font: 800 clamp(1.8rem, 5.5vmin, 3.2rem)/1.15 var(--round); margin-top: 4px !important; }
 .info-sub { font: 700 clamp(1.1rem, 3vmin, 1.6rem)/1.3 var(--font); margin-top: 8px !important; }
 .info-n { color: var(--muted); font-size: 0.95rem; margin-top: 8px !important; }
-.is-fullscreen #btn-blink-cam { display: none; }
+.is-fullscreen #btn-blink-cam, .is-fullscreen #btn-blink-switch { display: none; }
 
 /* Quiz answer feedback: the verdict ("Yes, that's right!" / "Good try. The answer is not yes.")
    sits on its own line above the fact, with a mark and colour, so it never reads like praise by mistake. */

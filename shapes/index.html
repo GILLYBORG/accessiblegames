@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261129a">
+<link rel="stylesheet" href="css/style.css?v=20261201a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101a30">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -96,6 +96,7 @@
       <div class="blink-track blink-hold"><div class="blink-fill hold" id="blink-hold"></div></div>
     </div>
     <p class="blink-status" id="blink-status" role="status" aria-live="polite">Camera off</p>
+    <button type="button" class="btn" id="btn-blink-switch" hidden>Switch camera</button>
     <button type="button" class="btn" id="btn-blink-cam">Start camera</button>
   </div>
 
@@ -160,6 +161,11 @@
             </select>
           </div>
           <p class="help" id="bcheck-desc">After a long blink the game says "Yes?" and waits. If that wasn't a yes, press Not yes or Undo answer before the time is up.</p>
+          <div class="field" id="field-bcamera" hidden>
+            <label for="set-bcamera">Camera</label>
+            <select id="set-bcamera" aria-describedby="bcamera-desc"></select>
+          </div>
+          <p class="help" id="bcamera-desc" hidden>Choose a plug-in webcam here, or press Switch camera by the camera picture. It is remembered on this device. Plugging it in switches to it; unplugging it switches back.</p>
           <div class="field">
             <label for="set-brotate">Turn the camera picture</label>
             <select id="set-brotate" aria-describedby="brotate-desc">
@@ -274,8 +280,8 @@
 </div>
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
-<script src="../blink/js/longblink.js?v=20261130b"></script>
+<script src="../blink/js/longblink.js?v=20261201a"></script>
 <script src="js/codelab.js?v=20261126b"></script>
-<script src="js/game.js?v=20261130b"></script>
+<script src="js/game.js?v=20261201a"></script>
 </body>
 </html>
