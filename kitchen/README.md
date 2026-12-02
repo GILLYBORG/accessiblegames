@@ -12,6 +12,9 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
   paper is removed. It stays in memory only and is gone after a refresh (privacy rule).
 - Print my pizza / Print my cake on the finish message prints the finished picture with a
   "Made by" line. A name typed on the finish message prints on that line (memory only, never saved).
+- Bake: when a pizza is finished it slides into the oven, glows, counts 3-2-1, dings and
+  comes out baked (Teacher setup can turn it off; `&bake=0`). Oven picture: `images/pizza/oven.png`,
+  1000 x 1000, with the opening where the pizza goes set in `js/config.js` (`oven.opening`).
 - Undo takes off the last thing (or puts a moved topping back). All done describes what is on it ("3 mushrooms and 2 olives").
 - Follow a recipe (Teacher setup): a recipe card asks for things like "3 mushrooms", with
   dots that fill in as you count. Things not on the recipe, or more than it needs, kindly

@@ -39,6 +39,10 @@ window.GAME_CONFIG = {
       picture: "images/pizza/pizza-base.png",
       area: { x: 50, y: 50, rx: 36, ry: 36 },
       toppingSize: 14,
+      // "Bake" at the end: the pizza slides into this oven (Teacher setup can turn it off).
+      // opening: where the pizza goes in the oven picture, in percent: x and y are
+      // the middle of the opening, w is how wide the pizza is in there.
+      oven: { picture: "images/pizza/oven.png", opening: { x: 50, y: 70, w: 38 } },
       groups: ["sauce", "cheese"],
       spreads: [
         { id: "tomato-sauce", name: "tomato sauce", group: "sauce", picture: "images/pizza/tomato-sauce.png" },
@@ -110,6 +114,7 @@ window.GAME_CONFIG = {
     mode: "free",         // "free": make anything. "recipe": follow a recipe card
     maxCount: 5,          // recipe numbers go up to this (3, 5 or 10)
     kinds: 2,             // how many different toppings on a recipe (1 to 3)
+    bake: true,           // bake the pizza in the oven at the end (bases with an oven)
     spreads: true,        // recipes also ask for sauce and cheese, or frosting
     place: "tap"          // "tap": tap a topping, then tap where it goes (or drag it)
                           // "auto": tap a topping and it goes on by itself
