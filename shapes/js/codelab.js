@@ -554,6 +554,85 @@ window.ShapeCodeLab = function (api) {
     api.view.spin = true;
   }
 
+  /* ---------- Scanning choices (the default): each task becomes a row of choices ---------- */
+  var GAME_SHAPE = { box: "cube", prism: "hexPrism", pyramid: "sqPyramid", cylinder: "cylinder", cone: "cone", sphere: "sphere" };
+  var MENU_TILE = {
+    add: { label: "Add a shape", icon: "+" }, step: { label: "Run it step by step", icon: "▶" }, edit: { label: "Change a line", icon: "✎" },
+    save: { label: "Save it", icon: "⤓" }, open: { label: "Open a saved one", icon: "⤒" }, fresh: { label: "Start a new program", icon: "✱" },
+    games: { label: "Back to games", icon: "⌂" }
+  };
+  var YN_TILES = {
+    keepSize: ["Keep this size", "Change the size"], loop: ["Put it in a loop", "No loop"], grow: ["Each one bigger", "All the same size"],
+    spin: ["Make it spin", "Keep it still"], confirmFresh: ["Delete it and start new", "Keep my program"]
+  };
+  var YN_TEXT = { keepSize: "Keep the size?", loop: "Put it in a loop?", grow: "Make each one bigger than the last?", spin: "Make it spin?", confirmFresh: "Delete this program and start a new one?" };
+  var LAYOUT_TILE = { x: { label: "In a row along x", icon: "→" }, y: { label: "Stacked up on y", icon: "↑" }, ring: { label: "In a circle", icon: "◯" } };
+  function taskId(task) { if (!task.uid) task.uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); return task.uid; }
+  function choiceSpec() {
+    var c = C(), task = c && c.queue[0];
+    if (!task || c.running || (task.t !== "yn" && task.t !== "choose")) return null;
+    var key = "code:" + taskId(task);
+    if (task.t === "yn") {
+      var b = c.prog.blocks[task.b], lab = YN_TILES[task.id] || ["Yes", "No"];
+      var text = task.id === "keepSize" && b ? "Keep the size " + ctorText(b) + "?" : YN_TEXT[task.id] || "";
+      return {
+        key: key, text: text,
+        intro: task.id === "keepSize" && b ? PARAMS[b.shape].map(function (k) { return LABEL[k] + " " + fmt(b[k]); }).join(", ") + "." : "",
+        items: [{ label: lab[0], icon: "✓" }, { label: lab[1], icon: "✗" }],
+        pick: function (i) { answer(i === 0); }
+      };
+    }
+    preview(task);
+    if (task.idx < 0) task.idx = 0;
+    var back = task.kind === "line" || task.kind === "field" || task.kind === "saved";
+    var items, text, intro = "";
+    if (task.kind === "menu") {
+      text = "What next?";
+      if (!c.prog.blocks.length) intro = "Let's write some code.";
+      items = task.options.map(function (v) { return MENU_TILE[v]; });
+    } else if (task.kind === "shape") {
+      text = task.isNew ? "Which shape?" : "Change it to which shape?";
+      items = task.options.map(function (v) { return { label: v + "()", say: v, shape: GAME_SHAPE[v] }; });
+    } else if (task.kind === "num") {
+      text = "Pick the " + LABEL[task.key].toLowerCase() + ".";
+      items = task.options.map(function (v) { return { num: fmt(v), label: fmt(v) }; });
+    } else if (task.kind === "color") {
+      text = "Pick a colour.";
+      items = task.options.map(function (v) { return { label: '"' + v + '"', say: v, swatch: COLORS[v] }; });
+    } else if (task.kind === "layout") {
+      text = "How should they be placed?";
+      items = task.options.map(function (v) { return LAYOUT_TILE[v]; });
+    } else if (task.kind === "line") {
+      var lines = run(c.prog).lines;
+      text = "Which line?";
+      items = task.options.map(function (v) { return { label: "Line " + (v + 1) + ": " + KIND_SAY[lines[v].kind], num: String(v + 1) }; });
+    } else if (task.kind === "field") {
+      text = "What should change?";
+      items = task.options.map(function (v) { return { label: v.q ? v.q.replace(/\?$/, "") : "Change the colour" }; });
+    } else if (task.kind === "saved") {
+      var all = saved();
+      text = "Which program?";
+      items = task.options.map(function (v) { var s = all[v]; return { label: s ? s.name : "", say: s ? s.name + ", with " + s.prog.blocks.length + " shapes" : "" }; });
+    } else return null;
+    if (back) items = items.concat([{ label: "Go back", icon: "↩", back: true }]);
+    return {
+      key: key, text: text, intro: intro, items: items, start: task.idx,
+      onHi: function (i) {
+        if (i >= task.options.length) return;
+        task.idx = i;
+        if (task.kind === "saved") previewSaved(task);
+      },
+      pick: function (i, it) {
+        if (it.back) {
+          if (task.kind === "saved" && task.origProg) c.prog = sanitize(JSON.parse(task.origProg));
+          c.queue = []; api.sound("tick"); advance(); return;
+        }
+        task.idx = i;
+        answer(true);
+      }
+    };
+  }
+
   /* Adult tools: share link and download. */
   function encode(prog) {
     var s = JSON.stringify(prog);
@@ -594,7 +673,7 @@ window.ShapeCodeLab = function (api) {
   });
 
   return {
-    init: init, question: question, answer: answer, render: render, draw: draw, skip: skip, fromHash: fromHash,
+    init: init, question: question, choiceSpec: choiceSpec, answer: answer, render: render, draw: draw, skip: skip, fromHash: fromHash,
     isRunning: function () { var c = C(); return !!(c && c.running); },
     stop: function () { var c = C(); if (c) c.running = false; },
     leave: function () { objs = []; fit = null; api.view.objects = null; watch(""); api.el.code.classList.remove("is-lab"); }

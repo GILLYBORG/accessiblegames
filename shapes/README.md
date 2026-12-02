@@ -12,6 +12,15 @@ Settings > Picture choices: how many pictures (2, 3 or 4), time on each picture 
 
 With the camera on, the camera bar sits at the top, just under the toolbar, so the student's eyes stay near the camera.
 
+## Choices in every game (the default)
+
+Every game now asks with choices that light up one at a time, under the shape. A long blink, a switch press, Pick this or a tap picks the lit one; Next moves on. Questions with a right answer end with an **I'm not sure** choice, and after it the scan goes back to the first choice (the answer is never given away just because nothing was picked).
+- Shape quiz: "What is this shape?", "How many faces does it have?", "Which one is true about it?"
+- Count it: number choices. Build it: sides, tall / pointy / flat, colour, spin, run. Explore: a shape, then actions (Tell me about it, Turn left, Zoom in…). Code lab: shapes, numbers, colours, loops and lines.
+- Settings > Choices > How the games ask: switch back to the old yes / not yes questions (`?style=yesno`).
+
+**Pause** (the button beside Next, or the P key) stops reading, scanning and blink counting until Carry on is pressed.
+
 ## Games
 
 - **Shape quiz**: "Is this a cube?", "Can it roll?", "Does it have 6 faces?"

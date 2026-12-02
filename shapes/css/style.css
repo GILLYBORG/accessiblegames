@@ -376,4 +376,45 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 
 /* Camera at the top, small, close to where the student's eyes already are. */
 
-@media (max-aspect-ratio: 5/4) { .choices.many { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- Choices under the shape, in every game ---------- */
+.stage.has-strip { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "view side" "choices choices"; }
+.stage.has-strip .view { grid-area: view; }
+.stage.has-strip .side { grid-area: side; }
+.stage.has-strip .choices { grid-area: choices; grid-auto-rows: clamp(84px, calc(34vh / var(--rows, 1)), 190px); }
+.choices.is-strip .choice { padding: 4px 6px; border-width: 4px; border-radius: 18px; }
+.choices.is-strip .choice-pic.num, .choices.is-strip .choice-pic.icon { font-size: clamp(2rem, 6vmin, 3.6rem); }
+.choices.is-strip .choice-label { font-size: clamp(1rem, 2.4vmin, 1.5rem); }
+.choice-pic.icon { font: 800 clamp(3rem, 12vmin, 7rem)/1 var(--round); }
+.choice-swatch { width: 62%; aspect-ratio: 1; max-height: 90%; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.8); }
+.choice.text-only { justify-content: center; }
+.choice.text-only .choice-label { font-size: clamp(1.2rem, 3.2vmin, 2.1rem); padding: 6px; }
+.choices.is-strip .choice.text-only .choice-label { font-size: clamp(1rem, 2.6vmin, 1.6rem); }
+.choice.not-sure { border-style: dashed; }
+@media (max-aspect-ratio: 5/4) {
+  .stage.has-strip { grid-template-columns: 1fr; grid-template-rows: minmax(150px, 1fr) auto auto; grid-template-areas: "view" "side" "choices"; }
+  .stage.has-strip .side { max-height: 30vh; }
+  .stage.has-strip .choices { grid-auto-rows: clamp(72px, calc(30vh / var(--rows, 1)), 170px); }
+}
+.choices { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
+.is-held .choice { opacity: 0.4; }
+
+/* Pause: a third, narrower button beside Yes and Not yes. */
+.answers { grid-template-columns: 1fr 1fr minmax(110px, 0.45fr); }
+.answer.pause { background: var(--surface-2); color: var(--fg); border-color: var(--edge); font-size: clamp(1.2rem, min(4vmin, 5vw), 2.2rem); flex-direction: column; gap: 6px; }
+.answer.pause.is-on { background: var(--hl); color: #101a30; border-color: var(--hl); }
+.is-held .answer.yes, .is-held .answer.notyes { opacity: 0.4; }
+@media (max-width: 760px) { .answers { grid-template-columns: 1fr 1fr 84px; gap: 10px; } }
+/* Phones: smaller choices, and the page scrolls rather than squeezing things on top of each other. */
+@media (max-width: 760px) {
+  .answer.pause { font-size: 1rem; padding: 0 4px; min-width: 0; }
+  .answer.pause svg { width: 1.6em; height: 1.6em; }
+  .stage.has-strip { flex: 1 0 auto; grid-template-rows: minmax(140px, 1fr) auto auto; }
+  .stage.has-strip .side { max-height: none; overflow: visible; }
+  .stage.has-strip .choices { gap: 8px; grid-auto-rows: clamp(58px, calc(26vh / var(--rows, 1)), 120px); }
+  .choices.is-strip .choice { padding: 2px 4px; border-width: 3px; border-radius: 14px; }
+  .choices.is-strip .choice-pic { min-height: 30px; }
+  .choices.is-strip .choice-pic.num, .choices.is-strip .choice-pic.icon { font-size: 1.7rem; }
+  .choices.is-strip .choice-label, .choices.is-strip .choice.text-only .choice-label { font-size: 0.85rem; padding: 2px; }
+  .choices.is-strip .choice.is-lit { box-shadow: 0 0 0 4px var(--hl); }
+}
