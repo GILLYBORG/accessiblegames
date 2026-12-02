@@ -32,6 +32,10 @@
 window.GAME_CONFIG = {
   title: "Pizza and Cake Kitchen",
 
+  // Change this (for example to today's date) after saving new pictures, so
+  // iPads and Chromebooks show the new pictures instead of old saved copies.
+  imageVersion: "20261202b",
+
   bases: [
     {
       id: "pizza",

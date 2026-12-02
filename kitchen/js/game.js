@@ -50,8 +50,18 @@
       scanning: false, scanSeconds: 2
     }, userCfg.defaults || {})
   };
+  // Pictures get "?v=" + imageVersion, so iPads load new pictures straight away
+  // instead of old saved copies. Change imageVersion in config.js after swapping pictures.
+  var imageVersion = userCfg.imageVersion ? String(userCfg.imageVersion) : "";
+  function fresh(src) {
+    if (!imageVersion || !src || /^(data:|blob:)/.test(src) || src.indexOf("?") >= 0) return src;
+    return src + "?v=" + encodeURIComponent(imageVersion);
+  }
   var baseById = {};
   cfg.bases.forEach(function (b) {
+    b.picture = fresh(b.picture);
+    if (b.oven && b.oven.picture) b.oven.picture = fresh(b.oven.picture);
+    (b.spreads || []).concat(b.toppings || []).forEach(function (it) { if (it) it.picture = fresh(it.picture); });
     b.spreads = (b.spreads || []).filter(function (s) { return s && s.id && s.picture; });
     b.toppings = (b.toppings || []).filter(function (t) { return t && t.id && t.picture; });
     b.area = Object.assign({ x: 50, y: 50, rx: 34, ry: 34 }, b.area || {});
