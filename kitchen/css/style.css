@@ -706,10 +706,14 @@ h1 {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .print-sheet h1 { font-size: 30pt; margin: 0; }
-  .print-sheet img { width: 160mm; max-width: 100%; height: auto; }
-  .print-sheet p { margin: 0; font-size: 16pt; max-width: 170mm; }
-  .print-sheet .print-name { margin-top: 8mm; font-size: 18pt; }
+  /* Everything fits on one page (Letter or A4). */
+  html, body { margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+  .print-sheet { gap: 4mm; break-inside: avoid; page-break-inside: avoid; }
+  .print-sheet h1 { font-size: 28pt; margin: 0; }
+  .print-sheet img { width: auto; height: auto; max-width: 150mm; max-height: 150mm; }
+  .print-sheet p { margin: 0; font-size: 14pt; max-width: 170mm; }
+  .print-sheet .print-name { margin-top: 4mm; font-size: 16pt; }
+  .print-sheet .print-name[hidden] { display: none; }
 }
 
 /* ---------- Into the oven ---------- */
@@ -737,6 +741,40 @@ h1 {
 }
 .oven-glow.is-on { opacity: 1; animation: ovenglow 0.9s ease-in-out infinite alternate; }
 @keyframes ovenglow { from { filter: brightness(0.85); } to { filter: brightness(1.25); } }
+.oven-fire {
+  position: absolute;
+  aspect-ratio: 1.2 / 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 220, 120, 0.55), rgba(255, 130, 30, 0.3) 55%, rgba(255, 80, 0, 0));
+  mix-blend-mode: screen;
+  z-index: 2;
+  animation: ovenfire 1.7s ease-in-out infinite alternate;
+}
+@keyframes ovenfire {
+  0% { opacity: 0.35; transform: translate(-50%, -50%) scale(0.96, 0.94); }
+  40% { opacity: 0.8; transform: translate(-50%, -52%) scale(1.02, 1.06); }
+  70% { opacity: 0.5; transform: translate(-50%, -50%) scale(0.98, 1); }
+  100% { opacity: 0.9; transform: translate(-50%, -53%) scale(1.04, 1.08); }
+}
+.oven-spark {
+  position: absolute;
+  width: 1.4%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffe08a;
+  box-shadow: 0 0 6px 2px rgba(255, 150, 40, 0.8);
+  z-index: 2;
+  opacity: 0;
+  animation: ovenspark 2s ease-out infinite;
+}
+@keyframes ovenspark {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(1); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--drift, 0px)), calc(-1 * var(--rise, 60px))) scale(0.4); }
+}
+.no-motion .oven-fire, .no-motion .oven-spark { animation: none; }
+.no-motion .oven-spark { display: none; }
 .oven-count {
   position: absolute;
   left: 50%; top: 22%;
@@ -750,5 +788,5 @@ h1 {
   text-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
 }
 .plate.to-oven { z-index: 2; transition: transform 900ms cubic-bezier(.45, .05, .35, 1), opacity 500ms; }
-.plate.in-oven { opacity: 0.55; }
+.plate.in-oven { opacity: 0.92; }
 .plate.is-baked { filter: sepia(0.3) saturate(1.25) brightness(0.96); }
