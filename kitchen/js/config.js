@@ -34,7 +34,7 @@ window.GAME_CONFIG = {
 
   // Change this (for example to today's date) after saving new pictures, so
   // iPads and Chromebooks show the new pictures instead of old saved copies.
-  imageVersion: "20261202c",
+  imageVersion: "20261202d",
 
   bases: [
     {
@@ -46,7 +46,7 @@ window.GAME_CONFIG = {
       // "Bake" at the end: the pizza slides into this oven (Teacher setup can turn it off).
       // opening: where the pizza goes in the oven picture, in percent: x and y are
       // the middle of the opening, w is how wide the pizza is in there.
-      oven: { picture: "images/pizza/oven.png", opening: { x: 50, y: 70, w: 38 } },
+      oven: { picture: "images/pizza/oven.png", opening: { x: 50, y: 72, w: 44 } },
       groups: ["sauce", "cheese"],
       spreads: [
         { id: "tomato-sauce", name: "tomato sauce", group: "sauce", picture: "images/pizza/tomato-sauce.png" },

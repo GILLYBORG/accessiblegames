@@ -750,5 +750,5 @@ h1 {
   text-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
 }
 .plate.to-oven { z-index: 2; transition: transform 900ms cubic-bezier(.45, .05, .35, 1), opacity 500ms; }
-.plate.in-oven { opacity: 0.55; }
+.plate.in-oven { opacity: 0.92; }
 .plate.is-baked { filter: sepia(0.3) saturate(1.25) brightness(0.96); }
