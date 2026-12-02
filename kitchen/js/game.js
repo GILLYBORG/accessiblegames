@@ -974,6 +974,7 @@
     stageEl.style.width = stageEl.style.height = size + "px";
     stageEl.innerHTML = '<img class="oven-img" src="' + esc(oven.picture) + '" alt="" draggable="false">' +
       '<span class="oven-glow" style="left:' + o.x + "%;top:" + o.y + "%;width:" + o.w + '%"></span>' +
+      fireHtml(oven.fire, size) +
       '<span class="oven-count"></span>';
     plateArea.appendChild(stageEl);
     var count = stageEl.querySelector(".oven-count"), glow = stageEl.querySelector(".oven-glow");
@@ -1000,6 +1001,21 @@
     ];
     var t = 0;
     steps.forEach(function (st) { t += st[0]; setTimeout(function () { if (baking || st === steps[steps.length - 1]) st[1](); }, t); });
+  }
+  // A soft flicker and a few rising sparks over the fire in the oven picture.
+  function fireHtml(f, size) {
+    if (!f) return "";
+    f = Object.assign({ x: 50, y: 64, w: 40 }, f);
+    var h = '<span class="oven-fire" style="left:' + f.x + "%;top:" + f.y + "%;width:" + f.w + '%"></span>';
+    for (var i = 0; i < 9; i++) {
+      var left = f.x + (Math.random() - 0.5) * f.w * 0.7;
+      h += '<span class="oven-spark" style="left:' + left.toFixed(1) + "%;top:" + (f.y - 2) + "%;" +
+        "--rise:" + Math.round(size * (0.08 + Math.random() * 0.06)) + "px;" +
+        "--drift:" + Math.round((Math.random() - 0.5) * size * 0.05) + "px;" +
+        "animation-duration:" + (1.6 + Math.random() * 1.2).toFixed(2) + "s;" +
+        "animation-delay:" + (-Math.random() * 2.5).toFixed(2) + 's"></span>';
+    }
+    return h;
   }
   function unbake() {
     plate.classList.remove("is-baked", "to-oven", "in-oven");
@@ -1505,11 +1521,14 @@
   });
   $("btn-print").addEventListener("click", function () {
     ensureAudio();
-    $("print-title").textContent = "My " + base.name;
-    $("print-desc").textContent = describe().replace(/^Your /, "My ");
+    var what = base.name.charAt(0).toUpperCase() + base.name.slice(1);
     // The name is only kept while the page is open: never saved (privacy rule).
     var who = $("print-name-input").value.trim().replace(/\s+/g, " ");
-    $("print-name").textContent = "Made by " + (who || "______________________");
+    // "Sam's Pizza". With no name: "My Pizza" and a line to write a name on.
+    $("print-title").textContent = (who ? who + "'s " : "My ") + what;
+    $("print-desc").textContent = describe().replace(/^Your /, who ? who + "'s " : "My ");
+    $("print-name").textContent = "Made by ______________________";
+    $("print-name").hidden = !!who;
     drawCreation().then(function (url) {
       var img = $("print-img");
       img.onload = function () {
