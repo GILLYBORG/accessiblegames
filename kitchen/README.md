@@ -5,7 +5,10 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
 
 - Tap a topping, then tap where it goes on the pizza or cake (it stays chosen, so more
   taps add more), or drag it on. Sauce, cheese, frosting and sprinkles go on with one tap.
-- Undo takes off the last thing. All done describes what is on it ("3 mushrooms and 2 olives").
+- Toppings can be moved after they go on: drag one to a new spot (drag it off the edge to
+  take it off), or tap it and then tap a new spot. The Move button gives arrow buttons,
+  Next, Take off and Done for keyboard, screen reader and switch users (arrow keys work too).
+- Undo takes off the last thing (or puts a moved topping back). All done describes what is on it ("3 mushrooms and 2 olives").
 - Follow a recipe (Teacher setup): a recipe card asks for things like "3 mushrooms", with
   dots that fill in as you count. Things not on the recipe, or more than it needs, kindly
   do not go on, and the game says what is still needed.

@@ -563,7 +563,7 @@ h1 {
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none; /* lets a finger drag the toppings on it */
 }
 .plate-base, .spread, .plate-spreads, .plate-toppings {
   position: absolute;
@@ -602,7 +602,15 @@ h1 {
 .plate.is-celebrating { animation: hop 0.9s ease-in-out infinite alternate; }
 @keyframes hop { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-3%) rotate(2deg); } }
 .no-motion .plate.is-celebrating { animation: none; }
-.board-actions { flex: none; display: flex; justify-content: center; gap: 12px; }
+.board-actions, .move-tools { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.move-tools { gap: 6px; }
+.move-tools .btn { min-height: 60px; font-size: 1.05rem; padding: 0 12px; }
+.move-tools .btn-arrow { min-width: 56px; padding: 0; }
+.move-tools .btn-arrow svg { width: 32px; height: 32px; }
+/* The topping being moved: a ring around it. */
+.topping.is-picked { outline: 4px dashed var(--accent); outline-offset: 3px; border-radius: 50%; }
+.topping.is-dragging { transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(1.15); filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.35)); z-index: 5; }
+.topping.is-leaving { opacity: 0.45; }
 .board-actions .btn { min-height: 60px; font-size: 1.15rem; padding: 0 22px; }
 
 /* ---------- Confetti at the end ---------- */

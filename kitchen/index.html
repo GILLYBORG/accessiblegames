@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <!-- When you change css or js files, change the ?v= number so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261202b">
+<link rel="stylesheet" href="css/style.css?v=20261202c">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -53,10 +53,23 @@
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
               <span>Undo</span>
             </button>
+            <button type="button" class="btn" id="btn-move" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9 6M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Move</span>
+            </button>
             <button type="button" class="btn btn-primary" id="btn-done">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <span>All done</span>
             </button>
+          </div>
+          <div class="move-tools" id="move-tools" role="group" aria-label="Move a topping" hidden>
+            <button type="button" class="btn" data-act="next"><span>Next</span></button>
+            <button type="button" class="btn btn-arrow" data-act="left" aria-label="Move left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" class="btn btn-arrow" data-act="up" aria-label="Move up"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" class="btn btn-arrow" data-act="down" aria-label="Move down"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" class="btn btn-arrow" data-act="right" aria-label="Move right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" class="btn" data-act="off"><span>Take off</span></button>
+            <button type="button" class="btn btn-primary" data-act="done"><span>Done</span></button>
           </div>
         </div>
       </div>
@@ -266,7 +279,7 @@
 </div>
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
-<script src="js/config.js?v=20261202b"></script>
-<script src="js/game.js?v=20261202b"></script>
+<script src="js/config.js?v=20261202c"></script>
+<script src="js/game.js?v=20261202c"></script>
 </body>
 </html>
