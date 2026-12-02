@@ -1171,6 +1171,7 @@
     if (openPanel && openPanel.id !== "panel-done") return;
     if (e.key !== " " && e.key !== "Enter" && e.key !== "Spacebar") return;
     if (e.target.closest && e.target.closest(".actions, .fs-exit")) return; // toolbar buttons still work
+    if (e.target.tagName === "INPUT" && e.target.type === "text") return; // typing a name
     e.preventDefault();
     if (!e.repeat) scanSelect();
   });
@@ -1402,10 +1403,16 @@
       return c.toDataURL("image/png");
     });
   }
+  $("print-name-input").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); $("btn-print").click(); }
+  });
   $("btn-print").addEventListener("click", function () {
     ensureAudio();
     $("print-title").textContent = "My " + base.name;
     $("print-desc").textContent = describe().replace(/^Your /, "My ");
+    // The name is only kept while the page is open: never saved (privacy rule).
+    var who = $("print-name-input").value.trim().replace(/\s+/g, " ");
+    $("print-name").textContent = "Made by " + (who || "______________________");
     drawCreation().then(function (url) {
       var img = $("print-img");
       img.onload = function () {
