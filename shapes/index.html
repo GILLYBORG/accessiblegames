@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261201a">
+<link rel="stylesheet" href="css/style.css?v=20261202b">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101a30">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -51,6 +51,17 @@
     </div>
   </header>
 
+  <div class="blinkbar" id="blinkbar" hidden>
+    <div class="blink-cam" aria-hidden="true"><video id="blink-video" playsinline muted autoplay></video></div>
+    <div class="blink-meter" aria-hidden="true">
+      <div class="blink-track"><div class="blink-fill" id="blink-fill"></div><div class="blink-line" id="blink-line"></div></div>
+      <div class="blink-track blink-hold"><div class="blink-fill hold" id="blink-hold"></div></div>
+    </div>
+    <p class="blink-status" id="blink-status" role="status" aria-live="polite">Camera off</p>
+    <button type="button" class="btn" id="btn-blink-switch" hidden>Switch camera</button>
+    <button type="button" class="btn" id="btn-blink-cam">Start camera</button>
+  </div>
+
   <main class="stage" id="stage">
     <div class="view" id="view">
       <canvas id="canvas" role="img" aria-label="A 3D shape"></canvas>
@@ -61,6 +72,7 @@
       </div>
       <p class="shape-name" id="shape-name" aria-hidden="true"></p>
     </div>
+    <div class="choices" id="choices" role="group" aria-label="Choices" hidden></div>
 
     <section class="side" id="side" aria-label="Question">
       <button type="button" class="question" id="question" aria-describedby="question-help"></button>
@@ -89,16 +101,6 @@
     </section>
   </main>
 
-  <div class="blinkbar" id="blinkbar" hidden>
-    <div class="blink-cam" aria-hidden="true"><video id="blink-video" playsinline muted autoplay></video></div>
-    <div class="blink-meter" aria-hidden="true">
-      <div class="blink-track"><div class="blink-fill" id="blink-fill"></div><div class="blink-line" id="blink-line"></div></div>
-      <div class="blink-track blink-hold"><div class="blink-fill hold" id="blink-hold"></div></div>
-    </div>
-    <p class="blink-status" id="blink-status" role="status" aria-live="polite">Camera off</p>
-    <button type="button" class="btn" id="btn-blink-switch" hidden>Switch camera</button>
-    <button type="button" class="btn" id="btn-blink-cam">Start camera</button>
-  </div>
 
   <div class="answers" id="answers">
     <button type="button" class="answer yes" id="btn-yes">
@@ -197,6 +199,29 @@
         <p class="help" id="gap-desc">Stops a double press or a bouncing switch from answering twice.</p>
       </section>
 
+      <section aria-labelledby="pick-title">
+        <h3 id="pick-title">Picture choices (Pick the shape)</h3>
+        <p class="help">The pictures light up one at a time. A long blink, a switch press, Pick this or a tap picks the lit one. Not yes or Next moves on.</p>
+        <div class="field">
+          <label for="set-choices">How many pictures</label>
+          <select id="set-choices">
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-scantime">Time on each picture: <span id="scantime-out"></span></label>
+          <input type="range" id="set-scantime" min="1" max="10" step="0.5" aria-describedby="scantime-desc">
+        </div>
+        <p class="help" id="scantime-desc">With the camera or one switch, the next picture lights up after this time. It also sets how long each game lights up in the games menu. A long blink always counts for the picture that was lit when the eyes closed.</p>
+        <label class="toggle" for="set-saychoices">
+          <input type="checkbox" id="set-saychoices">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say the name of each picture as it lights up</span>
+        </label>
+      </section>
+
       <section aria-labelledby="q-title">
         <h3 id="q-title">Questions</h3>
         <fieldset class="checks">
@@ -282,6 +307,6 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../blink/js/longblink.js?v=20261202a"></script>
 <script src="js/codelab.js?v=20261126b"></script>
-<script src="js/game.js?v=20261202a"></script>
+<script src="js/game.js?v=20261202b"></script>
 </body>
 </html>
