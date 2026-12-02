@@ -37,7 +37,7 @@ window.GAME_CONFIG = {
       spots: [{ x: 51, y: 58, w: 62 }], layer: 1 },
     { id: "boots", name: "boots", plural: true,
       picture: "images/boots.png",
-      spots: [{ x: 50, y: 89, w: 80 }], layer: 2 },
+      spots: [{ x: 50, y: 90, w: 72 }], layer: 2 },
     { id: "jacket", name: "jacket",
       picture: "images/jacket.png",
       spots: [{ x: 50, y: 40, w: 116 }], layer: 3 },
