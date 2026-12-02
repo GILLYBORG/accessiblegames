@@ -12,6 +12,9 @@
  *   - Switch scanning (Settings): the buttons light up one at a time; a switch
  *     press chooses the lit-up one, and toppings go on by themselves.
  * Sauce, cheese, frosting and sprinkles always go on with one tap.
+ * Moving toppings that are on: drag one to a new spot (drag it off to take it
+ * off), or tap it and then tap a new spot. The Move button gives arrow buttons,
+ * Next, Take off and Done, for keyboard, screen reader and switch users.
  * Recipe mode: a recipe card says what to add. Things not on the recipe, or more
  * than it needs, kindly do not go on.
  */
@@ -316,6 +319,8 @@
   var placed = [];         // toppings on the base: { id, x, y, rot, el }
   var history = [];        // for Undo
   var selected = null;     // id of the chosen topping (tap mode)
+  var moving = null;       // the placed topping being moved (Move mode)
+  var moveRun = 0;         // arrow presses in a row count as one Undo step
   var recipe = [];         // recipe lines: { item, count } (count 0 for spreads)
   var finished = false;
   var cards = {};          // item id -> card element
@@ -386,6 +391,7 @@
     placed = [];
     history = [];
     selected = null;
+    moving = null;
     finished = false;
     party(false);
     spreadsEl.innerHTML = "";
@@ -534,7 +540,15 @@
     plate.setAttribute("aria-label", label);
     plate.classList.toggle("is-ready", !!selected && !finished);
     $("btn-undo").disabled = !history.length;
-    $("btn-done").hidden = setup.mode === "recipe";
+    $("btn-undo").hidden = !!moving;
+    $("btn-done").hidden = setup.mode === "recipe" || !!moving;
+    $("btn-move").hidden = !placed.length || !!moving;
+    $("move-tools").hidden = !moving;
+    placed.forEach(function (p) { p.el.classList.toggle("is-picked", p === moving); });
+    if (moving) {
+      var it = base.items[moving.id];
+      plate.setAttribute("aria-label", cap(base.name) + ". Moving a " + it.name + ". " + describe().replace(/^Your \w+ /, "It "));
+    }
   }
 
   function refresh() { updateCards(); updateRecipe(); updatePlate(); }
@@ -661,7 +675,7 @@
     p.rot = item.spin === false ? 0 : Math.round(Math.random() * 70 - 35);
     p.el = makeToppingEl(item, p, settings.animation && !quiet);
     placed.push(p);
-    history.push({ type: "topping" });
+    history.push({ type: "topping", p: p });
     playSound("plop");
     afterAdd(item);
   }
@@ -685,9 +699,25 @@
     if (finished) { finished = false; party(false); }
     var h = history.pop();
     var what;
+    if (moving) moving = null;
     if (h.type === "topping") {
-      var p = placed.pop();
-      if (p) { p.el.remove(); what = base.items[p.id].name; }
+      var i = placed.indexOf(h.p);
+      if (i >= 0) placed.splice(i, 1);
+      h.p.el.remove();
+      what = base.items[h.p.id].name;
+    } else if (h.type === "move") {
+      setSpot(h.p, h.x, h.y);
+      playSound("undo");
+      refresh();
+      tell("Moved the " + base.items[h.p.id].name + " back.");
+      return;
+    } else if (h.type === "remove") {
+      placed.splice(Math.min(h.index, placed.length), 0, h.p);
+      toppingsEl.appendChild(h.p.el);
+      playSound("plop");
+      refresh();
+      tell("Put the " + base.items[h.p.id].name + " back on.");
+      return;
     } else {
       what = base.items[spreadsOn[h.group]].name;
       if (h.prev) spreadsOn[h.group] = h.prev; else delete spreadsOn[h.group];
@@ -698,10 +728,168 @@
     tell("Took off the " + what + ".");
   }
 
+  /* ---------- Moving toppings that are on ---------- */
+  function setSpot(p, x, y) {
+    p.x = x; p.y = y;
+    p.el.style.left = x + "%";
+    p.el.style.top = y + "%";
+  }
+  function whichOf(p) {
+    var same = placed.filter(function (q) { return q.id === p.id; });
+    return same.length > 1 ? " " + (same.indexOf(p) + 1) + " of " + same.length : "";
+  }
+  function startMove(p, how) {
+    selected = null;
+    moving = p;
+    moveRun += 1;
+    playSound("pick");
+    refresh();
+    var name = cap(base.items[p.id].name);
+    var shown = how === "tap" ? name + ". Tap where it goes." : name + ". Use the arrows to move it.";
+    var said = name + whichOf(p) + (how === "tap" ? ". Tap where it goes." : ". Use the arrows to move it, then Done.");
+    tell(said, shown);
+  }
+  function endMove(quiet) {
+    if (!moving) return;
+    moving = null;
+    moveRun += 1;
+    refresh();
+    if (!quiet) tell("Done moving.");
+  }
+  // Move a topping and remember where it was for Undo (arrow presses in a row are one step).
+  function moveTo(p, x, y, run) {
+    var last = history[history.length - 1];
+    if (!(run && last && last.type === "move" && last.p === p && last.run === run)) {
+      history.push({ type: "move", p: p, x: p.x, y: p.y, run: run || 0 });
+    }
+    var c = clampToArea(x, y);
+    setSpot(p, c.x, c.y);
+  }
+  function takeOff(p) {
+    var i = placed.indexOf(p);
+    if (i < 0) return;
+    placed.splice(i, 1);
+    p.el.remove();
+    history.push({ type: "remove", p: p, index: i });
+    if (moving === p) moving = null;
+    moveRun += 1;
+    playSound("undo");
+    refresh();
+    var item = base.items[p.id], n = countOf(p.id);
+    tell("Took off the " + item.name + ". " + cap(n + " " + things(item, n)) + " left.");
+  }
+  var STEP = 5; // percent of the pizza or cake per arrow press
+  function moveAct(act) {
+    if (!moving) return;
+    var p = moving;
+    if (act === "done") { endMove(); return; }
+    if (act === "off") { takeOff(p); return; }
+    if (act === "next") {
+      var i = placed.indexOf(p);
+      startMove(placed[(i + 1) % placed.length], "arrows");
+      return;
+    }
+    var dx = act === "left" ? -STEP : act === "right" ? STEP : 0;
+    var dy = act === "up" ? -STEP : act === "down" ? STEP : 0;
+    var bx = p.x, by = p.y;
+    moveTo(p, p.x + dx, p.y + dy, moveRun);
+    if (Math.abs(p.x - bx) < 0.5 && Math.abs(p.y - by) < 0.5) { playSound("nope"); announce("That's the edge."); return; }
+    playSound("pick");
+    announce(act === "up" ? "Up." : act === "down" ? "Down." : act === "left" ? "Left." : "Right.");
+  }
+  // The topping under a point on the pizza or cake, top one first.
+  function toppingAt(clientX, clientY) {
+    var r = plate.getBoundingClientRect();
+    for (var i = placed.length - 1; i >= 0; i--) {
+      var p = placed[i], er = p.el.getBoundingClientRect();
+      var cx = r.left + p.x / 100 * r.width, cy = r.top + p.y / 100 * r.height;
+      var rad = Math.max(er.width, er.height) / 2 + 4;
+      if (Math.hypot(clientX - cx, clientY - cy) <= rad) return p;
+    }
+    return null;
+  }
+  $("btn-move").addEventListener("click", function () {
+    if (settings.scanning || !placed.length) return;
+    ensureAudio();
+    startMove(placed[placed.length - 1], "arrows");
+    var first = $("move-tools").querySelector("[data-act=left]");
+    if (first) first.focus();
+  });
+  Array.prototype.forEach.call($("move-tools").querySelectorAll("[data-act]"), function (b) {
+    b.addEventListener("click", function () {
+      if (settings.scanning) return;
+      ensureAudio();
+      var act = b.dataset.act;
+      moveAct(act);
+      if ((act === "done" || act === "off") && !moving) {
+        var mv = $("btn-move");
+        (mv.hidden ? tray.querySelector(".card") : mv).focus();
+      }
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!moving || openPanel) return;
+    var map = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+    if (map[e.key]) { e.preventDefault(); moveAct(map[e.key]); }
+    else if (e.key === "Escape") { endMove(); }
+  });
+
+  /* Drag a topping that is on the pizza or cake. Off the edge takes it off. */
+  var pdrag = null;
+  plate.addEventListener("pointerdown", function (e) {
+    if (settings.scanning || !base || selected || pdrag) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    var p = toppingAt(e.clientX, e.clientY);
+    if (!p) return;
+    ensureAudio();
+    pdrag = { p: p, pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, fromX: p.x, fromY: p.y };
+    try { plate.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+  plate.addEventListener("pointermove", function (e) {
+    if (!pdrag || e.pointerId !== pdrag.pid) return;
+    if (!pdrag.moved) {
+      if (Math.abs(e.clientX - pdrag.x0) < 8 && Math.abs(e.clientY - pdrag.y0) < 8) return;
+      pdrag.moved = true;
+      if (moving && moving !== pdrag.p) endMove(true);
+      pdrag.p.el.classList.add("is-dragging");
+      toppingsEl.appendChild(pdrag.p.el); // on top while moving, and after
+      placed.splice(placed.indexOf(pdrag.p), 1);
+      placed.push(pdrag.p);
+      playSound("pick");
+    }
+    e.preventDefault();
+    var r = plate.getBoundingClientRect();
+    pdrag.p.el.style.left = ((e.clientX - r.left) / r.width * 100) + "%";
+    pdrag.p.el.style.top = ((e.clientY - r.top) / r.height * 100) + "%";
+    var off = !overPlate(e.clientX, e.clientY);
+    pdrag.p.el.classList.toggle("is-leaving", off);
+  });
+  function endPlateDrag(e, cancel) {
+    if (!pdrag || (e.pointerId !== undefined && e.pointerId !== pdrag.pid)) return;
+    var d = pdrag;
+    pdrag = null;
+    d.p.el.classList.remove("is-dragging", "is-leaving");
+    if (!d.moved) return; // a tap: the click handler picks it up
+    plate.skipClick = Date.now();
+    if (cancel) { setSpot(d.p, d.fromX, d.fromY); return; }
+    if (!overPlate(e.clientX, e.clientY)) { setSpot(d.p, d.fromX, d.fromY); takeOff(d.p); return; }
+    var r = plate.getBoundingClientRect();
+    setSpot(d.p, d.fromX, d.fromY);
+    moveTo(d.p, (e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100);
+    if (moving === d.p) moving = null;
+    moveRun += 1;
+    playSound("plop");
+    refresh();
+    announce("Moved the " + base.items[d.p.id].name + ".");
+  }
+  plate.addEventListener("pointerup", function (e) { endPlateDrag(e, false); });
+  plate.addEventListener("pointercancel", function (e) { endPlateDrag(e, true); });
+
   function finish() {
     if (finished) return;
     finished = true;
     selected = null;
+    moving = null;
     refresh();
     plate.classList.add("is-celebrating");
     playSound("finish");
@@ -741,6 +929,7 @@
   /* ---------- Taps, clicks and keys ---------- */
   function choose(id, fromKey) {
     var item = base.items[id];
+    if (moving) endMove(true);
     if (item.kind === "spread") { applySpread(id); return; }
     if (setup.place === "auto" || settings.scanning) { addTopping(id, null); return; }
     if (selected === id) {
@@ -773,8 +962,25 @@
   }
   plate.addEventListener("click", function (e) {
     if (settings.scanning || !base) return;
+    if (plate.skipClick) { var sk = plate.skipClick; plate.skipClick = 0; if (Date.now() - sk < 400) return; }
     ensureAudio();
     if (selected) { addTopping(selected, spotFromEvent(e)); return; }
+    var spot = spotFromEvent(e);
+    if (spot) {
+      var hit = toppingAt(e.clientX, e.clientY);
+      if (hit && hit !== moving) { startMove(hit, "tap"); return; }
+      if (moving && !hit) {
+        var mp = moving;
+        moveTo(mp, spot.x, spot.y);
+        moving = null;
+        moveRun += 1;
+        playSound("plop");
+        refresh();
+        tell("Moved the " + base.items[mp.id].name + ".");
+        return;
+      }
+      if (moving && hit === moving) { endMove(); return; }
+    }
     var line = describe();
     if (setup.mode === "recipe" && !finished) line += " " + nextRecipeHint();
     else if (!finished) line += " Choose something to put on it.";
@@ -878,10 +1084,12 @@
   var scan = { timer: null, idx: 0 };
   function scanItems() {
     if (screen === "pick") return Array.prototype.slice.call($("pick-row").children);
+    if (moving) return Array.prototype.slice.call($("move-tools").children);
     var list = [];
     if (setup.mode === "recipe") list.push($("recipe-read"));
     list = list.concat(Array.prototype.slice.call(tray.children));
     if (history.length) list.push($("btn-undo"));
+    if (placed.length) list.push($("btn-move"));
     if (setup.mode !== "recipe") list.push($("btn-done"));
     return list;
   }
@@ -932,6 +1140,14 @@
       restartScanTimer();
       return;
     }
+    if (el.dataset.act) {
+      moveAct(el.dataset.act);
+      if (!moving) scan.idx = 0; // back to the start of the list
+      paintScan();
+      restartScanTimer();
+      return;
+    }
+    if (el.id === "btn-move") { startMove(placed[placed.length - 1], "arrows"); scan.idx = 1; paintScan(); restartScanTimer(); return; }
     if (el.id === "btn-undo") { undo(); }
     else if (el.id === "btn-done") { finish(); return; }
     else if (el.id === "recipe-read") { readRecipe(); }
