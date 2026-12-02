@@ -8,6 +8,10 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
 - Toppings can be moved after they go on: drag one to a new spot (drag it off the edge to
   take it off), or tap it and then tap a new spot. The Move button gives arrow buttons,
   Next, Take off and Done for keyboard, screen reader and switch users (arrow keys work too).
+- Add your own: a photo of a drawing (or any picture) becomes a new topping card. The white
+  paper is removed. It stays in memory only and is gone after a refresh (privacy rule).
+- Print my pizza / Print my cake on the finish message prints the finished picture with a
+  "Made by" line.
 - Undo takes off the last thing (or puts a moved topping back). All done describes what is on it ("3 mushrooms and 2 olives").
 - Follow a recipe (Teacher setup): a recipe card asks for things like "3 mushrooms", with
   dots that fill in as you count. Things not on the recipe, or more than it needs, kindly

@@ -664,3 +664,45 @@ h1 {
 .btn:disabled { opacity: 0.4; cursor: default; }
 .share-link { width: 100%; min-height: 48px; padding: 0 10px; font: inherit; font-size: 0.9rem; color: var(--fg); background: var(--bg); border: 2px solid var(--tile-edge); border-radius: 10px; }
 .copied { margin: 0; min-height: 1.4em; color: var(--muted); }
+
+/* ---------- Add your own topping ---------- */
+.card-add { border-style: dashed; background: var(--surface); color: var(--fg); touch-action: manipulation; }
+.card-add .card-pic svg { width: 48%; max-width: 64px; height: auto; }
+.help-top { margin: 0; color: var(--fg); }
+.own-preview { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.own-pic {
+  flex: none;
+  width: 180px; height: 180px;
+  border-radius: 14px;
+  border: 3px solid var(--tile-edge);
+  /* A checkerboard shows which parts are see-through. */
+  background: #fff conic-gradient(#e6e6e6 25%, #fff 0 50%, #e6e6e6 0 75%, #fff 0) 0 0 / 24px 24px;
+  display: flex; align-items: center; justify-content: center;
+}
+.own-pic img { max-width: 100%; max-height: 100%; }
+.own-fields { flex: 1 1 260px; display: flex; flex-direction: column; gap: 12px; }
+.field input[type="text"] { min-height: 56px; padding: 0 12px; font: inherit; color: var(--fg); background: var(--bg); border: 3px solid var(--fg); border-radius: 12px; }
+
+/* ---------- Print my pizza or cake ---------- */
+.win-actions .btn svg { width: 28px; height: 28px; }
+.print-sheet { display: none; }
+@media print {
+  @page { margin: 12mm; }
+  html, body { height: auto; background: #fff !important; }
+  .app, .overlay { display: none !important; }
+  .print-sheet {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    gap: 6mm;
+    color: #000;
+    font-family: var(--font);
+    text-align: center;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-sheet h1 { font-size: 30pt; margin: 0; }
+  .print-sheet img { width: 160mm; max-width: 100%; height: auto; }
+  .print-sheet p { margin: 0; font-size: 16pt; max-width: 170mm; }
+  .print-sheet .print-name { margin-top: 8mm; font-size: 18pt; }
+}
