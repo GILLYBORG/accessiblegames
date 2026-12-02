@@ -86,6 +86,7 @@
     if (openPanel && openPanel.id === "panel-calib") { $("cal-meter").style.width = pct + "%"; $("cal-meter").classList.toggle("is-closed", st.level >= st.threshold); }
     $("meter-fill").classList.toggle("is-closed", st.level >= st.threshold);
     $("meter-line").style.left = (st.threshold * 100).toFixed(1) + "%";
+    $("cal-line").style.left = (st.threshold * 100).toFixed(1) + "%";
     $("meter-num").textContent = st.face ? pct + "%" : "–";
     $("hold-fill").style.width = Math.round(st.hold * 100) + "%";
     $("hold-fill").classList.toggle("is-blocked", st.phase === "blocked");
@@ -270,7 +271,10 @@
       blink.applyCalibration(openRes, r);
       $("step-closed").classList.add("done");
       var sug = blink.suggestHold(openRes, r);
-      $("cal-msg").textContent = "Calibrated. Close this and try " + GI().doIt + ". The meter should go past the line.";
+      $("cal-msg").textContent = isMic()
+        ? "Done. The line is now between the room's noise and the student's sound. Try it: the sound should go past the line. Drag the line on the meter (or use Loudness needed in Settings) if it needs changing."
+        : "Calibrated. Close this and try " + GI().doIt + ". The meter should go past the line.";
+      showSens();
       if (sug) showSuggestion(sug);
       savedText(); calButtons();
     });
@@ -329,7 +333,18 @@
     return function () { input.value = String(CF()[key]); show(); };
   }
   var showHold = bindGestureRange("set-hold", "hold", "hold-out", function (v) { return v.toFixed(1) + " seconds"; });
-  var showSens = bindGestureRange("set-sens", "sensitivity", "sens-out", function (v) { return v + " of 10"; });
+  // Sensitivity (1 to 10). For a sound it is the line instead: how loud counts, 5 to 95 % of the meter.
+  function showSens() {
+    var x = $("set-sens");
+    if (isMic()) { x.min = "5"; x.max = "95"; x.step = "1"; x.value = String(Math.round(blink.line() * 100)); $("sens-name").textContent = "Loudness needed (the line on the meter)"; $("sens-out").textContent = x.value + "%"; }
+    else { x.min = "1"; x.max = "10"; x.step = "1"; x.value = String(CF().sensitivity); $("sens-name").textContent = "Sensitivity"; $("sens-out").textContent = x.value + " of 10"; }
+  }
+  $("set-sens").addEventListener("input", function () {
+    var v = Number($("set-sens").value);
+    if (isMic()) blink.setLine(v / 100); else { CF().sensitivity = v; blink.save(); }
+    showSens();
+  });
+  ["meter-track", "cal-track"].forEach(function (id) { LongBlink.bindLineDrag($(id), function () { return blink; }, function () { showSens(); }); });
   bindRange("set-gap", "gap", "gap-out", function (v) { return v.toFixed(1) + " seconds"; });
   bindSel("set-eyes", "eyes"); bindSel("set-guard", "guard"); bindSel("set-wait", "askWait", true);
   bindChk("set-sound", "sound"); bindChk("set-progress", "progressSound"); bindSel("set-check", "check", true); bindChk("set-speak", "speak"); bindChk("set-video", "showVideo", applyVideo);
@@ -381,6 +396,9 @@
     $("cal2-title").textContent = "2. " + I.doIt.charAt(0).toUpperCase() + I.doIt.slice(1);
     $("cal2-help").textContent = I.doHelp;
     $("cam").classList.toggle("is-mic", !!I.mic);
+    $("meter-track").classList.toggle("drag-line", !!I.mic); $("cal-track").classList.toggle("drag-line", !!I.mic);
+    $("cal-line").hidden = !I.mic;
+    $("meter-line").title = I.mic ? "Drag the line: a sound louder than this counts" : "Counts above this line";
     if (!asking) showResult("", watchWord());
     showHold(); showSens(); savedText();
     openRes = null; $("step-open").classList.remove("done"); $("step-closed").classList.remove("done"); $("cal-suggest").hidden = true;
@@ -394,7 +412,7 @@
       announce("Yes is now: " + GI().name);
     });
   });
-  // ?gesture=mouth (or brows, smile, puff, pucker, lookUp, nod, turn, sound, blink) chooses what counts as yes.
+  // ?gesture=mouth (or brows, smile, pucker, nod, turn, sound, blink) chooses what counts as yes.
   var pg = (location.search.match(/[?&]gesture=([A-Za-z]+)/) || [])[1];
   if (pg && LongBlink.validGesture(pg)) blink.setGesture(pg);
   showGesture();

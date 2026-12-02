@@ -144,6 +144,9 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .hold-fill { background: #5fd39a; }
 .hold-fill.is-blocked { background: #d98a3a; }
 .meter-line { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; background: var(--fg); left: 55%; }
+/* Sound: the adult drags the line to set how loud counts. */
+.drag-line { cursor: ew-resize; touch-action: none; }
+.drag-line .meter-line { width: 8px; margin-left: -4px; background: var(--focus); box-shadow: 0 0 0 2px var(--bg); }
 .note { margin: 2px 0 0; min-height: 1.4em; color: var(--muted); font-weight: 700; }
 
 /* Tally and log */

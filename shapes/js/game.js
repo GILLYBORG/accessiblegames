@@ -22,9 +22,10 @@
   var settings = Object.assign({}, defaults, load(SKEY));
   function saveSettings() { store(SKEY, settings); }
   // Teacher links (not saved): ?mode=quiz|count|build|explore&answer=one|two|blink&wait=10&spin=0|1|2&voice=0&all=1
-  // answer can also be a camera gesture (mouth, brows, smile, puff, pucker, lookUp, nod, turn) or sound (microphone).
+  // answer can also be a camera gesture (mouth, brows, smile, pucker, nod, turn) or sound (microphone).
   function isCam(a) { a = a || settings.answer; return !!(window.LongBlink && window.LongBlink.validGesture(a)); }
   if (/^(one|two)$/.test(params.get("answer") || "") || isCam(params.get("answer"))) settings.answer = params.get("answer");
+  if (settings.answer === "puff" || settings.answer === "lookUp") settings.answer = "blink"; // taken out: they didn't work on real devices
   if (!/^(one|two)$/.test(settings.answer) && !isCam()) settings.answer = "two";
   function gestureInfo() { return window.LongBlink ? window.LongBlink.GESTURES[settings.answer] || window.LongBlink.GESTURES.blink : { ask: "Long blink", meter: "Eyes closed", watch: "Watching for a long blink" }; }
   var pw = Number(params.get("wait")); if (pw >= 3 && pw <= 60) settings.wait = pw;

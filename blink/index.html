@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261201a">
+<link rel="stylesheet" href="css/style.css?v=20261202h">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f1a2e">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -61,7 +61,7 @@
         <label class="cam-pick"><span>Yes is</span> <select id="gesture-select" aria-describedby="gesture-desc"></select></label>
       </div>
       <p class="help" id="cam-status" role="status" aria-live="polite">The camera picture stays on this device. It is never recorded, saved or sent anywhere.</p>
-      <p class="help" id="gesture-desc">Choose what the student does for yes: a long blink, open and close the mouth, raise the eyebrows, smile, puff the cheeks, purse the lips, look up, nod, turn the head, or any sound (microphone). Each one has its own hold time, sensitivity and calibration.</p>
+      <p class="help" id="gesture-desc">Choose what the student does for yes: a long blink, open and close the mouth, raise the eyebrows, smile, purse the lips, nod, turn the head, or any sound (microphone). Each one has its own hold time, sensitivity and calibration.</p>
     </section>
 
     <section class="card answer-card" aria-labelledby="ans-title">
@@ -120,7 +120,7 @@
         <div class="cal-cam"><video id="cal-video" playsinline muted autoplay></video><p class="pill" id="cal-pill">Camera off</p></div>
         <div class="cal-meter">
           <span id="cal-meter-name">Eyes closed</span>
-          <div class="meter-track"><div class="meter-fill" id="cal-meter"></div></div>
+          <div class="meter-track" id="cal-track"><div class="meter-fill" id="cal-meter"></div><div class="meter-line" id="cal-line" hidden></div></div>
         </div>
       </div>
       <ol class="steps">
@@ -169,7 +169,7 @@
         </div>
         <p class="help" id="hold-desc">A normal blink is about 0.1 to 0.4 seconds. Shorter is less tiring. Make this longer if ordinary blinks are counting as yes, or turn on the "Yes?" check below. Calibrate suggests a time from the student's own long blinks.</p>
         <div class="field">
-          <label for="set-sens">Sensitivity: <span id="sens-out"></span></label>
+          <label for="set-sens"><span id="sens-name">Sensitivity</span>: <span id="sens-out"></span></label>
           <input type="range" id="set-sens" min="1" max="10" step="1" aria-describedby="sens-desc">
         </div>
         <p class="help" id="sens-desc">Higher: half-closed eyes are enough. Lower: the eyes must be fully shut. The line on the meter moves when you change this.</p>
@@ -296,7 +296,7 @@
 </div>
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
-<script src="js/longblink.js?v=20261202g"></script>
-<script src="js/tester.js?v=20261202g"></script>
+<script src="js/longblink.js?v=20261202h"></script>
+<script src="js/tester.js?v=20261202h"></script>
 </body>
 </html>

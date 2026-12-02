@@ -8,18 +8,26 @@ Live: https://gillyborg.github.io/accessiblegames/blink/ (not on the home page y
 
 ## Other ways to say yes ("Yes is")
 Beside **Start camera** (and at the top of Settings), **Yes is** chooses what counts as yes:
-a long blink, open and close the mouth, raise the eyebrows, smile, puff the cheeks, purse the lips,
-look up (eyes only), nod, turn the head (either side), or **any sound** (the microphone, no camera).
+a long blink, open and close the mouth, raise the eyebrows, smile, purse the lips, nod, turn the
+head (either side), or **any sound** (the microphone, no camera).
 Each one is held for its hold time, then let go before the next yes. Each has its own hold time,
-sensitivity and calibration. Link straight to one with `?gesture=mouth` (`brows`, `smile`, `puff`,
-`pucker`, `lookUp`, `nod`, `turn`, `sound`, `blink`). Shape Explorer lists the same choices under
+sensitivity and calibration. Link straight to one with `?gesture=mouth` (`brows`, `smile`,
+`pucker`, `nod`, `turn`, `sound`, `blink`). Shape Explorer lists the same choices under
 Settings > Answer with (`../shapes/?answer=smile`).
 
 Not added: tongue out (the face tracking cannot see the tongue) and winking one eye (already
-possible: long blink with Watch set to one eye).
+possible: long blink with Watch set to one eye). Taken out after testing on a real iPad: puffed
+cheeks and looking up (the face tracking's scores for them hardly moved, so they never counted).
 
-With **Any sound**, only the loudness is measured; nothing is recorded. Nothing counts while the page
-itself is speaking, and the rising tone is off (the microphone would hear it).
+**Nod and head turn** count when the head moves away from its usual place and then comes back to the
+middle. The head must be still for half a second before, the movement must be quick (it doesn't
+count if the head stays away for more than 3 seconds) and they start less sensitive. Calibrating a
+nod also learns its direction (down or up), and then only that direction counts.
+
+**Any sound**: only the loudness is measured; nothing is recorded. The meter shows the real loudness
+and the line is how loud counts. Calibrate measures the room for 3 seconds, then the student's sound,
+and puts the line between them. Drag the line on the meter (or Loudness needed in Settings) to change it.
+Short gaps in a voice or hum don't end the sound. Nothing counts while the page itself makes a sound.
 
 ## Using it
 1. **Start camera.** The browser asks for camera permission once.
