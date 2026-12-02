@@ -21,6 +21,10 @@
  *            picture. Optional; "toppingSize" is used when it is missing.
  *   spin   - (on a topping) false keeps it upright (candles). Otherwise each one
  *            is turned a little, so they look scattered.
+ *   stand  - (on a topping) true: the spot is the bottom of the picture, so it
+ *            stands up on the cake (candles). Otherwise the spot is its middle.
+ *   depth  - (on a base) true for a picture seen from the side a little (the cake):
+ *            toppings further back are drawn behind the ones in front.
  *   group  - (on a spread) spreads in the same group replace each other
  *            (tomato sauce or pesto). Groups are drawn in the order they are listed.
  *   plural - the name for more than one ("tomatoes").
@@ -55,8 +59,10 @@ window.GAME_CONFIG = {
       id: "cake",
       name: "cake",
       picture: "images/cake/cake-base.png",
-      area: { x: 50, y: 50, rx: 35, ry: 35 },
-      toppingSize: 12,
+      // The cake is seen from a little above, so the top is an oval.
+      area: { x: 50, y: 40, rx: 37, ry: 17 },
+      depth: true,
+      toppingSize: 11,
       groups: ["frosting", "sprinkles"],
       spreads: [
         { id: "chocolate-frosting", name: "chocolate frosting", group: "frosting", picture: "images/cake/chocolate-frosting.png" },
@@ -69,7 +75,7 @@ window.GAME_CONFIG = {
         { id: "strawberry", name: "strawberry", plural: "strawberries", picture: "images/cake/strawberry.png" },
         { id: "cherry", name: "cherry", plural: "cherries", picture: "images/cake/cherry.png", size: 11 },
         { id: "blueberry", name: "blueberry", plural: "blueberries", picture: "images/cake/blueberry.png", size: 8 },
-        { id: "candle", name: "candle", plural: "candles", picture: "images/cake/candle.png", size: 14, spin: false },
+        { id: "candle", name: "candle", plural: "candles", picture: "images/cake/candle.png", size: 15, spin: false, stand: true },
         { id: "star-candy", name: "star", plural: "stars", picture: "images/cake/star-candy.png", size: 10 },
         { id: "heart-candy", name: "heart", plural: "hearts", picture: "images/cake/heart-candy.png", size: 10 },
         { id: "chocolate-chip", name: "chocolate chip", plural: "chocolate chips", picture: "images/cake/chocolate-chip.png", size: 8 }
