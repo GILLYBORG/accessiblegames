@@ -34,6 +34,7 @@
        onCancel: function () {}            // the partner cancelled that yes
        audioContext: function () { return ctx; }, // use the game's own sound engine (one engine per page)
        onLog: function (text) {},          // hear what the camera is doing (for finding problems)
+       listening: function () { return true; }, // false while the game can't take an answer
        onCameras: function (list, inUseId) {} // the cameras changed (plugged in, unplugged, named after permission)
      });
      blink.start();    // must follow a tap the first time on iPad (camera permission)
@@ -240,7 +241,44 @@
       return c && isFinite(c.open) && isFinite(c.closed) && Math.abs(c.closed - c.open) > 0.01 ? c : TYPICAL[sig];
     }
     function signal() { return settings.eyes === "left" ? "earL" : settings.eyes === "right" ? "earR" : "blend"; }
-    function normalize(sig, v) { var c = levels(sig); return clamp((v - c.open) / (c.closed - c.open), 0, 1); }
+    function normalize(sig, v, open) { var c = levels(sig); if (open == null) open = c.open; return clamp((v - open) / (c.closed - open), 0, 1); }
+
+    /* ---- Following the student's own "eyes open" level and head position ----
+       Where the student looks changes how open the eyes look to the camera. Looking down at a
+       phone's screen (at a game's question or shape, below the camera) makes open eyes look half
+       closed, compared with calibration looking at the camera picture near the camera. Then the
+       eyes never looked "open again" after a yes, so no more yeses counted, and the head looked
+       "turned away". So the open level and the head position follow what has been usual over the
+       last few seconds (within limits). Calibration is still the starting point. */
+    var hist = { sig: "", v: [], t: [] }, openAdj = null, openAdjAt = 0;
+    var poseHist = [], poseBase = null, poseBaseAt = 0;
+    function usualOpen(sig, raw, t) {
+      var c = levels(sig);
+      if (hist.sig !== sig) { hist = { sig: sig, v: [], t: [] }; openAdj = null; }
+      hist.v.push(raw); hist.t.push(t);
+      while (hist.t.length && t - hist.t[0] > 8000) { hist.t.shift(); hist.v.shift(); }
+      if (t - openAdjAt > 500 && hist.v.length >= 12) {
+        openAdjAt = t;
+        var dir = c.closed > c.open ? 1 : -1, range = Math.abs(c.closed - c.open);
+        var q = quantile(hist.v, dir > 0 ? 0.2 : 0.8), drift = (q - c.open) * dir;
+        // Only when the usual open level has moved clearly towards closed; at most half way.
+        openAdj = drift > range * 0.1 ? c.open + dir * Math.min(drift, range * 0.5) : null;
+      }
+      return openAdj == null ? c.open : openAdj;
+    }
+    function usualPose(pose, eyesOpen, t) {
+      if (pose && eyesOpen) { poseHist.push({ t: t, p: pose }); }
+      while (poseHist.length && t - poseHist[0].t > 10000) poseHist.shift();
+      if (t - poseBaseAt > 500) {
+        poseBaseAt = t;
+        poseBase = poseHist.length >= 12 ? {
+          yaw: median(poseHist.map(function (e) { return e.p.yaw; })),
+          pitch: median(poseHist.map(function (e) { return e.p.pitch; }))
+        } : null;
+      }
+      return poseBase;
+    }
+    function farFrom(pose, ref, g) { return !!(ref && (Math.abs(pose.yaw - ref.yaw) > g.yaw || Math.abs(pose.pitch - ref.pitch) > g.pitch)); }
     function threshold() { return clamp(0.78 - (settings.sensitivity - 1) * 0.05, 0.25, 0.85); }
     function guard() { return GUARDS[settings.guard] || GUARDS.gentle; }
 
@@ -261,7 +299,9 @@
       var sig = signal();
       var raw = m[sig];
       if (!isFinite(raw)) raw = m.blend, sig = "blend";
-      var lvl = normalize(sig, raw);
+      var openLvl = usualOpen(sig, raw, t);
+      var lvl = normalize(sig, raw, openLvl);
+      st.open = openLvl; st.calibOpen = levels(sig).open;
       smooth = smooth === null ? lvl : smooth * 0.45 + lvl * 0.55;
       st.raw = raw; st.level = smooth;
 
@@ -278,9 +318,23 @@
       st.moving = speedE > g.speed || turnE > g.turn;
       if (st.moving) lastBigMove = t;
       var cp = settings.calib && settings.calib.pose;
-      st.offPose = !!(cp && m.pose && (Math.abs(m.pose.yaw - cp.yaw) > g.yaw || Math.abs(m.pose.pitch - cp.pitch) > g.pitch));
+      // Turned away: far from the calibrated position AND from where the head has usually been lately.
+      var usual = m.pose ? usualPose(m.pose, smooth < reopen, t) : null;
+      st.offPose = !!(m.pose && cp && farFrom(m.pose, cp, g) && (!usual || farFrom(m.pose, usual, g)));
+      st.pose = m.pose;
 
       if (paused) { st.phase = "paused"; st.hold = 0; holdStart = 0; st.note = "Paused"; cueOff(); return; }
+
+      // The game isn't taking an answer right now (for example while it gives feedback). Don't count
+      // a blink (and don't play the "counted" pop), and the eyes must open before the next yes.
+      var listen = true;
+      try { listen = !opts.listening || opts.listening() !== false; } catch (e) { listen = true; }
+      if (!listen) {
+        if (holdStart || smooth >= thr) needOpen = true;
+        holdStart = 0; dipStart = 0; st.hold = 0; cueOff();
+        st.phase = "waiting"; st.note = "Waiting for the next question";
+        return;
+      }
 
       // After a yes the eyes must open again.
       if (needOpen) {
