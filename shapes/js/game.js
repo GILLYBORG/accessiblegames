@@ -368,7 +368,9 @@
   if (debugOn) setInterval(function () {
     if (!blink || !blink.isRunning()) return;
     var st = blink.state;
-    dlog("camera: " + (st.fps || 0) + " checks/s, " + (st.detectMs || 0) + " ms each, face " + (st.face ? "yes" : "no") + ", level " + (st.level || 0).toFixed(2) + "/" + (st.threshold || 0).toFixed(2) + (actx ? ", sound " + actx.state : ""));
+    dlog("camera: " + (st.fps || 0) + " checks/s, " + (st.detectMs || 0) + " ms each, face " + (st.face ? "yes" : "no") + ", level " + (st.level || 0).toFixed(2) + "/" + (st.threshold || 0).toFixed(2) +
+      ", open " + (st.open != null ? st.open.toFixed(2) : "-") + " (calibrated " + (st.calibOpen != null ? st.calibOpen.toFixed(2) : "-") + ")" +
+      (st.pose ? ", head " + Math.round(st.pose.yaw) + "/" + Math.round(st.pose.pitch) : "") + (st.offPose ? " turned away" : "") + (actx ? ", sound " + actx.state : ""));
   }, 5000);
 
   /* ---------- Speech and sound ---------- */
@@ -1423,7 +1425,7 @@
     $("blink-line").style.left = (st.threshold * 100).toFixed(1) + "%";
     $("blink-hold").style.width = Math.round(st.hold * 100) + "%";
     $("blink-hold").classList.toggle("is-blocked", st.phase === "blocked");
-    var text = st.pending ? "Yes? Not yes or Undo cancels it" : st.phase === "paused" ? "Paused" : !st.face ? "Looking for a face" : st.phase === "blocked" ? "Head moved, not counted" : st.moving ? "Head moving" : st.offPose ? "Head turned away" : st.phase === "holding" ? "Eyes closed…" : "Watching for a long blink";
+    var text = st.pending ? "Yes? Not yes or Undo cancels it" : st.phase === "paused" ? "Paused" : st.phase === "waiting" ? "Wait for the next question" : !st.face ? "Looking for a face" : st.phase === "blocked" ? "Head moved, not counted" : st.moving ? "Head moving" : st.offPose ? "Head turned away" : st.phase === "holding" ? "Eyes closed…" : "Watching for a long blink";
     if (text !== lastBlinkText) { lastBlinkText = text; $("blink-status").textContent = text; }
   }
   function startBlink() {
@@ -1451,6 +1453,8 @@
         audioContext: function () { return actx; }, // one sound engine for the game and the camera sounds
         onLog: function (t) { dlog("camera: " + t); },
         onCameras: showCameras,
+        // Only listen for a long blink when a press would count (not during feedback).
+        listening: function () { return !started || paused || openPanel || S.phase === "ask" || (S.screen === "code" && lab.isRunning()); },
         onIgnored: function (e) { if (e.length >= 0.25) dlog("blink " + e.length.toFixed(2) + " s not counted (" + e.reason + ")"); },
         // Only check a yes that will answer a question.
         shouldCheck: function () { return started && !paused && S.phase === "ask" && !openPanel; },
