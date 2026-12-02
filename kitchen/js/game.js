@@ -1,0 +1,1211 @@
+/*
+ * Pizza and Cake Kitchen - game logic.
+ * You should not need to edit this file. Change pictures, names and words in
+ * js/config.js.
+ *
+ * Ways to play, which all do the same thing:
+ *   - Tap a topping, then tap the pizza or cake where it should go. The topping
+ *     stays chosen, so more taps add more. (VoiceOver, ChromeVox and keyboard:
+ *     Enter or Space on the topping, then on the pizza; it finds a free spot.)
+ *   - Drag a topping onto the pizza or cake.
+ *   - Teacher setup "by itself": tap a topping and it goes on.
+ *   - Switch scanning (Settings): the buttons light up one at a time; a switch
+ *     press chooses the lit-up one, and toppings go on by themselves.
+ * Sauce, cheese, frosting and sprinkles always go on with one tap.
+ * Recipe mode: a recipe card says what to add. Things not on the recipe, or more
+ * than it needs, kindly do not go on.
+ */
+(function () {
+  "use strict";
+
+  /* ---------- Config ---------- */
+  var userCfg = window.GAME_CONFIG || {};
+  var cfg = {
+    title: userCfg.title || "Pizza and Cake Kitchen",
+    bases: (userCfg.bases || []).filter(function (b) { return b && b.id && b.picture; }),
+    maxToppings: Number(userCfg.maxToppings) || 60,
+    phrases: Object.assign({
+      choose: "What do you want to make?",
+      startFree: "Let's make a {base}!",
+      startRecipe: "Let's make a {base}! Follow the recipe card.",
+      pickTopping: "{item}. Now tap the {base}.",
+      added: "{count} {things}.",
+      spread: "{item}!",
+      good: ["Yum!"],
+      notOnRecipe: "The recipe doesn't have {item}.",
+      enough: "That's {count} {things}. That's all the recipe needs!",
+      lineDone: "That's {count} {things}. Just right!",
+      finishFree: "What a great {base}!",
+      finishRecipe: "You followed the recipe!"
+    }, userCfg.phrases || {}),
+    voiceRate: typeof userCfg.voiceRate === "number" ? userCfg.voiceRate : 0.9,
+    startSetup: Object.assign({
+      base: "choose", mode: "free", maxCount: 5, kinds: 2, spreads: true, place: "tap"
+    }, userCfg.startSetup || {}),
+    defaults: Object.assign({
+      voice: true, volume: 90, sounds: true, animation: true, highContrast: false,
+      scanning: false, scanSeconds: 2
+    }, userCfg.defaults || {})
+  };
+  var baseById = {};
+  cfg.bases.forEach(function (b) {
+    b.spreads = (b.spreads || []).filter(function (s) { return s && s.id && s.picture; });
+    b.toppings = (b.toppings || []).filter(function (t) { return t && t.id && t.picture; });
+    b.area = Object.assign({ x: 50, y: 50, rx: 34, ry: 34 }, b.area || {});
+    b.toppingSize = Number(b.toppingSize) || 12;
+    b.groups = b.groups || [];
+    b.spreads.forEach(function (s) {
+      s.kind = "spread";
+      if (!s.group) s.group = s.id;
+      if (b.groups.indexOf(s.group) < 0) b.groups.push(s.group);
+    });
+    b.toppings.forEach(function (t) { t.kind = "topping"; });
+    b.items = {};
+    b.spreads.concat(b.toppings).forEach(function (it) { b.items[it.id] = it; });
+    baseById[b.id] = b;
+  });
+
+  /* ---------- Settings (remembered on this device) ---------- */
+  var STORE_KEY = "kitchen.settings";
+  var SETUP_KEY = "kitchen.setup";
+  var prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var settings = Object.assign({}, cfg.defaults);
+  if (prefersReduced) settings.animation = false;
+  try {
+    var saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (saved && typeof saved === "object") Object.assign(settings, saved);
+  } catch (e) { /* storage unavailable: use defaults */ }
+  function saveSettings() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- Teacher setup: config, then saved, then a setup link ---------- */
+  function cleanSetup(s) {
+    var max = Number(s.maxCount), kinds = Number(s.kinds);
+    return {
+      base: baseById[s.base] ? s.base : "choose",
+      mode: s.mode === "recipe" ? "recipe" : "free",
+      maxCount: [3, 5, 10].indexOf(max) >= 0 ? max : 5,
+      kinds: kinds >= 1 && kinds <= 3 ? Math.round(kinds) : 2,
+      spreads: s.spreads !== false,
+      place: s.place === "auto" ? "auto" : "tap"
+    };
+  }
+  var setup = cleanSetup(cfg.startSetup);
+  try {
+    var savedSetup = JSON.parse(localStorage.getItem(SETUP_KEY) || "null");
+    if (savedSetup && typeof savedSetup === "object") setup = cleanSetup(Object.assign({}, setup, savedSetup));
+  } catch (e) { /* ignore */ }
+  var locked = false;
+  var fromLink = false;
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.has("base") || q.has("mode")) {
+      fromLink = true;
+      setup = cleanSetup({
+        base: q.get("base") || "choose",
+        mode: q.get("mode") || "free",
+        maxCount: q.get("max") || setup.maxCount,
+        kinds: q.get("kinds") || setup.kinds,
+        spreads: q.get("spreads") !== "0",
+        place: q.get("place") || setup.place
+      });
+    }
+    locked = q.get("lock") === "1";
+  } catch (e) { /* ignore */ }
+  function saveSetup() {
+    if (fromLink) return; // a student's link never changes the device's own setup
+    try { localStorage.setItem(SETUP_KEY, JSON.stringify(setup)); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- Elements ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var stage = $("stage");
+  var pickEl = $("pick");
+  var makeEl = $("make");
+  var tray = $("tray");
+  var plate = $("plate");
+  var plateArea = $("plate-area");
+  var plateBase = $("plate-base");
+  var spreadsEl = $("plate-spreads");
+  var toppingsEl = $("plate-toppings");
+  var recipeEl = $("recipe");
+  var recipeLines = $("recipe-lines");
+  var promptEl = $("prompt");
+  var live = $("live");
+
+  /* ---------- Words ---------- */
+  function cap(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function plural(item) { return item.plural || item.name + "s"; }
+  function things(item, n) { return n === 1 ? item.name : plural(item); }
+  function fill(text, o) {
+    o = o || {};
+    return String(text)
+      .replace(/\{base\}/g, base ? base.name : "")
+      .replace(/\{item\}/g, o.item ? o.item.name : "")
+      .replace(/\{count\}/g, o.count !== undefined ? o.count : "")
+      .replace(/\{things\}/g, o.item ? things(o.item, o.count) : "");
+  }
+  function pick(list) {
+    if (!Array.isArray(list)) return list || "";
+    return list[Math.floor(Math.random() * list.length)] || "";
+  }
+  function listWords(words) {
+    if (words.length < 2) return words.join("");
+    return words.slice(0, -1).join(", ") + " and " + words[words.length - 1];
+  }
+
+  /* ---------- Voice ---------- */
+  var synth = window.speechSynthesis || null;
+  var NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|organ|pipe organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley)\b/i;
+  var GOOD_NAMES = /\b(ava|samantha|allison|susan|zoe|evan|nathan|noelle|joelle|nicky|tom|serena|karen|daniel|kate|moira|tessa|aria|jenny|guy|michelle)\b/i;
+  var chosenVoice = null, voiceSearched = false, badVoices = {};
+  function scoreVoice(v) {
+    var name = v.name || "", lang = (v.lang || "").replace("_", "-").toLowerCase();
+    if (lang.indexOf("en") !== 0) return -1;
+    if (NOVELTY.test(name) || badVoices[v.voiceURI || name]) return -1;
+    var s = 0;
+    if (/premium/i.test(name)) s += 80;
+    if (/enhanced|neural|natural/i.test(name)) s += 70;
+    if (/google/i.test(name)) s += 60;
+    if (GOOD_NAMES.test(name)) s += 40;
+    if (/eloquence|espeak|compact/i.test(name)) s -= 50;
+    if (lang === "en-us" || lang === "en-ca") s += 10;
+    else if (lang === "en-gb") s += 5;
+    if (v.default) s += 3;
+    return s;
+  }
+  function pickVoice() {
+    if (!synth || !synth.getVoices) return null;
+    var voices = synth.getVoices() || [];
+    if (!voices.length) return null;
+    voiceSearched = true;
+    var best = null, bestScore = -1;
+    voices.forEach(function (v) { var sc = scoreVoice(v); if (sc > bestScore) { bestScore = sc; best = v; } });
+    chosenVoice = best;
+    return best;
+  }
+  if (synth) {
+    pickVoice();
+    if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice);
+    else synth.onvoiceschanged = pickVoice;
+  }
+  var keepAlive = [];
+  function speak(text) {
+    if (!settings.voice || !text || !synth || !window.SpeechSynthesisUtterance) return;
+    var vol = Math.max(0, Math.min(100, settings.volume)) / 100;
+    if (vol === 0) return;
+    if (!voiceSearched) pickVoice();
+    var u = new SpeechSynthesisUtterance(text);
+    var v = chosenVoice;
+    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = root.lang || "en"; }
+    u.rate = cfg.voiceRate;
+    u.volume = vol;
+    if (v && !v.localService) {
+      // Online voices (like Google's) fail without internet: fall back to the device voice.
+      u.onerror = function (ev) {
+        if (ev && (ev.error === "interrupted" || ev.error === "canceled")) return;
+        badVoices[v.voiceURI || v.name] = true;
+        pickVoice();
+        speak(text);
+      };
+    }
+    keepAlive.push(u);
+    if (keepAlive.length > 6) keepAlive.shift();
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      // Safari can drop a phrase spoken right after cancel(): wait a moment.
+      setTimeout(function () { synth.speak(u); }, 80);
+    } else {
+      synth.speak(u);
+    }
+  }
+
+  /* ---------- Game sounds (made on the fly, no files) ---------- */
+  var audioCtx = null;
+  function ensureAudio() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* ignore */ }
+    if (!audioCtx) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) { try { audioCtx = new Ctx(); } catch (e) { audioCtx = null; } }
+    }
+    if (audioCtx && audioCtx.state !== "running" && audioCtx.resume) audioCtx.resume().catch(function () {});
+  }
+  function tone(freq, start, dur, type, peak, slideTo) {
+    var t0 = audioCtx.currentTime + 0.02 + start;
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.05);
+  }
+  function swish(peak) {
+    // A soft "spread" sound: filtered noise that sweeps.
+    var len = Math.floor(audioCtx.sampleRate * 0.5);
+    var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    var src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    var f = audioCtx.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = 1.2;
+    var t0 = audioCtx.currentTime + 0.02;
+    f.frequency.setValueAtTime(500, t0);
+    f.frequency.exponentialRampToValueAtTime(2200, t0 + 0.45);
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.48);
+    src.connect(f).connect(g).connect(audioCtx.destination);
+    src.start(t0);
+    src.stop(t0 + 0.5);
+  }
+  // kind: "pick", "plop", "spread", "nope", "undo" or "finish"
+  function playSound(kind) {
+    if (!settings.sounds) return;
+    var vol = Math.max(0, Math.min(100, settings.volume)) / 100;
+    if (vol === 0) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    var p = 0.3 * vol + 0.0002;
+    if (kind === "pick") {
+      tone(660, 0, 0.12, "sine", p * 0.6);
+    } else if (kind === "plop") {
+      tone(520 + Math.random() * 160, 0, 0.16, "sine", p, 180);
+    } else if (kind === "spread") {
+      swish(p * 1.4);
+    } else if (kind === "nope") {
+      // Soft and low, never a buzzer.
+      tone(440, 0, 0.22, "sine", p * 0.5);
+      tone(392, 0.16, 0.3, "sine", p * 0.45);
+    } else if (kind === "undo") {
+      tone(500, 0, 0.14, "sine", p * 0.6, 300);
+    } else if (kind === "finish") {
+      [[392, 0], [523.25, 0.16], [659.25, 0.32], [783.99, 0.48]].forEach(function (n) { tone(n[0], n[1], 0.25, "triangle", p); });
+      [523.25, 659.25, 783.99, 1046.5].forEach(function (f) { tone(f, 0.7, 1.3, "triangle", p * 0.7); });
+    }
+  }
+
+  /* ---------- Screen reader announcements ---------- */
+  var announceTimer = null;
+  function announce(text) {
+    live.textContent = "";
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(function () { live.textContent = text; }, 60);
+  }
+  // Show, say and announce.
+  function tell(text, shown) {
+    promptEl.textContent = shown !== undefined ? shown : text;
+    announce(text);
+    speak(text);
+  }
+
+  /* ---------- Game state ---------- */
+  var screen = "pick";     // "pick" (choose pizza or cake) or "make"
+  var base = null;         // the base being decorated
+  var spreadsOn = {};      // group -> spread id
+  var placed = [];         // toppings on the base: { id, x, y, rot, el }
+  var history = [];        // for Undo
+  var selected = null;     // id of the chosen topping (tap mode)
+  var recipe = [];         // recipe lines: { item, count } (count 0 for spreads)
+  var finished = false;
+  var cards = {};          // item id -> card element
+
+  function countOf(id) {
+    var n = 0;
+    placed.forEach(function (p) { if (p.id === id) n += 1; });
+    return n;
+  }
+  function recipeLine(item) {
+    for (var i = 0; i < recipe.length; i++) if (recipe[i].item.id === item.id) return recipe[i];
+    return null;
+  }
+  function lineDone(line) {
+    return line.item.kind === "spread" ? spreadsOn[line.item.group] === line.item.id : countOf(line.item.id) >= line.count;
+  }
+  function recipeDone() {
+    return setup.mode === "recipe" && recipe.length > 0 && recipe.every(lineDone);
+  }
+
+  // What is on it, in words: "tomato sauce, cheese, 3 mushrooms and 1 olive".
+  function contents() {
+    var words = [];
+    base.groups.forEach(function (g) { if (spreadsOn[g]) words.push(base.items[spreadsOn[g]].name); });
+    base.toppings.forEach(function (t) {
+      var n = countOf(t.id);
+      if (n) words.push(n + " " + things(t, n));
+    });
+    return words;
+  }
+  function describe() {
+    var w = contents();
+    return w.length ? "Your " + base.name + " has " + listWords(w) + "." : "Your " + base.name + " is plain so far.";
+  }
+
+  /* ---------- Choosing pizza or cake ---------- */
+  function buildPick() {
+    var row = $("pick-row");
+    row.innerHTML = "";
+    cfg.bases.forEach(function (b) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pick-card";
+      btn.dataset.base = b.id;
+      btn.innerHTML = '<span class="pick-pic"><img src="' + esc(b.picture) + '" alt="" draggable="false"></span><span class="pick-name">' + esc(cap(b.name)) + "</span>";
+      btn.addEventListener("click", function () { ensureAudio(); startBase(b.id); });
+      row.appendChild(btn);
+    });
+  }
+  function showPick(quiet) {
+    screen = "pick";
+    finished = false;
+    base = null;
+    makeEl.hidden = true;
+    pickEl.hidden = false;
+    party(false);
+    var line = cfg.phrases.choose;
+    $("pick-title").textContent = line;
+    if (!quiet) { announce(line); speak(line); }
+    if (settings.scanning) startScan(); else stopScan();
+  }
+
+  /* ---------- Making ---------- */
+  function startBase(id, quiet) {
+    base = baseById[id] || cfg.bases[0];
+    screen = "make";
+    spreadsOn = {};
+    placed = [];
+    history = [];
+    selected = null;
+    finished = false;
+    party(false);
+    spreadsEl.innerHTML = "";
+    toppingsEl.innerHTML = "";
+    plateBase.src = base.picture;
+    pickEl.hidden = true;
+    makeEl.hidden = false;
+    root.dataset.base = base.id;
+    recipe = setup.mode === "recipe" ? makeRecipe() : [];
+    buildTray();
+    buildRecipe();
+    refresh();
+    var line = fill(setup.mode === "recipe" ? cfg.phrases.startRecipe : cfg.phrases.startFree);
+    if (setup.mode === "recipe") line += " " + recipeWords();
+    promptEl.textContent = fill(setup.mode === "recipe" ? cfg.phrases.startRecipe : cfg.phrases.startFree);
+    if (quiet) announce(line); else { announce(line); speak(line); }
+    if (settings.scanning) startScan(); else stopScan();
+    fit();
+  }
+
+  function shuffled(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function makeRecipe() {
+    var lines = [];
+    if (setup.spreads) {
+      // One of each group for the first group (sauce, frosting); later groups
+      // (cheese, sprinkles) are usually included too.
+      base.groups.forEach(function (g, i) {
+        var opts = base.spreads.filter(function (s) { return s.group === g; });
+        if (!opts.length) return;
+        if (i > 0 && opts.length > 1 && Math.random() < 0.3) return;
+        lines.push({ item: opts[Math.floor(Math.random() * opts.length)], count: 0 });
+      });
+    }
+    var kinds = Math.min(setup.kinds, base.toppings.length);
+    shuffled(base.toppings).slice(0, kinds).forEach(function (t) {
+      lines.push({ item: t, count: 1 + Math.floor(Math.random() * setup.maxCount) });
+    });
+    return lines;
+  }
+  function recipeWords() {
+    return "The recipe says: " + listWords(recipe.map(function (l) {
+      return l.item.kind === "spread" ? l.item.name : l.count + " " + things(l.item, l.count);
+    })) + ".";
+  }
+
+  function picHtml(src, cls) {
+    return '<span class="' + cls + '"><img src="' + esc(src) + '" alt="" draggable="false"></span>';
+  }
+
+  function buildTray() {
+    tray.innerHTML = "";
+    cards = {};
+    base.spreads.concat(base.toppings).forEach(function (item) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "card" + (item.kind === "spread" ? " is-spread" : "");
+      btn.dataset.id = item.id;
+      btn.innerHTML = picHtml(item.picture, "card-pic") +
+        '<span class="card-name">' + esc(cap(item.name)) + "</span>" +
+        '<span class="card-count" aria-hidden="true"></span>';
+      btn.addEventListener("pointerdown", function (e) { onCardPointerDown(item.id, e); });
+      btn.addEventListener("click", function (e) { onCardClick(item.id, e); });
+      tray.appendChild(btn);
+      cards[item.id] = btn;
+    });
+    layoutTray();
+  }
+  function layoutTray() {
+    if (!base) return;
+    var n = base.spreads.length + base.toppings.length;
+    var narrow = root.classList.contains("narrow");
+    var cols = narrow ? Math.min(Math.ceil(n / 2), stage.clientWidth < 560 ? 4 : 6) : (n > 9 ? 3 : 2);
+    tray.style.setProperty("--cols", cols);
+    tray.style.setProperty("--rows", Math.max(1, Math.ceil(n / cols)));
+  }
+
+  function buildRecipe() {
+    recipeEl.hidden = setup.mode !== "recipe";
+    recipeLines.innerHTML = "";
+    recipe.forEach(function (line) {
+      var li = document.createElement("li");
+      li.className = "line" + (line.item.kind === "spread" ? " is-spread" : "");
+      var dots = "";
+      if (line.count) {
+        for (var i = 0; i < line.count; i++) dots += '<span class="dot"></span>';
+      }
+      li.innerHTML = picHtml(line.item.picture, "line-pic") +
+        '<span class="line-text" aria-hidden="true">' +
+          (line.count ? '<span class="line-num">' + line.count + "</span>" : "") +
+          '<span class="line-name">' + esc(cap(line.count ? things(line.item, line.count) : line.item.name)) + "</span>" +
+        "</span>" +
+        (line.count ? '<span class="dots" aria-hidden="true">' + dots + "</span>" : "") +
+        '<span class="sr-only line-sr"></span>';
+      line.el = li;
+      recipeLines.appendChild(li);
+    });
+  }
+
+  function updateRecipe() {
+    recipe.forEach(function (line) {
+      var done = lineDone(line);
+      line.el.classList.toggle("is-done", done);
+      var sr = line.el.querySelector(".line-sr");
+      if (line.count) {
+        var have = Math.min(countOf(line.item.id), line.count);
+        Array.prototype.forEach.call(line.el.querySelectorAll(".dot"), function (d, i) { d.classList.toggle("is-on", i < have); });
+        sr.textContent = line.count + " " + things(line.item, line.count) + ". You have " + countOf(line.item.id) + "." + (done ? " Done." : "");
+      } else {
+        sr.textContent = cap(line.item.name) + "." + (done ? " Done." : " Not yet.");
+      }
+    });
+  }
+
+  function updateCards() {
+    if (!base) return;
+    base.spreads.concat(base.toppings).forEach(function (item) {
+      var c = cards[item.id];
+      if (!c) return;
+      var label = cap(item.name);
+      if (item.kind === "spread") {
+        var on = spreadsOn[item.group] === item.id;
+        c.classList.toggle("is-on", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+        if (on) label += ", on the " + base.name;
+      } else {
+        var n = countOf(item.id);
+        c.querySelector(".card-count").textContent = n ? String(n) : "";
+        c.classList.toggle("has-count", n > 0);
+        c.classList.toggle("is-selected", selected === item.id);
+        c.setAttribute("aria-pressed", selected === item.id ? "true" : "false");
+        if (n) label += ", " + n + " on the " + base.name;
+      }
+      c.setAttribute("aria-label", label);
+    });
+  }
+
+  function updatePlate() {
+    var label = cap(base.name) + ". " + describe().replace(/^Your \w+ /, "It ").replace("It is plain so far.", "Plain so far.");
+    if (selected) label += " Press to put on a " + base.items[selected].name + ".";
+    plate.setAttribute("aria-label", label);
+    plate.classList.toggle("is-ready", !!selected && !finished);
+    $("btn-undo").disabled = !history.length;
+    $("btn-done").hidden = setup.mode === "recipe";
+  }
+
+  function refresh() { updateCards(); updateRecipe(); updatePlate(); }
+
+  /* ---------- Spreads ---------- */
+  function drawSpreads(animateGroup) {
+    spreadsEl.innerHTML = "";
+    base.groups.forEach(function (g, i) {
+      var id = spreadsOn[g];
+      if (!id) return;
+      var img = document.createElement("img");
+      img.className = "spread" + (animateGroup === g && settings.animation ? " arrive" : "");
+      img.src = base.items[id].picture;
+      img.alt = "";
+      img.draggable = false;
+      img.style.zIndex = String(i + 1);
+      spreadsEl.appendChild(img);
+    });
+  }
+
+  // Can this go on? Says kindly why not. Returns true if it can.
+  function allowed(item) {
+    if (setup.mode !== "recipe") {
+      if (item.kind === "topping" && placed.length >= cfg.maxToppings) {
+        playSound("nope");
+        tell("The " + base.name + " is full! Use Undo to take some off.");
+        return false;
+      }
+      return true;
+    }
+    var line = recipeLine(item);
+    if (!line) {
+      playSound("nope");
+      nudge(item.id);
+      tell(fill(cfg.phrases.notOnRecipe, { item: item.kind === "topping" ? { name: plural(item) } : item }) + " " + nextRecipeHint());
+      return false;
+    }
+    if (item.kind === "topping" && countOf(item.id) >= line.count) {
+      playSound("nope");
+      nudge(item.id);
+      tell(fill(cfg.phrases.enough, { item: item, count: line.count }) + " " + nextRecipeHint());
+      return false;
+    }
+    return true;
+  }
+  function nextRecipeHint() {
+    for (var i = 0; i < recipe.length; i++) {
+      var l = recipe[i];
+      if (lineDone(l)) continue;
+      if (l.item.kind === "spread") return "It needs " + l.item.name + ".";
+      var left = l.count - countOf(l.item.id);
+      return "It needs " + left + " more " + things(l.item, left) + ".";
+    }
+    return "";
+  }
+  function nudge(id) {
+    var c = cards[id];
+    if (!c || !settings.animation) return;
+    c.classList.remove("nudge");
+    void c.offsetWidth;
+    c.classList.add("nudge");
+    setTimeout(function () { c.classList.remove("nudge"); }, 600);
+  }
+
+  function applySpread(id) {
+    if (finished && setup.mode === "recipe") return;
+    var item = base.items[id];
+    if (spreadsOn[item.group] === id) {
+      tell("The " + base.name + " already has " + item.name + ".");
+      return;
+    }
+    if (!allowed(item)) return;
+    history.push({ type: "spread", group: item.group, prev: spreadsOn[item.group] || null });
+    spreadsOn[item.group] = id;
+    drawSpreads(item.group);
+    playSound("spread");
+    afterAdd(item);
+  }
+
+  /* ---------- Toppings ---------- */
+  function inArea(x, y) {
+    var a = base.area, dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
+    return dx * dx + dy * dy <= 1;
+  }
+  // Pull a point that is just outside onto the edge of the area.
+  function clampToArea(x, y) {
+    if (inArea(x, y)) return { x: x, y: y };
+    var a = base.area, dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
+    var d = Math.sqrt(dx * dx + dy * dy) || 1;
+    return { x: a.x + dx / d * a.rx * 0.97, y: a.y + dy / d * a.ry * 0.97 };
+  }
+  // A free spot: try some random spots and keep the one furthest from the others.
+  function freeSpot() {
+    var a = base.area, best = null, bestD = -1;
+    for (var i = 0; i < 40; i++) {
+      var ang = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.92;
+      var x = a.x + Math.cos(ang) * r * a.rx, y = a.y + Math.sin(ang) * r * a.ry;
+      var d = 999;
+      placed.forEach(function (p) { d = Math.min(d, Math.hypot(p.x - x, p.y - y)); });
+      if (d > bestD) { bestD = d; best = { x: x, y: y }; }
+    }
+    return best;
+  }
+  function makeToppingEl(item, p, animate) {
+    var img = document.createElement("img");
+    img.className = "topping" + (animate ? " arrive" : "");
+    img.src = item.picture;
+    img.alt = "";
+    img.draggable = false;
+    img.style.left = p.x + "%";
+    img.style.top = p.y + "%";
+    img.style.width = (Number(item.size) || base.toppingSize) + "%";
+    img.style.setProperty("--rot", p.rot + "deg");
+    toppingsEl.appendChild(img);
+    return img;
+  }
+  // spot: {x, y} in percent of the base, or null for a free spot.
+  function addTopping(id, spot, quiet) {
+    if (finished && setup.mode === "recipe") return;
+    var item = base.items[id];
+    if (!allowed(item)) return;
+    var p = spot ? clampToArea(spot.x, spot.y) : freeSpot();
+    p.id = id;
+    p.rot = item.spin === false ? 0 : Math.round(Math.random() * 70 - 35);
+    p.el = makeToppingEl(item, p, settings.animation && !quiet);
+    placed.push(p);
+    history.push({ type: "topping" });
+    playSound("plop");
+    afterAdd(item);
+  }
+
+  function afterAdd(item) {
+    refresh();
+    var n = countOf(item.id);
+    var line = recipeLine(item);
+    var words;
+    if (item.kind === "spread") words = fill(cfg.phrases.spread, { item: item });
+    else if (line && n === line.count) words = fill(cfg.phrases.lineDone, { item: item, count: n });
+    else words = fill(cfg.phrases.added, { item: item, count: n });
+    words = cap(words);
+    if (recipeDone()) { tell(words); setTimeout(finish, 900); return; }
+    if (setup.mode === "recipe" && line && lineDone(line)) words += " " + nextRecipeHint();
+    tell(words);
+  }
+
+  function undo() {
+    if (!history.length) { announce("Nothing to undo."); return; }
+    if (finished) { finished = false; party(false); }
+    var h = history.pop();
+    var what;
+    if (h.type === "topping") {
+      var p = placed.pop();
+      if (p) { p.el.remove(); what = base.items[p.id].name; }
+    } else {
+      what = base.items[spreadsOn[h.group]].name;
+      if (h.prev) spreadsOn[h.group] = h.prev; else delete spreadsOn[h.group];
+      drawSpreads(null);
+    }
+    playSound("undo");
+    refresh();
+    tell("Took off the " + what + ".");
+  }
+
+  function finish() {
+    if (finished) return;
+    finished = true;
+    selected = null;
+    refresh();
+    plate.classList.add("is-celebrating");
+    playSound("finish");
+    var line = fill(setup.mode === "recipe" ? cfg.phrases.finishRecipe : cfg.phrases.finishFree);
+    var desc = describe();
+    tell(line + " " + desc, line);
+    $("done-title").textContent = setup.mode === "recipe" ? "Order up!" : "All done!";
+    $("done-desc").textContent = desc;
+    $("btn-keep").hidden = setup.mode === "recipe";
+    party(true);
+    stopScanTimer();
+    setTimeout(function () {
+      if (!finished) return;
+      showPanel("panel-done", null);
+    }, 1200);
+  }
+
+  function party(on) {
+    var box = $("confetti");
+    box.innerHTML = "";
+    plate.classList.toggle("is-celebrating", !!on);
+    if (!on || !settings.animation) return;
+    var colors = ["#e63946", "#ffd60a", "#2a9d8f", "#3a86ff", "#8338ec", "#ff4fa3", "#f4a261"];
+    for (var i = 0; i < 50; i++) {
+      var f = document.createElement("span");
+      f.className = "bit";
+      f.style.left = (Math.random() * 100) + "%";
+      f.style.background = colors[i % colors.length];
+      f.style.animationDuration = (3 + Math.random() * 3) + "s";
+      f.style.animationDelay = (-Math.random() * 4) + "s";
+      f.style.setProperty("--drift", (Math.random() * 120 - 60) + "px");
+      f.style.setProperty("--spin", (Math.random() * 720 - 360) + "deg");
+      box.appendChild(f);
+    }
+  }
+
+  /* ---------- Taps, clicks and keys ---------- */
+  function choose(id, fromKey) {
+    var item = base.items[id];
+    if (item.kind === "spread") { applySpread(id); return; }
+    if (setup.place === "auto" || settings.scanning) { addTopping(id, null); return; }
+    if (selected === id) {
+      selected = null;
+      refresh();
+      tell(cap(item.name) + " put back.");
+      return;
+    }
+    selected = id;
+    playSound("pick");
+    refresh();
+    promptEl.textContent = fill(cfg.phrases.pickTopping, { item: { name: cap(item.name) } });
+    announce(fill(cfg.phrases.pickTopping, { item: { name: cap(item.name) } }));
+    speak(cap(item.name) + ".");
+    if (fromKey) plate.focus();
+  }
+  function onCardClick(id, e) {
+    if (settings.scanning) return; // the switch chooses
+    // Touch and mouse are handled on pointerup (so dragging works). A click with
+    // detail 0 comes from Enter, Space, VoiceOver or ChromeVox.
+    var c = cards[id];
+    if (e.detail !== 0 && c && c.lastTap && Date.now() - c.lastTap < 700) return;
+    ensureAudio();
+    choose(id, e.detail === 0);
+  }
+  function spotFromEvent(e) {
+    var r = plate.getBoundingClientRect();
+    if (!r.width || e.detail === 0 || (!e.clientX && !e.clientY)) return null;
+    return { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 };
+  }
+  plate.addEventListener("click", function (e) {
+    if (settings.scanning || !base) return;
+    ensureAudio();
+    if (selected) { addTopping(selected, spotFromEvent(e)); return; }
+    var line = describe();
+    if (setup.mode === "recipe" && !finished) line += " " + nextRecipeHint();
+    else if (!finished) line += " Choose something to put on it.";
+    tell(line, line);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && selected && !openPanel) { selected = null; refresh(); promptEl.textContent = ""; }
+  });
+  $("btn-undo").addEventListener("click", function () { if (!settings.scanning) { ensureAudio(); undo(); } });
+  $("btn-done").addEventListener("click", function () { if (!settings.scanning) { ensureAudio(); finish(); } });
+  $("recipe-read").addEventListener("click", function () { if (!settings.scanning) readRecipe(); });
+  function readRecipe() {
+    var line = recipeWords();
+    var hint = nextRecipeHint();
+    if (hint) line += " " + hint;
+    tell(line, recipeDone() ? line : hint || line);
+  }
+
+  /* ---------- Drag and drop ----------
+     The topping lifts off its card at the size it will be on the pizza or cake
+     and follows the finger. Let go over the pizza or cake and it goes there. */
+  var drag = null;
+  function onCardPointerDown(id, e) {
+    if (settings.scanning || drag) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    ensureAudio();
+    var el = cards[id];
+    drag = { id: id, el: el, pid: e.pointerId, x0: e.clientX, y0: e.clientY, moving: false, ghost: null };
+    try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    el.addEventListener("pointermove", onDragMove);
+    el.addEventListener("pointerup", onDragEnd);
+    el.addEventListener("pointercancel", onDragCancel);
+  }
+  function overPlate(x, y) {
+    var r = plate.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+  function ghostSize(item) {
+    var r = plate.getBoundingClientRect();
+    if (item.kind === "spread") return Math.max(80, Math.min(r.width * 0.5, 220));
+    return Math.max(56, (Number(item.size) || base.toppingSize) / 100 * r.width);
+  }
+  function onDragMove(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    var dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moving) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      drag.moving = true;
+      var item = base.items[drag.id];
+      var g = document.createElement("img");
+      g.className = "ghost";
+      g.src = item.picture;
+      g.alt = "";
+      g.draggable = false;
+      g.setAttribute("aria-hidden", "true");
+      drag.size = ghostSize(item);
+      g.style.width = drag.size + "px";
+      document.body.appendChild(g);
+      drag.ghost = g;
+      drag.el.classList.add("is-lifted");
+      playSound("pick");
+    }
+    e.preventDefault();
+    // A little above the finger, so the finger does not hide it.
+    var lift = Math.min(drag.size * 0.4, 50);
+    drag.ghost.style.transform = "translate(" + (e.clientX - drag.size / 2) + "px," + (e.clientY - drag.size / 2 - lift) + "px)";
+    drag.lift = lift;
+    plate.classList.toggle("is-over", overPlate(e.clientX, e.clientY - lift));
+  }
+  function endDrag() {
+    var d = drag;
+    drag = null;
+    d.el.removeEventListener("pointermove", onDragMove);
+    d.el.removeEventListener("pointerup", onDragEnd);
+    d.el.removeEventListener("pointercancel", onDragCancel);
+    d.el.classList.remove("is-lifted");
+    if (d.ghost) d.ghost.remove();
+    plate.classList.remove("is-over");
+    return d;
+  }
+  function onDragEnd(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    var d = endDrag();
+    d.el.lastTap = Date.now();
+    if (!d.moving) { choose(d.id, false); return; }
+    var x = e.clientX, y = e.clientY - (d.lift || 0);
+    var item = base.items[d.id];
+    if (!overPlate(x, y)) { announce(cap(item.name) + " went back."); return; }
+    if (item.kind === "spread") { applySpread(d.id); return; }
+    var r = plate.getBoundingClientRect();
+    addTopping(d.id, { x: (x - r.left) / r.width * 100, y: (y - r.top) / r.height * 100 }, true);
+  }
+  function onDragCancel(e) {
+    if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.pid)) return;
+    endDrag();
+  }
+
+  /* ---------- Switch scanning ----------
+     Choosing pizza or cake: the two choices light up.
+     Making: the recipe card, each card, then Undo and All done light up. */
+  var scan = { timer: null, idx: 0 };
+  function scanItems() {
+    if (screen === "pick") return Array.prototype.slice.call($("pick-row").children);
+    var list = [];
+    if (setup.mode === "recipe") list.push($("recipe-read"));
+    list = list.concat(Array.prototype.slice.call(tray.children));
+    if (history.length) list.push($("btn-undo"));
+    if (setup.mode !== "recipe") list.push($("btn-done"));
+    return list;
+  }
+  function clearScanMarks() {
+    Array.prototype.forEach.call(document.querySelectorAll(".scan-on"), function (c) { c.classList.remove("scan-on"); });
+  }
+  function paintScan() {
+    clearScanMarks();
+    if (!settings.scanning || finished) return;
+    var items = scanItems();
+    if (!items.length) return;
+    if (scan.idx >= items.length) scan.idx = 0;
+    items[scan.idx].classList.add("scan-on");
+  }
+  function scanTick() { scan.idx += 1; paintScan(); }
+  function stopScanTimer() { clearInterval(scan.timer); scan.timer = null; paintScan(); }
+  function restartScanTimer() {
+    clearInterval(scan.timer);
+    if (!settings.scanning || finished) return;
+    scan.timer = setInterval(scanTick, Math.max(0.5, Number(settings.scanSeconds) || 2) * 1000);
+  }
+  function startScan() {
+    if (!settings.scanning) return;
+    scan.idx = 0;
+    root.classList.add("scanning");
+    $("scan-hint").hidden = false;
+    paintScan();
+    restartScanTimer();
+  }
+  function stopScan() {
+    clearInterval(scan.timer);
+    scan.timer = null;
+    root.classList.remove("scanning");
+    $("scan-hint").hidden = true;
+    clearScanMarks();
+  }
+  function scanSelect() {
+    ensureAudio();
+    if (finished) { hidePanel(true); newGame(); return; }
+    var items = scanItems();
+    var el = items[Math.min(scan.idx, items.length - 1)];
+    if (!el) return;
+    if (el.dataset.base) { startBase(el.dataset.base); return; }
+    if (el.dataset.id) {
+      choose(el.dataset.id, false);
+      // Stay on the same card, so one more press adds one more.
+      paintScan();
+      restartScanTimer();
+      return;
+    }
+    if (el.id === "btn-undo") { undo(); }
+    else if (el.id === "btn-done") { finish(); return; }
+    else if (el.id === "recipe-read") { readRecipe(); }
+    paintScan();
+    restartScanTimer();
+  }
+  document.addEventListener("keydown", function (e) {
+    if (!settings.scanning) return;
+    if (openPanel && openPanel.id !== "panel-done") return;
+    if (e.key !== " " && e.key !== "Enter" && e.key !== "Spacebar") return;
+    if (e.target.closest && e.target.closest(".actions, .fs-exit")) return; // toolbar buttons still work
+    e.preventDefault();
+    if (!e.repeat) scanSelect();
+  });
+  stage.addEventListener("pointerdown", function (e) {
+    if (!settings.scanning || openPanel) return;
+    e.preventDefault();
+    scanSelect();
+  });
+
+  /* ---------- Panels ---------- */
+  var openPanel = null, returnFocus = null;
+  function showPanel(id, opener) {
+    if (openPanel) hidePanel(true);
+    openPanel = $(id);
+    returnFocus = opener || document.activeElement;
+    openPanel.hidden = false;
+    if (id !== "panel-done") {
+      $("app").setAttribute("aria-hidden", "true");
+      if (settings.scanning) clearInterval(scan.timer);
+    }
+    var target = id === "panel-done" ? $("btn-again") : openPanel.querySelector("h2");
+    setTimeout(function () { target.focus(); }, 30);
+  }
+  function hidePanel(quiet) {
+    if (!openPanel) return;
+    var was = openPanel.id;
+    openPanel.hidden = true;
+    openPanel = null;
+    $("app").removeAttribute("aria-hidden");
+    if (quiet) return;
+    if (was === "panel-setup") applySetupChanges();
+    if (settings.scanning) { restartScanTimer(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+    else if (returnFocus && returnFocus.focus && document.contains(returnFocus)) returnFocus.focus();
+  }
+  document.querySelectorAll(".overlay").forEach(function (ov) {
+    ov.addEventListener("click", function (e) {
+      if (e.target === ov || e.target.closest("[data-close]")) hidePanel();
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!openPanel) return;
+    if (e.key === "Escape") { e.preventDefault(); hidePanel(); return; }
+    if (e.key === "Tab" && openPanel.id !== "panel-done") { // keep focus inside the open panel
+      var items = Array.prototype.filter.call(openPanel.querySelectorAll("button, input, select"), function (x) { return !x.disabled && x.offsetParent !== null; });
+      if (!items.length) return;
+      var first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === openPanel.querySelector("h2"))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+  $("btn-again").addEventListener("click", function () { hidePanel(true); newGame(); firstFocus(); });
+  $("btn-keep").addEventListener("click", function () {
+    hidePanel(true);
+    finished = false;
+    party(false);
+    refresh();
+    promptEl.textContent = "Keep decorating!";
+    if (settings.scanning) { paintScan(); restartScanTimer(); } else firstFocus();
+  });
+  function firstFocus() {
+    if (settings.scanning) return;
+    var first = screen === "pick" ? $("pick-row").firstElementChild : tray.querySelector(".card");
+    if (first) first.focus();
+  }
+
+  // A new pizza or cake: students choose, unless the teacher chose for them.
+  function newGame(quiet) {
+    if (setup.base === "choose") showPick(quiet);
+    else startBase(setup.base, quiet);
+  }
+
+  /* ---------- Teacher setup ---------- */
+  var setupBefore = "";
+  function shareUrl() {
+    var u = location.origin + location.pathname;
+    return u + "?base=" + setup.base +
+      "&mode=" + setup.mode +
+      "&max=" + setup.maxCount +
+      "&kinds=" + setup.kinds +
+      "&spreads=" + (setup.spreads ? 1 : 0) +
+      "&place=" + setup.place +
+      ($("set-lock").checked ? "&lock=1" : "");
+  }
+  function setupChanged() {
+    saveSetup();
+    $("share-link").value = shareUrl();
+    $("copied").textContent = "";
+    $("recipe-setup").hidden = setup.mode !== "recipe";
+  }
+  function bindSetup() {
+    var baseSel = $("set-base"), mode = $("set-mode"), max = $("set-max"), kinds = $("set-kinds"), spreads = $("set-spreads"), place = $("set-place");
+    cfg.bases.forEach(function (b) {
+      var o = document.createElement("option");
+      o.value = b.id;
+      o.textContent = cap(b.name) + " only";
+      baseSel.appendChild(o);
+    });
+    function show() {
+      baseSel.value = setup.base;
+      mode.value = setup.mode;
+      max.value = String(setup.maxCount);
+      kinds.value = String(setup.kinds);
+      spreads.checked = setup.spreads;
+      place.value = setup.place;
+      $("recipe-setup").hidden = setup.mode !== "recipe";
+      $("share-link").value = shareUrl();
+    }
+    baseSel.addEventListener("change", function () { setup.base = baseSel.value; setupChanged(); });
+    mode.addEventListener("change", function () { setup.mode = mode.value; setupChanged(); });
+    max.addEventListener("change", function () { setup.maxCount = Number(max.value); setupChanged(); });
+    kinds.addEventListener("change", function () { setup.kinds = Number(kinds.value); setupChanged(); });
+    spreads.addEventListener("change", function () { setup.spreads = spreads.checked; setupChanged(); });
+    place.addEventListener("change", function () { setup.place = place.value; selected = null; setupChanged(); });
+    $("set-lock").addEventListener("change", function () { $("share-link").value = shareUrl(); });
+    $("btn-copy-link").addEventListener("click", function () {
+      var link = $("share-link");
+      var done = function () { $("copied").textContent = "Link copied."; };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link.value).then(done, function () { link.select(); try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ } });
+      } else { link.select(); try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ } }
+    });
+    $("btn-setup").addEventListener("click", function (e) {
+      setupBefore = JSON.stringify(setup);
+      show();
+      showPanel("panel-setup", e.currentTarget);
+    });
+  }
+  function applySetupChanges() {
+    var before = JSON.parse(setupBefore || "{}");
+    var now = setup;
+    // Only the toppings choice changed: keep the pizza or cake as it is.
+    var same = ["base", "mode", "maxCount", "kinds", "spreads"].every(function (k) { return before[k] === now[k]; });
+    if (!same) newGame(false);
+    else refresh();
+  }
+
+  /* ---------- Settings controls ---------- */
+  function applySettings() {
+    root.classList.toggle("hc", !!settings.highContrast);
+    root.classList.toggle("no-motion", !settings.animation);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = settings.highContrast ? "#000000" : "#14213d";
+  }
+  function bindSettings() {
+    var voice = $("set-voice"), sounds = $("set-sounds"), vol = $("set-volume"), anim = $("set-animation"),
+        hc = $("set-contrast"), scanBox = $("set-scanning"), speed = $("set-scan-speed");
+    voice.checked = !!settings.voice;
+    sounds.checked = !!settings.sounds;
+    vol.value = settings.volume;
+    vol.setAttribute("aria-valuetext", settings.volume + " percent");
+    anim.checked = !!settings.animation;
+    hc.checked = !!settings.highContrast;
+    scanBox.checked = !!settings.scanning;
+    speed.value = String(settings.scanSeconds);
+    if (!speed.value) speed.value = "2";
+    voice.addEventListener("change", function () { settings.voice = voice.checked; saveSettings(); if (voice.checked) speak("Voice on."); else if (synth) synth.cancel(); });
+    sounds.addEventListener("change", function () { settings.sounds = sounds.checked; saveSettings(); playSound("plop"); });
+    vol.addEventListener("input", function () {
+      settings.volume = Number(vol.value);
+      vol.setAttribute("aria-valuetext", vol.value + " percent");
+      saveSettings();
+    });
+    vol.addEventListener("change", function () { playSound("plop"); });
+    anim.addEventListener("change", function () { settings.animation = anim.checked; saveSettings(); applySettings(); if (finished) party(true); });
+    hc.addEventListener("change", function () { settings.highContrast = hc.checked; saveSettings(); applySettings(); });
+    scanBox.addEventListener("change", function () {
+      settings.scanning = scanBox.checked; saveSettings();
+      if (settings.scanning) { selected = null; if (base) refresh(); startScan(); clearInterval(scan.timer); } else { stopScan(); }
+      fit();
+    });
+    speed.addEventListener("change", function () { settings.scanSeconds = Number(speed.value); saveSettings(); });
+  }
+
+  /* ---------- Full screen ---------- */
+  function isStandalone() {
+    return window.navigator.standalone === true ||
+      (window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches ||
+                             window.matchMedia("(display-mode: fullscreen)").matches));
+  }
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    return !!((root.requestFullscreen || root.webkitRequestFullscreen) &&
+              (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+  }
+  function updateFsButton() {
+    var on = !!fsElement();
+    var wasOn = root.classList.contains("is-fullscreen");
+    root.classList.toggle("is-fullscreen", on);
+    $("btn-exit-fs").hidden = !on;
+    $("fullscreen-label").textContent = on ? "Exit full screen" : "Full screen";
+    if (on && !wasOn) {
+      firstFocus();
+      announce("Full screen. To leave, use the Exit full screen button in the top corner.");
+    } else if (!on && wasOn) {
+      $("btn-fullscreen").focus();
+    }
+    fit();
+  }
+  function toggleFullscreen(e) {
+    var btn = e.currentTarget;
+    if (fsElement()) {
+      var exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) { var p = exit.call(document); if (p && p.catch) p.catch(function () {}); }
+      return;
+    }
+    if (!fsSupported()) { showPanel("panel-fullscreen", btn); return; }
+    try {
+      var req = root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen();
+      if (req && req.catch) req.catch(function () { showPanel("panel-fullscreen", btn); });
+    } catch (err) { showPanel("panel-fullscreen", btn); }
+  }
+  document.addEventListener("fullscreenchange", updateFsButton);
+  document.addEventListener("webkitfullscreenchange", updateFsButton);
+
+  /* ---------- Fit everything to the screen ---------- */
+  function fit() {
+    // In full screen, keep the exit button off the game.
+    var exitBtn = $("btn-exit-fs");
+    stage.style.paddingTop = "";
+    if (!exitBtn.hidden) stage.style.paddingTop = (exitBtn.getBoundingClientRect().height + 10) + "px";
+    var w = stage.clientWidth, h = stage.clientHeight;
+    var narrow = w < h * 0.95;
+    if (narrow !== root.classList.contains("narrow")) {
+      root.classList.toggle("narrow", narrow);
+    }
+    layoutTray();
+    // The pizza or cake: a square, as big as fits.
+    var aw = plateArea.clientWidth, ah = plateArea.clientHeight;
+    var size = Math.max(60, Math.min(aw, ah) - 8);
+    plate.style.width = size + "px";
+    plate.style.height = size + "px";
+  }
+
+  /* ---------- Start ---------- */
+  document.title = cfg.title;
+  $("game-title").textContent = cfg.title;
+  cfg.bases.forEach(function (b) {
+    [b.picture].concat(b.spreads.map(function (s) { return s.picture; }), b.toppings.map(function (t) { return t.picture; }))
+      .forEach(function (src) { var i = new Image(); i.src = src; });
+  });
+  if (locked) $("btn-setup").hidden = true;
+
+  applySettings();
+  bindSettings();
+  bindSetup();
+  buildPick();
+  $("btn-new").addEventListener("click", function () { ensureAudio(); hidePanel(true); newGame(false); });
+  $("btn-settings").addEventListener("click", function (e) { showPanel("panel-settings", e.currentTarget); });
+  // Toolbar buttons tapped with a finger should not keep focus, so Space goes to the game.
+  document.querySelectorAll(".actions .btn").forEach(function (b) {
+    b.addEventListener("click", function (e) { if (e.detail > 0 && b.blur && settings.scanning) b.blur(); });
+  });
+  var fsBtn = $("btn-fullscreen");
+  if (isStandalone()) fsBtn.hidden = true;
+  fsBtn.addEventListener("click", toggleFullscreen);
+  $("btn-exit-fs").addEventListener("click", toggleFullscreen);
+  ["pointerdown", "keydown", "touchend"].forEach(function (ev) {
+    document.addEventListener(ev, ensureAudio, { once: true, passive: true });
+  });
+
+  newGame(true);
+  fit();
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
+  window.addEventListener("resize", fit);
+  window.addEventListener("orientationchange", function () { setTimeout(fit, 200); });
+})();

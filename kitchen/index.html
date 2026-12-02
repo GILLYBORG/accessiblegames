@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pizza and Cake Kitchen</title>
+<meta name="description" content="Make a pizza or decorate a cake: add sauce, cheese, frosting, sprinkles and toppings, or follow a recipe card. For touch, keyboard, switch and screen reader users.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<!-- When you change css or js files, change the ?v= number so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261202a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pizza and Cake Kitchen">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<link rel="icon" href="images/icon-192.png" type="image/png">
+</head>
+<body>
+<div class="app" id="app">
+  <!-- The game comes first in the page, so switches, Tab and screen readers reach
+       it straight away. The toolbar is shown on top but comes after. -->
+  <main class="stage" id="stage">
+    <section class="pick" id="pick" aria-labelledby="pick-title" hidden>
+      <h2 class="pick-title" id="pick-title">What do you want to make?</h2>
+      <div class="pick-row" id="pick-row"></div>
+    </section>
+
+    <section class="make" id="make" hidden>
+      <div class="recipe" id="recipe" hidden>
+        <button type="button" class="recipe-read" id="recipe-read">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span>Recipe</span>
+        </button>
+        <ul class="recipe-lines" id="recipe-lines" aria-label="Recipe card"></ul>
+      </div>
+      <p class="prompt" id="prompt" aria-hidden="true"></p>
+      <div class="play" id="play">
+        <div class="tray" id="tray" role="group" aria-label="Things to put on"></div>
+        <div class="board" id="board">
+          <div class="plate-area" id="plate-area">
+            <button type="button" class="plate" id="plate">
+              <img class="plate-base" id="plate-base" src="" alt="" draggable="false">
+              <span class="plate-spreads" id="plate-spreads"></span>
+              <span class="plate-toppings" id="plate-toppings"></span>
+            </button>
+          </div>
+          <div class="board-actions">
+            <button type="button" class="btn" id="btn-undo">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+              <span>Undo</span>
+            </button>
+            <button type="button" class="btn btn-primary" id="btn-done">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>All done</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <p class="scan-hint" id="scan-hint" hidden>Switch scanning is on. Press your switch, Space, or tap anywhere to choose the lit-up one.</p>
+  </main>
+
+  <header class="bar">
+    <div class="bar-text">
+      <h1 id="game-title">Pizza and Cake Kitchen</h1>
+    </div>
+    <div class="actions" id="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-new" aria-label="Make a new pizza or cake">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>New</span>
+      </button>
+      <button type="button" class="btn" id="btn-setup" aria-haspopup="dialog" aria-controls="panel-setup">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5-9 5z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M7 11.5V16c0 1.5 2.2 3 5 3s5-1.5 5-3v-4.5M21 9v6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
+        <span>Teacher setup</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay overlay-win" id="panel-done" role="dialog" aria-modal="true" aria-labelledby="done-title" hidden>
+  <div class="panel panel-win">
+    <h2 id="done-title" tabindex="-1">Order up!</h2>
+    <p class="done-desc" id="done-desc"></p>
+    <div class="win-actions">
+      <button type="button" class="btn btn-primary btn-big" id="btn-again">Make another</button>
+      <button type="button" class="btn btn-big" id="btn-keep">Keep decorating</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-setup" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden>
+  <div class="panel panel-wide">
+    <div class="panel-head">
+      <h2 id="setup-title" tabindex="-1">Teacher setup</h2>
+      <button type="button" class="btn btn-primary" data-close>Start</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="what-title">
+        <h3 id="what-title">What to make</h3>
+        <div class="field">
+          <label for="set-base">Pizza or cake</label>
+          <select id="set-base">
+            <option value="choose">Students choose</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-mode">How to play</label>
+          <select id="set-mode" aria-describedby="mode-desc">
+            <option value="free">Make anything (free play)</option>
+            <option value="recipe">Follow a recipe card</option>
+          </select>
+        </div>
+        <p class="help" id="mode-desc">The recipe card asks for things like "3 mushrooms", for counting and following directions. Things not on the recipe kindly do not go on.</p>
+      </section>
+
+      <section aria-labelledby="recipe-title" id="recipe-setup">
+        <h3 id="recipe-title">Recipe cards</h3>
+        <div class="field">
+          <label for="set-max">Numbers up to</label>
+          <select id="set-max">
+            <option value="3">3</option>
+            <option value="5">5</option>
+            <option value="10">10</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-kinds">Different toppings on each recipe</label>
+          <select id="set-kinds">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-spreads">
+          <input type="checkbox" id="set-spreads">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Recipes also ask for sauce, cheese or frosting</span>
+        </label>
+      </section>
+
+      <section aria-labelledby="play-title">
+        <h3 id="play-title">Putting toppings on</h3>
+        <div class="field">
+          <label for="set-place">Toppings</label>
+          <select id="set-place" aria-describedby="place-desc">
+            <option value="tap">Tap a topping, then tap where it goes (or drag it)</option>
+            <option value="auto">Tap a topping and it goes on by itself (dragging still works)</option>
+          </select>
+        </div>
+        <p class="help" id="place-desc">"By itself" takes the fewest taps. Switch scanning always works this way. Sauce, cheese, frosting and sprinkles always go on with one tap.</p>
+      </section>
+
+      <section aria-labelledby="share-title" class="share">
+        <h3 id="share-title">Share this setup</h3>
+        <p class="help">Students who open this link get the same choices.</p>
+        <label class="toggle" for="set-lock">
+          <input type="checkbox" id="set-lock">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Hide Teacher setup for students who use the link</span>
+        </label>
+        <label class="sr-only" for="share-link">Link to this setup</label>
+        <input type="text" class="share-link" id="share-link" readonly>
+        <div class="row">
+          <button type="button" class="btn btn-primary" id="btn-copy-link">Copy link</button>
+        </div>
+        <p class="copied" id="copied" aria-live="polite"></p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <label class="toggle" for="set-voice">
+        <input type="checkbox" id="set-voice" aria-describedby="voice-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Voice</span>
+      </label>
+      <p class="help" id="voice-desc">Says the names of the toppings, the counting, and the recipe.</p>
+      <label class="toggle" for="set-sounds">
+        <input type="checkbox" id="set-sounds">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Game sounds</span>
+      </label>
+      <div class="field">
+        <label for="set-volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" step="10">
+      </div>
+      <label class="toggle" for="set-animation">
+        <input type="checkbox" id="set-animation" aria-describedby="anim-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Movement effects</span>
+      </label>
+      <p class="help" id="anim-desc">Off: calm mode. No popping, spreading or bouncing.</p>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+      <label class="toggle" for="set-scanning">
+        <input type="checkbox" id="set-scanning" aria-describedby="scan-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Switch scanning</span>
+      </label>
+      <p class="help" id="scan-desc">The buttons light up one at a time. Press a switch, Space or Enter, or tap the screen, to choose the lit-up one. Toppings go on by themselves.</p>
+      <div class="field">
+        <label for="set-scan-speed">Scanning speed</label>
+        <select id="set-scan-speed">
+          <option value="1">1 second per step</option>
+          <option value="1.5">1.5 seconds per step</option>
+          <option value="2">2 seconds per step</option>
+          <option value="3">3 seconds per step</option>
+          <option value="4">4 seconds per step</option>
+          <option value="6">6 seconds per step</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot switch to full screen by itself. On an iPad, add the game to the Home Screen once. It then opens full screen every time.</p>
+      <ol>
+        <li>In Safari, tap the Share button (the square with an arrow).</li>
+        <li>Tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+        <li>Open <strong>Pizza and Cake Kitchen</strong> from the Home Screen.</li>
+      </ol>
+      <p>For a locked-down lesson, turn on <strong>Guided Access</strong> in iPad Settings under Accessibility, then triple-click the top or Home button inside the game.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="js/config.js?v=20261202a"></script>
+<script src="js/game.js?v=20261202a"></script>
+</body>
+</html>

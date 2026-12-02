@@ -1,0 +1,657 @@
+/* Pizza and Cake Kitchen. Layout: toolbar on top, a recipe card (recipe mode),
+   then the things to put on at the left and the pizza or cake at the right.
+   Same palette as the other games; high contrast is pure black, white and yellow. */
+:root {
+  --bg: #e9eef8;
+  --surface: #ffffff;
+  --fg: #0f1d3a;
+  --muted: #3c4a68;
+  --accent: #1e47c2;
+  --accent-fg: #ffffff;
+  --focus: #c2410c;
+  --focus-inner: #ffffff;
+  --tile-edge: #9fb0d4;
+  --card-edge: #7a7a7a;
+  --scan: #c2410c;
+  --glow: #d97706;
+  --overlay: rgba(15, 29, 58, 0.55);
+  --font: "Atkinson Hyperlegible", "Verdana", "Segoe UI", system-ui, sans-serif;
+  --radius: 14px;
+  --gap: clamp(4px, 1.2vmin, 12px);
+  --flip-ms: 450ms;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14213d;
+    --surface: #1f2f55;
+    --fg: #f6f2e7;
+    --muted: #c9d3ea;
+    --accent: #ffd23f;
+    --accent-fg: #14213d;
+    --focus: #ffd23f;
+    --focus-inner: #14213d;
+    --tile-edge: #3d5590;
+    --scan: #ffd23f;
+    --glow: #ffd23f;
+    --overlay: rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14213d;
+  --surface: #1f2f55;
+  --fg: #f6f2e7;
+  --muted: #c9d3ea;
+  --accent: #ffd23f;
+  --accent-fg: #14213d;
+  --focus: #ffd23f;
+  --focus-inner: #14213d;
+  --tile-edge: #3d5590;
+  --scan: #ffd23f;
+  --glow: #ffd23f;
+  --overlay: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+/* High contrast wins over both themes. */
+:root.hc, :root.hc[data-theme] {
+  --bg: #000000;
+  --surface: #000000;
+  --fg: #ffffff;
+  --muted: #ffffff;
+  --accent: #ffff00;
+  --accent-fg: #000000;
+  --focus: #ffff00;
+  --focus-inner: #000000;
+  --tile-edge: #ffffff;
+  --scan: #00ffff;
+  --glow: #ffff00;
+  --overlay: rgba(0, 0, 0, 0.85);
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 18px;
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+.sr-only {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: max(10px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-bottom, 0px));
+  gap: 10px;
+}
+
+/* ---------- Toolbar ---------- */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.bar-text { min-width: 0; }
+h1 {
+  margin: 0;
+  font-size: clamp(1.4rem, 3.2vmin + 0.6rem, 2.2rem);
+  font-weight: 700;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.status {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.status strong { color: var(--fg); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  min-width: 56px;
+  padding: 0 18px;
+  border: 3px solid var(--fg);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.05rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.btn svg { width: 26px; height: 26px; flex: none; }
+.btn-primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn:active { transform: translateY(1px); }
+
+:focus { outline: none; }
+:focus-visible,
+.btn:focus-visible,
+.card:focus-visible,
+.plate:focus-visible,
+.pick-card:focus-visible,
+.recipe-read:focus-visible {
+  outline: 5px solid var(--focus);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--focus-inner);
+}
+
+/* ---------- Full screen: game only, plus one exit button ---------- */
+.is-fullscreen .bar { display: none; }
+.is-fullscreen .app { padding-top: max(12px, env(safe-area-inset-top, 0px)); }
+/* Transparent so it does not distract (SG). A thin halo in the page colour
+   around the text, icon and border keeps it readable on any picture. */
+.fs-exit {
+  position: fixed;
+  z-index: 15;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  background: transparent;
+  color: var(--fg);
+  border-color: var(--fg);
+  text-shadow: 0 0 2px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg);
+  box-shadow: 0 0 0 2px var(--bg), inset 0 0 0 2px var(--bg);
+}
+.fs-exit svg { filter: drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 3px var(--bg)); }
+.fs-exit:focus-visible {
+  outline: 5px solid var(--focus);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px var(--bg), inset 0 0 0 2px var(--bg), 0 0 0 11px var(--focus-inner);
+}
+/* game.js adds top room when the button would cover a square. */
+.is-fullscreen .stage { padding-top: var(--fs-room, 0px); }
+
+/* ---------- Panels ---------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: var(--overlay);
+}
+.panel {
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--surface);
+  color: var(--fg);
+  border: 3px solid var(--fg);
+  border-radius: 18px;
+}
+.panel-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border-bottom: 2px solid var(--tile-edge);
+}
+.panel-head h2 { margin: 0; font-size: 1.5rem; }
+.panel-body { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.prose p, .prose ol { margin: 0; max-width: 60ch; }
+.prose li + li { margin-top: 6px; }
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px; height: 1px;
+}
+.toggle-track {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 36px;
+  border-radius: 18px;
+  border: 3px solid var(--fg);
+  background: var(--bg);
+}
+.toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 3px; left: 3px;
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  background: var(--fg);
+  transition: left 150ms;
+}
+.toggle input:checked + .toggle-track { background: var(--accent); border-color: var(--accent); }
+.toggle input:checked + .toggle-track::after { left: 31px; background: var(--accent-fg); }
+.toggle input:focus-visible + .toggle-track {
+  outline: 5px solid var(--focus);
+  outline-offset: 3px;
+}
+.no-motion .toggle-track::after { transition: none; }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 700; }
+.field select {
+  min-height: 56px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 3px solid var(--fg);
+  border-radius: 12px;
+}
+.field input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.help { margin: -6px 0 0; color: var(--muted); font-size: 0.95rem; }
+
+@media (max-width: 560px) {
+  .btn span { font-size: 0.95rem; }
+  .btn { padding: 0 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toggle-track::after { transition: none; }
+}
+
+
+/* ---------- Layout ---------- */
+.bar { order: -1; }
+.stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.make { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.play {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: clamp(8px, 2vmin, 20px);
+}
+/* Tall, narrow screens (phones, iPad held upright): the pizza on top, cards below. */
+.narrow .play { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.8fr) minmax(0, 1fr); }
+.narrow .board { order: -1; }
+
+.prompt {
+  flex: none;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.15rem, 2.6vmin + 0.4rem, 1.9rem);
+  font-weight: 700;
+  line-height: 1.2;
+  min-height: 1.2em;
+}
+
+/* ---------- Choosing pizza or cake ---------- */
+.pick {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 3vmin, 28px);
+}
+.pick-title { margin: 0; text-align: center; font-size: clamp(1.5rem, 4vmin + 0.4rem, 2.6rem); }
+.pick-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(14px, 4vmin, 40px);
+  width: 100%;
+}
+.pick-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(40vw, 52vh, 360px);
+  padding: clamp(10px, 2vmin, 18px);
+  border: 5px solid var(--card-edge);
+  border-radius: 24px;
+  background: #ffffff;
+  color: #0f1d3a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 160ms;
+}
+.narrow .pick-card { width: min(72vw, 34vh, 360px); }
+.pick-card:hover { border-color: #3a3a3a; transform: translateY(-3px); }
+.pick-pic { width: 100%; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
+.pick-pic img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.pick-name { font-size: clamp(1.4rem, 3.5vmin + 0.5rem, 2.4rem); }
+.no-motion .pick-card { transition: none; transform: none; }
+
+/* ---------- Recipe card ---------- */
+.recipe {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(6px, 1.4vmin, 12px);
+  padding: 6px;
+  border: 3px solid var(--tile-edge);
+  border-radius: 16px;
+  background: #fffaf0;
+  color: #0f1d3a;
+}
+.hc .recipe { background: #000; color: #fff; border-color: #fff; }
+.recipe-read {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 72px;
+  padding: 4px 10px;
+  border: 3px solid currentColor;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.recipe-read svg { width: 30px; height: 30px; }
+.recipe-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(6px, 1.4vmin, 12px);
+}
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border: 3px solid #c9b48a;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f1d3a;
+}
+.hc .line { background: #000; color: #fff; border-color: #fff; }
+.line-pic { grid-row: 1 / 3; width: clamp(40px, 7vmin, 64px); height: clamp(40px, 7vmin, 64px); display: flex; align-items: center; justify-content: center; }
+.line-pic img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.line-text { display: flex; align-items: baseline; gap: 6px; font-weight: 700; font-size: clamp(1rem, 2.2vmin + 0.3rem, 1.5rem); line-height: 1.1; }
+.line-num { font-size: 1.4em; }
+.line.is-spread .line-text { grid-row: 1 / 3; }
+.dots { display: flex; flex-wrap: wrap; gap: 4px; max-width: 10.5em; }
+.dot { width: clamp(12px, 2vmin, 18px); height: clamp(12px, 2vmin, 18px); border-radius: 50%; border: 2.5px solid currentColor; }
+.dot.is-on { background: #1a7f37; border-color: #1a7f37; }
+.hc .dot.is-on { background: #ffff00; border-color: #ffff00; }
+.line.is-done { border-color: #1a7f37; }
+.line.is-done::after {
+  content: "✓";
+  position: absolute;
+  top: -10px; right: -8px;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: #1a7f37;
+  color: #fff;
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 26px;
+  text-align: center;
+}
+
+/* ---------- Things to put on ---------- */
+.tray {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 4), minmax(0, 1fr));
+  gap: clamp(6px, 1.4vmin, 12px);
+  min-height: 0;
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+  border: 4px solid var(--card-edge);
+  border-radius: var(--radius);
+  background: #ffffff; /* cards stay white so the pictures always look the same */
+  color: #0f1d3a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: none; /* lets a finger drag the card */
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 160ms, box-shadow 200ms;
+}
+/* Sauce, cheese, frosting and sprinkles: a soft tint so they read as a different kind. */
+.card.is-spread { background: #fff6e6; }
+.card-pic {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.card-pic img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; -webkit-user-drag: none; }
+.card-name { font-size: clamp(0.8rem, 1.7vmin + 0.25rem, 1.25rem); line-height: 1.1; text-align: center; pointer-events: none; overflow-wrap: anywhere; }
+.card-count {
+  position: absolute;
+  top: -8px; right: -8px;
+  min-width: 32px; height: 32px;
+  padding: 0 6px;
+  border-radius: 16px;
+  background: #1a7f37;
+  color: #ffffff;
+  font-size: 1.1rem;
+  line-height: 32px;
+  text-align: center;
+  pointer-events: none;
+}
+.hc .card-count { background: #ffff00; color: #000; }
+.card:not(.has-count) .card-count { display: none; }
+.card.is-on { border-color: #1a7f37; }
+.card.is-on::after {
+  content: "✓";
+  position: absolute;
+  top: 2px; right: 6px;
+  color: #1a7f37;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.card:hover { border-color: #3a3a3a; }
+.card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent), 0 8px 18px rgba(0, 0, 0, 0.25);
+  transform: translateY(-4px) scale(1.03);
+  z-index: 2;
+}
+.card.is-lifted { border-style: dashed; }
+.card.nudge { animation: nudge 0.5s ease-in-out; }
+@keyframes nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.no-motion .card, .no-motion .card.is-selected { transition: none; transform: none; }
+.no-motion .card.nudge { animation: none; }
+.ghost {
+  position: fixed;
+  left: 0; top: 0;
+  z-index: 30;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.35));
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* ---------- The pizza or cake ---------- */
+.board { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.plate-area {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  border: 3px solid var(--tile-edge);
+  /* A checked tablecloth. */
+  background-color: #fdf3e3;
+  background-image:
+    linear-gradient(45deg, rgba(214, 58, 42, 0.12) 25%, transparent 25%, transparent 75%, rgba(214, 58, 42, 0.12) 75%),
+    linear-gradient(45deg, rgba(214, 58, 42, 0.12) 25%, transparent 25%, transparent 75%, rgba(214, 58, 42, 0.12) 75%);
+  background-size: 64px 64px;
+  background-position: 0 0, 32px 32px;
+  overflow: hidden;
+}
+[data-base="cake"] .plate-area { background-color: #eef6ff; background-image:
+    linear-gradient(45deg, rgba(58, 134, 255, 0.12) 25%, transparent 25%, transparent 75%, rgba(58, 134, 255, 0.12) 75%),
+    linear-gradient(45deg, rgba(58, 134, 255, 0.12) 25%, transparent 25%, transparent 75%, rgba(58, 134, 255, 0.12) 75%); }
+.hc .plate-area, .hc[data-base] .plate-area { background: #000; }
+.plate {
+  position: relative;
+  flex: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.plate-base, .spread, .plate-spreads, .plate-toppings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.plate-base, .spread { object-fit: contain; }
+.plate-toppings { z-index: 20; }
+.topping {
+  position: absolute;
+  height: auto;
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+.topping.arrive { animation: plop 320ms cubic-bezier(.3, .7, .3, 1.4); }
+@keyframes plop { from { opacity: 0; transform: translate(-50%, -80%) rotate(var(--rot, 0deg)) scale(1.4); } to { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(1); } }
+.spread.arrive { animation: spread 600ms ease-out; }
+@keyframes spread { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(75% at 50% 50%); } }
+.no-motion .topping.arrive, .no-motion .spread.arrive { animation: none; }
+.plate.is-ready::before, .plate.is-over::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 5px dashed var(--accent);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 30;
+}
+.plate.is-over::before { border-style: solid; }
+.plate.is-celebrating { animation: hop 0.9s ease-in-out infinite alternate; }
+@keyframes hop { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-3%) rotate(2deg); } }
+.no-motion .plate.is-celebrating { animation: none; }
+.board-actions { flex: none; display: flex; justify-content: center; gap: 12px; }
+.board-actions .btn { min-height: 60px; font-size: 1.15rem; padding: 0 22px; }
+
+/* ---------- Confetti at the end ---------- */
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 12; }
+.bit {
+  position: absolute;
+  top: -5vh;
+  width: 10px; height: 16px;
+  border-radius: 3px;
+  animation: fall linear infinite;
+}
+@keyframes fall { to { transform: translate(var(--drift, 20px), 112vh) rotate(var(--spin, 360deg)); } }
+.no-motion .confetti { display: none; }
+
+/* ---------- Switch scanning ---------- */
+.scan-on { position: relative; z-index: 3; }
+.scan-on::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border: 7px solid var(--scan);
+  border-radius: calc(var(--radius) + 6px);
+  pointer-events: none;
+}
+.pick-card.scan-on::before { border-radius: 30px; }
+.scan-hint { margin: 0; color: var(--muted); font-size: 1rem; text-align: center; }
+
+/* ---------- Finish ---------- */
+.overlay-win { align-items: flex-end; background: transparent; pointer-events: none; }
+/* Wide screens: the message sits over the cards, so the finished pizza stays in view. */
+:root:not(.narrow) .overlay-win { justify-content: flex-start; }
+:root:not(.narrow) .panel-win { width: min(520px, 44%); }
+.panel-win {
+  pointer-events: auto;
+  width: min(520px, 100%);
+  padding: 18px 22px 22px;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.panel-win h2 { margin: 0; font-size: clamp(1.8rem, 4vmin + 0.6rem, 2.6rem); }
+.done-desc { margin: 6px 0 14px; font-size: 1.2rem; }
+.win-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.btn-big { min-height: 64px; font-size: 1.25rem; padding: 0 28px; }
+
+/* ---------- Teacher setup ---------- */
+.panel-wide { width: min(720px, 100%); }
+.panel-body section { display: flex; flex-direction: column; gap: 12px; }
+.panel-body h3 { margin: 6px 0 0; font-size: 1.25rem; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.share-link { width: 100%; min-height: 48px; padding: 0 10px; font: inherit; font-size: 0.9rem; color: var(--fg); background: var(--bg); border: 2px solid var(--tile-edge); border-radius: 10px; }
+.copied { margin: 0; min-height: 1.4em; color: var(--muted); }
