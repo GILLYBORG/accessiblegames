@@ -27,6 +27,10 @@
     }
   });
   var S = blink.settings;
+  function GI() { return blink.gestureInfo(); }
+  function CF() { return blink.config(); }
+  function isMic() { return !!GI().mic; }
+  function watchWord() { return isMic() ? "Listening" : "Watching"; }
   if (S.askWait === undefined) S.askWait = 0;
   if (S.speak === undefined) S.speak = true;
 
@@ -36,14 +40,16 @@
 
   /* ---------- Camera ---------- */
   function onStatus(text, kind) {
-    $("cam-status").textContent = kind === "ready" ? "Watching for a long blink. The camera picture stays on this device and is never saved." : text;
-    $("cam-off-text").textContent = kind === "loading" ? text : kind === "error" ? "Camera not started" : "Camera is off";
+    var dev = isMic() ? "microphone" : "camera", Dev = isMic() ? "Microphone" : "Camera";
+    $("cam-status").textContent = kind === "ready" ? GI().watch + (isMic() ? ". Only the loudness is measured, on this device. Nothing is recorded or saved." : ". The camera picture stays on this device and is never saved.") : text;
+    $("cam-off-text").textContent = kind === "loading" ? text : kind === "error" ? Dev + " not started" : Dev + " is off";
     var on = kind === "ready";
-    $("cam-off").hidden = on;
-    $("btn-camera").textContent = on ? "Stop camera" : kind === "loading" ? "Starting…" : "Start camera";
+    $("cam-off").hidden = on && !isMic();
+    if (on && isMic()) $("cam-off-text").textContent = "Listening (no camera)";
+    $("btn-camera").textContent = on ? "Stop " + dev : kind === "loading" ? "Starting…" : "Start " + dev;
     $("btn-camera").disabled = kind === "loading";
     $("btn-pause").disabled = !on;
-    if (!on) setPill("Camera off", "");
+    if (!on) setPill(Dev + " off", "");
     linkCalVideo();
   }
   function toggleCamera() {
@@ -69,7 +75,7 @@
     if (!blink.isRunning()) return;
     blink.pause(!blink.isPaused());
     $("btn-pause").textContent = blink.isPaused() ? "Carry on watching" : "Pause watching";
-    announce(blink.isPaused() ? "Paused. Blinks are not counted." : "Watching again.");
+    announce(blink.isPaused() ? "Paused. Nothing is counted." : "Watching again.");
   }
 
   /* ---------- Meter ---------- */
@@ -83,8 +89,10 @@
     $("meter-num").textContent = st.face ? pct + "%" : "–";
     $("hold-fill").style.width = Math.round(st.hold * 100) + "%";
     $("hold-fill").classList.toggle("is-blocked", st.phase === "blocked");
-    $("hold-num").textContent = (st.hold * S.hold).toFixed(1) + " of " + S.hold.toFixed(1) + " s";
-    if (st.phase === "off") setPill("Camera off", "");
+    var H = Number(CF().hold) || 0;
+    $("hold-num").textContent = (st.hold * H).toFixed(1) + " of " + H.toFixed(1) + " s";
+    if (st.phase === "off") setPill(isMic() ? "Microphone off" : "Camera off", "");
+    else if (isMic()) setPill(st.phase === "waiting" ? "Not listening while speaking" : st.phase === "paused" ? "Paused" : "Listening", st.phase === "paused" || st.phase === "waiting" ? "warn" : "ok");
     else if (st.phase === "paused") setPill("Paused", "warn");
     else if (!st.face) setPill("Looking for a face", "warn");
     else if (st.moving) setPill("Head moving", "warn");
@@ -105,7 +113,7 @@
     clearTimeout(resultTimer);
     if (asking) return;
     $("result-q").textContent = "";
-    showResult("", "Watching");
+    showResult("", watchWord());
   }
   function timeNow() { return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }); }
   function addLog(entry) {
@@ -133,7 +141,7 @@
     showResult("is-yes", "YES");
     if (partner) { blink.unlockAudio(); if (S.sound) blink.chime(); }
     announce(q ? "Yes. " + q : "Yes");
-    resultTimer = setTimeout(function () { if (!asking) { $("result-q").textContent = ""; showResult("", "Watching"); } }, q ? 6000 : 2500);
+    resultTimer = setTimeout(function () { if (!asking) { $("result-q").textContent = ""; showResult("", watchWord()); } }, q ? 6000 : 2500);
   }
   function gotNotYes(timedOut) {
     if (!timedOut && blink.cancel()) { clearTimeout(resultTimer); }
@@ -141,7 +149,7 @@
     var q = asking;
     stopAskWait();
     asking = null;
-    addLog({ yes: false, q: q, text: timeNow() + " · " + q + " · Not yes" + (timedOut ? " (no blink)" : "") });
+    addLog({ yes: false, q: q, text: timeNow() + " · " + q + " · Not yes" + (timedOut ? " (no answer)" : "") });
     showResult("is-notyes", "Not yes");
     announce("Not yes. " + q);
     clearTimeout(resultTimer);
@@ -218,7 +226,7 @@
     $("btn-cal-closed").disabled = calBusy || !openRes;
   }
   function savedText() {
-    var c = S.calib;
+    var c = CF().calib;
     $("cal-saved").textContent = c && c.at ? "Calibrated " + new Date(c.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + "." : "Not calibrated yet. Typical settings are being used.";
     $("btn-cal-reset").hidden = !c;
   }
@@ -226,12 +234,12 @@
     calBusy = true; calButtons();
     $("cal-msg").textContent = "Starting the camera…";
     ensureCamera().then(function () {
-      $("cal-msg").textContent = "Eyes open, looking at the screen…";
+      $("cal-msg").textContent = GI().rest + "…";
       calProgress(3000);
       return blink.calibrateOpen(3000);
     }).then(function (r) {
       calBusy = false;
-      if (!r.ok) { $("cal-msg").textContent = "The face was not seen clearly. Move the camera so the whole face shows, then try step 1 again."; calButtons(); return; }
+      if (!r.ok) { $("cal-msg").textContent = isMic() ? "That didn't work. Try step 1 again." : "The face was not seen clearly. Move the camera so the whole face shows, then try step 1 again."; calButtons(); return; }
       openRes = r;
       $("step-open").classList.add("done");
       $("cal-msg").textContent = "Step 1 done. Now step 2.";
@@ -247,20 +255,22 @@
     calBusy = true; calButtons();
     var wasPaused = blink.isPaused();
     blink.pause(true); // don't count the calibration blink as a yes
-    $("cal-msg").textContent = "Now a long blink…";
+    $("cal-msg").textContent = "Now " + GI().doIt + "…";
     $("cal-suggest").hidden = true;
     calProgress(8000);
     blink.calibrateClosed(openRes, 8000).then(function (r) {
       calBusy = false;
       blink.pause(wasPaused);
       if (!r.ok) {
-        $("cal-msg").textContent = r.reason === "face" ? "The face was not seen clearly. Try step 2 again." : "The eyes did not look closed for long enough. Try step 2 again, or step 1 first if the camera moved.";
+        $("cal-msg").textContent = r.reason === "face" ? (isMic() ? "That didn't work. Try step 2 again." : "The face was not seen clearly. Try step 2 again.")
+          : blink.gesture() === "blink" ? "The eyes did not look closed for long enough. Try step 2 again, or step 1 first if the camera moved."
+          : "Not enough change from step 1 was seen (" + GI().doIt + "). Try step 2 again with a bigger movement" + (isMic() ? " or a louder sound" : "") + ", or step 1 first if " + (isMic() ? "the room got noisier." : "the camera moved.");
         calButtons(); return;
       }
       blink.applyCalibration(openRes, r);
       $("step-closed").classList.add("done");
       var sug = blink.suggestHold(openRes, r);
-      $("cal-msg").textContent = "Calibrated. Close this and try a long blink. The meter should go past the line.";
+      $("cal-msg").textContent = "Calibrated. Close this and try " + GI().doIt + ". The meter should go past the line.";
       if (sug) showSuggestion(sug);
       savedText(); calButtons();
     });
@@ -268,20 +278,22 @@
   var suggested = null;
   function showSuggestion(sug) {
     suggested = sug;
-    var said = (sug.count > 1 ? "The shortest of their " + sug.count + " long blinks lasted about " : "Their long blink lasted about ") + sug.longBlink.toFixed(1) + " seconds";
-    said += sug.normalMax > 0 ? ", and their ordinary blinks about " + sug.normalMax.toFixed(1) + " seconds. " : ". ";
-    $("cal-suggest-text").textContent = said + "Suggested hold time: " + sug.hold.toFixed(1) + " seconds (now " + S.hold.toFixed(1) + " s).";
+    var bl = blink.gesture() === "blink", H = Number(CF().hold) || 0;
+    var said = bl ? (sug.count > 1 ? "The shortest of their " + sug.count + " long blinks lasted about " : "Their long blink lasted about ") + sug.longBlink.toFixed(1) + " seconds"
+      : (sug.count > 1 ? "The shortest of their " + sug.count + " yeses lasted about " : "Their yes lasted about ") + sug.longBlink.toFixed(1) + " seconds";
+    said += sug.normalMax > 0 ? (bl ? ", and their ordinary blinks about " : ", and small movements at rest about ") + sug.normalMax.toFixed(1) + " seconds. " : ". ";
+    $("cal-suggest-text").textContent = said + "Suggested hold time: " + sug.hold.toFixed(1) + " seconds (now " + H.toFixed(1) + " s).";
     $("btn-cal-use").textContent = "Use " + sug.hold.toFixed(1) + " seconds";
-    $("btn-cal-use").disabled = Math.abs(sug.hold - S.hold) < 0.05;
+    $("btn-cal-use").disabled = Math.abs(sug.hold - H) < 0.05;
     $("cal-suggest").hidden = false;
   }
   function useSuggestion() {
     if (!suggested) return;
-    S.hold = suggested.hold; blink.save();
-    $("set-hold").value = String(S.hold);
+    CF().hold = suggested.hold; blink.save();
+    $("set-hold").value = String(suggested.hold);
     $("set-hold").dispatchEvent(new Event("input"));
     showSuggestion(suggested);
-    $("cal-msg").textContent = "Hold time set to " + S.hold.toFixed(1) + " seconds.";
+    $("cal-msg").textContent = "Hold time set to " + suggested.hold.toFixed(1) + " seconds.";
   }
   function calReset() {
     blink.resetCalibration(); openRes = null;
@@ -309,8 +321,15 @@
     c.addEventListener("change", function () { S[key] = c.checked; blink.save(); if (after) after(); });
   }
   function applyVideo() { $("cam").classList.toggle("no-video", !S.showVideo); }
-  bindRange("set-hold", "hold", "hold-out", function (v) { return v.toFixed(1) + " seconds"; });
-  bindRange("set-sens", "sensitivity", "sens-out", function (v) { return v + " of 10"; });
+  // Hold time and sensitivity belong to the gesture in use.
+  function bindGestureRange(id, key, outId, fmt) {
+    var input = $(id), out = $(outId);
+    var show = function () { out.textContent = fmt(Number(input.value)); };
+    input.addEventListener("input", function () { CF()[key] = Number(input.value); show(); blink.save(); });
+    return function () { input.value = String(CF()[key]); show(); };
+  }
+  var showHold = bindGestureRange("set-hold", "hold", "hold-out", function (v) { return v.toFixed(1) + " seconds"; });
+  var showSens = bindGestureRange("set-sens", "sensitivity", "sens-out", function (v) { return v + " of 10"; });
   bindRange("set-gap", "gap", "gap-out", function (v) { return v.toFixed(1) + " seconds"; });
   bindSel("set-eyes", "eyes"); bindSel("set-guard", "guard"); bindSel("set-wait", "askWait", true);
   bindChk("set-sound", "sound"); bindChk("set-progress", "progressSound"); bindSel("set-check", "check", true); bindChk("set-speak", "speak"); bindChk("set-video", "showVideo", applyVideo);
@@ -334,6 +353,51 @@
   });
   listCameras();
   applyVideo();
+
+  /* ---------- What counts as yes ---------- */
+  var HOLD_HELP = {
+    blink: "A normal blink is about 0.1 to 0.4 seconds. Shorter is less tiring. Make this longer if ordinary blinks are counting as yes, or turn on the \"Yes?\" check below. Calibrate suggests a time from the student's own long blinks.",
+    sound: "How long the sound must last. Make this longer if short noises (a cough, a chair) count as yes. Nothing counts while the page itself is speaking.",
+    other: "How long the movement must be held. Make this longer if everyday movements (talking, a quick smile) count as yes, or turn on the \"Yes?\" check below. Calibrate suggests a time from the student's own movement."
+  };
+  var SENS_HELP = {
+    blink: "Higher: half-closed eyes are enough. Lower: the eyes must be fully shut. The line on the meter moves when you change this.",
+    sound: "Higher: a quieter sound is enough. Lower: the sound must be louder. The line on the meter moves when you change this.",
+    other: "Higher: a smaller movement is enough. Lower: the movement must be bigger. The line on the meter moves when you change this."
+  };
+  function showGesture() {
+    var g = blink.gesture(), I = GI(), kind = g === "blink" ? "blink" : g === "sound" ? "sound" : "other";
+    ["gesture-select", "set-gesture"].forEach(function (id) { $(id).value = g; });
+    $("s-blink").textContent = I.name;
+    $("hold-name").textContent = I.meter;
+    $("meter-name").textContent = I.meter; $("cal-meter-name").textContent = I.meter;
+    $("hold-desc").textContent = HOLD_HELP[kind]; $("sens-desc").textContent = SENS_HELP[kind];
+    $("eyes-wrap").hidden = g !== "blink";
+    $("guard-wrap").hidden = !!(I.head || I.mic);
+    $("progress-label").textContent = g === "blink" ? "Sounds while the eyes are closed" : "Sounds while holding the yes (" + I.meter.toLowerCase() + ")";
+    $("cal1-title").textContent = "1. " + I.rest;
+    $("cal1-setup").textContent = I.mic ? "Put the device where it can hear the student." : "Set up the camera so the whole face is in the picture.";
+    $("cal1-help").textContent = I.restHelp;
+    $("cal2-title").textContent = "2. " + I.doIt.charAt(0).toUpperCase() + I.doIt.slice(1);
+    $("cal2-help").textContent = I.doHelp;
+    $("cam").classList.toggle("is-mic", !!I.mic);
+    if (!asking) showResult("", watchWord());
+    showHold(); showSens(); savedText();
+    openRes = null; $("step-open").classList.remove("done"); $("step-closed").classList.remove("done"); $("cal-suggest").hidden = true;
+    if (!blink.isRunning()) onStatus("", "stopped");
+  }
+  ["gesture-select", "set-gesture"].forEach(function (id) {
+    LongBlink.fillGestureSelect($(id), blink.gesture());
+    $(id).addEventListener("change", function () {
+      blink.setGesture($(id).value);
+      showGesture();
+      announce("Yes is now: " + GI().name);
+    });
+  });
+  // ?gesture=mouth (or brows, smile, puff, pucker, lookUp, nod, turn, sound, blink) chooses what counts as yes.
+  var pg = (location.search.match(/[?&]gesture=([A-Za-z]+)/) || [])[1];
+  if (pg && LongBlink.validGesture(pg)) blink.setGesture(pg);
+  showGesture();
 
   /* ---------- Panels ---------- */
   var openPanel = null, returnFocus = null;

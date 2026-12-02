@@ -6,6 +6,21 @@ only answer yes with a long blink (no blink is not yes).
 
 Live: https://gillyborg.github.io/accessiblegames/blink/ (not on the home page yet)
 
+## Other ways to say yes ("Yes is")
+Beside **Start camera** (and at the top of Settings), **Yes is** chooses what counts as yes:
+a long blink, open and close the mouth, raise the eyebrows, smile, puff the cheeks, purse the lips,
+look up (eyes only), nod, turn the head (either side), or **any sound** (the microphone, no camera).
+Each one is held for its hold time, then let go before the next yes. Each has its own hold time,
+sensitivity and calibration. Link straight to one with `?gesture=mouth` (`brows`, `smile`, `puff`,
+`pucker`, `lookUp`, `nod`, `turn`, `sound`, `blink`). Shape Explorer lists the same choices under
+Settings > Answer with (`../shapes/?answer=smile`).
+
+Not added: tongue out (the face tracking cannot see the tongue) and winking one eye (already
+possible: long blink with Watch set to one eye).
+
+With **Any sound**, only the loudness is measured; nothing is recorded. Nothing counts while the page
+itself is speaking, and the rising tone is off (the microphone would hear it).
+
 ## Using it
 1. **Start camera.** The browser asks for camera permission once.
 2. **Calibrate.** Step 1: eyes open for 3 seconds. Step 2: one or more long-blink yeses within
