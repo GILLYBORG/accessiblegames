@@ -564,6 +564,7 @@ h1 {
   background: transparent;
   cursor: pointer;
   touch-action: none; /* lets a finger drag the toppings on it */
+  isolation: isolate; /* keeps the ring and toppings under Teacher setup and Settings */
 }
 .plate-base, .spread, .plate-spreads, .plate-toppings {
   position: absolute;
