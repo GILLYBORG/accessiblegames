@@ -4,6 +4,14 @@ A calm yes / not yes game about 3D shapes, made for a student whose only reliabl
 
 The game cannot see blinks, so it is **partner-assisted**: the question is shown big and read aloud, the student answers in their own way, and the adult watching presses **Yes** or **Not yes** for them. The student never has to be fast.
 
+## Pick the shape (picture choices, less waiting)
+
+The first game on the menu. A question is shown and read once ("Which one can roll?", "Which shape is a can?", "How many edges does this cube have?"), then 2 to 4 pictures light up one at a time and each name is said. A long blink (camera), a switch press, **Pick this** or a tap picks the lit picture; **Next** (or no answer before the time is up) lights the next one. A long blink counts for the picture that was lit when the eyes closed.
+
+Settings > Picture choices: how many pictures (2, 3 or 4), time on each picture (1 to 10 s, default 3; also used for the games menu), and whether names are said. Links: `?mode=pick&answer=blink&choices=3&scan=3`.
+
+With the camera on, the camera bar sits at the top, just under the toolbar, so the student's eyes stay near the camera.
+
 ## Games
 
 - **Shape quiz**: "Is this a cube?", "Can it roll?", "Does it have 6 faces?"
