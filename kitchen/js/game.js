@@ -43,7 +43,7 @@
     }, userCfg.phrases || {}),
     voiceRate: typeof userCfg.voiceRate === "number" ? userCfg.voiceRate : 0.9,
     startSetup: Object.assign({
-      base: "choose", mode: "free", maxCount: 5, kinds: 2, spreads: true, place: "tap"
+      base: "choose", mode: "free", maxCount: 5, kinds: 2, spreads: true, bake: true, place: "tap"
     }, userCfg.startSetup || {}),
     defaults: Object.assign({
       voice: true, volume: 90, sounds: true, animation: true, highContrast: false,
@@ -91,6 +91,7 @@
       maxCount: [3, 5, 10].indexOf(max) >= 0 ? max : 5,
       kinds: kinds >= 1 && kinds <= 3 ? Math.round(kinds) : 2,
       spreads: s.spreads !== false,
+      bake: s.bake !== false,
       place: s.place === "auto" ? "auto" : "tap"
     };
   }
@@ -111,6 +112,7 @@
         maxCount: q.get("max") || setup.maxCount,
         kinds: q.get("kinds") || setup.kinds,
         spreads: q.get("spreads") !== "0",
+        bake: q.get("bake") !== "0",
         place: q.get("place") || setup.place
       });
     }
@@ -290,6 +292,13 @@
       // Soft and low, never a buzzer.
       tone(440, 0, 0.22, "sine", p * 0.5);
       tone(392, 0.16, 0.3, "sine", p * 0.45);
+    } else if (kind === "tick") {
+      tone(1200, 0, 0.06, "square", p * 0.25);
+    } else if (kind === "ding") {
+      tone(1318.5, 0, 1.6, "sine", p);
+      tone(2637, 0, 0.9, "sine", p * 0.3);
+    } else if (kind === "swoosh") {
+      swish(p);
     } else if (kind === "undo") {
       tone(500, 0, 0.14, "sine", p * 0.6, 300);
     } else if (kind === "finish") {
@@ -378,6 +387,7 @@
     base = null;
     makeEl.hidden = true;
     pickEl.hidden = false;
+    unbake();
     party(false);
     var line = cfg.phrases.choose;
     $("pick-title").textContent = line;
@@ -396,6 +406,7 @@
     moving = null;
     finished = false;
     party(false);
+    unbake();
     spreadsEl.innerHTML = "";
     toppingsEl.innerHTML = "";
     plateBase.src = base.picture;
@@ -708,7 +719,8 @@
 
   function undo() {
     if (!history.length) { announce("Nothing to undo."); return; }
-    if (finished) { finished = false; party(false); }
+    if (baking) return;
+    if (finished) { finished = false; party(false); unbake(); }
     var h = history.pop();
     var what;
     if (moving) moving = null;
@@ -850,7 +862,7 @@
   /* Drag a topping that is on the pizza or cake. Off the edge takes it off. */
   var pdrag = null;
   plate.addEventListener("pointerdown", function (e) {
-    if (settings.scanning || !base || selected || pdrag) return;
+    if (settings.scanning || !base || selected || pdrag || baking || finished) return;
     if (e.button !== undefined && e.button !== 0) return;
     var p = toppingAt(e.clientX, e.clientY);
     if (!p) return;
@@ -904,6 +916,11 @@
     selected = null;
     moving = null;
     refresh();
+    stopScanTimer();
+    bake(celebrate);
+  }
+  function celebrate() {
+    if (!finished) return;
     plate.classList.add("is-celebrating");
     playSound("finish");
     var line = fill(setup.mode === "recipe" ? cfg.phrases.finishRecipe : cfg.phrases.finishFree);
@@ -919,6 +936,68 @@
       if (!finished) return;
       showPanel("panel-done", null);
     }, 1200);
+  }
+
+  /* ---------- Into the oven ----------
+     When the base has an oven (config "oven") and Teacher setup says to bake:
+     the pizza slides into the oven, a glow and a 3-2-1 count, a ding, and it
+     comes out baked (a little more golden). Calm mode skips the movement. */
+  var baking = false;
+  function bake(done) {
+    var oven = base.oven;
+    if (!oven || !oven.picture || !setup.bake) { done(); return; }
+    baking = true;
+    root.classList.add("is-baking");
+    var name = base.name;
+    if (!settings.animation) {
+      tell("Into the oven! 3, 2, 1. Ding! Your " + name + " is baked!", "Baked!");
+      playSound("ding");
+      plate.classList.add("is-baked");
+      setTimeout(function () { baking = false; root.classList.remove("is-baking"); done(); }, 2500);
+      return;
+    }
+    var o = Object.assign({ x: 50, y: 64, w: 44 }, oven.opening || {});
+    var stageEl = document.createElement("div");
+    stageEl.className = "oven-stage";
+    stageEl.setAttribute("aria-hidden", "true");
+    var size = plate.offsetWidth;
+    stageEl.style.width = stageEl.style.height = size + "px";
+    stageEl.innerHTML = '<img class="oven-img" src="' + esc(oven.picture) + '" alt="" draggable="false">' +
+      '<span class="oven-glow" style="left:' + o.x + "%;top:" + o.y + "%;width:" + o.w + '%"></span>' +
+      '<span class="oven-count"></span>';
+    plateArea.appendChild(stageEl);
+    var count = stageEl.querySelector(".oven-count"), glow = stageEl.querySelector(".oven-glow");
+    // Where the pizza goes: the middle of the opening, as wide as the opening.
+    var dx = (o.x - 50) / 100 * size, dy = (o.y - 50) / 100 * size, s = o.w / 100;
+    tell("Into the oven!", "Into the oven!");
+    var steps = [
+      [50, function () { stageEl.classList.add("is-on"); }],
+      [600, function () { plate.classList.add("to-oven"); plate.style.transform = "translate(" + dx + "px," + dy + "px) scale(" + s + "," + (s * 0.45) + ")"; playSound("swoosh"); }],
+      [1000, function () { plate.classList.add("in-oven"); glow.classList.add("is-on"); }],
+      [400, function () { count.textContent = "3"; speak("3"); playSound("tick"); }],
+      [900, function () { count.textContent = "2"; speak("2"); playSound("tick"); }],
+      [900, function () { count.textContent = "1"; speak("1"); playSound("tick"); }],
+      [900, function () { count.textContent = "Ding!"; playSound("ding"); glow.classList.remove("is-on"); plate.classList.add("is-baked"); }],
+      [700, function () { plate.classList.remove("in-oven"); plate.style.transform = ""; }],
+      [1000, function () { stageEl.classList.remove("is-on"); tell("Your " + name + " is baked!", "Baked!"); }],
+      [500, function () {
+        stageEl.remove();
+        plate.classList.remove("to-oven");
+        baking = false;
+        root.classList.remove("is-baking");
+        done();
+      }]
+    ];
+    var t = 0;
+    steps.forEach(function (st) { t += st[0]; setTimeout(function () { if (baking || st === steps[steps.length - 1]) st[1](); }, t); });
+  }
+  function unbake() {
+    plate.classList.remove("is-baked", "to-oven", "in-oven");
+    plate.style.transform = "";
+    var old = plateArea.querySelector(".oven-stage");
+    if (old) old.remove();
+    baking = false;
+    root.classList.remove("is-baking");
   }
 
   function party(on) {
@@ -942,6 +1021,7 @@
 
   /* ---------- Taps, clicks and keys ---------- */
   function choose(id, fromKey) {
+    if (baking) return;
     var item = base.items[id];
     if (moving) endMove(true);
     if (item.kind === "spread") { applySpread(id); return; }
@@ -975,7 +1055,7 @@
     return { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 };
   }
   plate.addEventListener("click", function (e) {
-    if (settings.scanning || !base) return;
+    if (settings.scanning || !base || baking) return;
     if (plate.skipClick) { var sk = plate.skipClick; plate.skipClick = 0; if (Date.now() - sk < 400) return; }
     ensureAudio();
     if (selected) { addTopping(selected, spotFromEvent(e)); return; }
@@ -1142,6 +1222,7 @@
   }
   function scanSelect() {
     ensureAudio();
+    if (baking) return;
     if (finished) { hidePanel(true); newGame(); return; }
     var items = scanItems();
     var el = items[Math.min(scan.idx, items.length - 1)];
@@ -1229,6 +1310,7 @@
     hidePanel(true);
     finished = false;
     party(false);
+    unbake();
     refresh();
     promptEl.textContent = "Keep decorating!";
     if (settings.scanning) { paintScan(); restartScanTimer(); } else firstFocus();
@@ -1388,6 +1470,8 @@
     base.groups.forEach(function (g) { if (spreadsOn[g]) layers.push(base.items[spreadsOn[g]].picture); });
     var tops = Array.prototype.map.call(toppingsEl.children, function (el) { return el.kitchenSpot; }).filter(Boolean);
     if (base.depth) tops.sort(function (a, b) { return a.y - b.y; });
+    var baked = plate.classList.contains("is-baked");
+    if (baked && "filter" in x) x.filter = "sepia(0.3) saturate(1.25) brightness(0.96)";
     return Promise.all(layers.map(loadImg)).then(function (imgs) {
       imgs.forEach(function (i) { if (i) x.drawImage(i, 0, 0, S, S); });
       return Promise.all(tops.map(function (p) { return loadImg(base.items[p.id].picture); }));
@@ -1435,6 +1519,7 @@
       "&max=" + setup.maxCount +
       "&kinds=" + setup.kinds +
       "&spreads=" + (setup.spreads ? 1 : 0) +
+      "&bake=" + (setup.bake ? 1 : 0) +
       "&place=" + setup.place +
       ($("set-lock").checked ? "&lock=1" : "");
   }
@@ -1458,6 +1543,7 @@
       max.value = String(setup.maxCount);
       kinds.value = String(setup.kinds);
       spreads.checked = setup.spreads;
+      $("set-bake").checked = setup.bake;
       place.value = setup.place;
       $("recipe-setup").hidden = setup.mode !== "recipe";
       $("share-link").value = shareUrl();
@@ -1467,6 +1553,7 @@
     max.addEventListener("change", function () { setup.maxCount = Number(max.value); setupChanged(); });
     kinds.addEventListener("change", function () { setup.kinds = Number(kinds.value); setupChanged(); });
     spreads.addEventListener("change", function () { setup.spreads = spreads.checked; setupChanged(); });
+    $("set-bake").addEventListener("change", function () { setup.bake = $("set-bake").checked; setupChanged(); });
     place.addEventListener("change", function () { setup.place = place.value; selected = null; setupChanged(); });
     $("set-lock").addEventListener("change", function () { $("share-link").value = shareUrl(); });
     $("btn-copy-link").addEventListener("click", function () {
@@ -1592,7 +1679,7 @@
   document.title = cfg.title;
   $("game-title").textContent = cfg.title;
   cfg.bases.forEach(function (b) {
-    [b.picture].concat(b.spreads.map(function (s) { return s.picture; }), b.toppings.map(function (t) { return t.picture; }))
+    (b.oven && b.oven.picture ? [b.oven.picture, b.picture] : [b.picture]).concat(b.spreads.map(function (s) { return s.picture; }), b.toppings.map(function (t) { return t.picture; }))
       .forEach(function (src) { var i = new Image(); i.src = src; });
   });
   if (locked) $("btn-setup").hidden = true;
