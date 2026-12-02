@@ -366,7 +366,7 @@
     var spots = item.wear ? [null] : (item.spots && item.spots.length ? item.spots : [{ x: 50, y: 50, w: 40 }]);
     spots.forEach(function (s) {
       var img = document.createElement("img");
-      img.className = "wear" + (s ? "" : " is-full") + (s && s.flip ? " flip" : "") + (animate ? " arrive" : "");
+      img.className = "wear" + (s ? "" : " is-full") + (s && s.flip ? " flip" : "") + (s && s.upsideDown ? " upside" : "") + (animate ? " arrive" : "");
       img.src = item.wear || item.picture;
       img.alt = "";
       img.draggable = false;
@@ -543,6 +543,7 @@
       img.alt = "";
       img.draggable = false;
       img.flip = !!(s && s.flip);
+      img.upside = !!(s && s.upsideDown);
       img.w = Math.max(72, Math.min(sizes[i].w, window.innerWidth * 0.45));
       img.style.width = img.w + "px";
       g.appendChild(img);
@@ -553,11 +554,12 @@
   function imgH(img) {
     return img.naturalWidth ? img.w * img.naturalHeight / img.naturalWidth : img.w;
   }
-  function place(img, cx, cy, w, scale) {
+  // landing: turn it the way it sits on the child (mittens hang upside down).
+  function place(img, cx, cy, w, scale, landing) {
     var h = img.naturalWidth ? w * img.naturalHeight / img.naturalWidth : w;
     img.style.width = w + "px";
     img.style.transform = "translate(" + (cx - w / 2) + "px," + (cy - h / 2) + "px)" +
-      (scale ? " scale(" + scale + ")" : "") + (img.flip ? " scaleX(-1)" : "");
+      (scale ? " scale(" + scale + ")" : "") + (img.flip ? " scaleX(-1)" : "") + (landing && img.upside ? " scaleY(-1)" : "");
   }
   // Pieces held under the finger (a pair sits side by side), a little above it
   // so the finger does not hide them.
@@ -572,13 +574,13 @@
       left += img.w + gap;
     });
   }
-  function glide(ghost, to, done) {
+  function glide(ghost, to, done, landing) {
     // to: one {cx, cy, w} per piece. Calm mode: no movement, straight there.
     if (!settings.animation) { done(); return; }
     flying = true;
     Array.prototype.forEach.call(ghost.children, function (img, i) {
       img.style.transition = "transform 380ms cubic-bezier(.3,.7,.3,1), width 380ms cubic-bezier(.3,.7,.3,1), opacity 380ms";
-      place(img, to[i].cx, to[i].cy, to[i].w);
+      place(img, to[i].cx, to[i].cy, to[i].w, 0, landing);
     });
     var ended = false;
     var end = function () { if (ended) return; ended = true; flying = false; done(); };
@@ -656,7 +658,7 @@
         attempt(d.id, true);
         d.ghost.remove();
         d.el.classList.remove("is-lifted");
-      });
+      }, true);
     } else {
       attempt(d.id);
       floatBack(d);

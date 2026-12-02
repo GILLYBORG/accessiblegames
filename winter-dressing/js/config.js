@@ -13,7 +13,8 @@
  *              mirrored (one mitten picture makes a pair of mittens).
  *   spots    - where the picture goes on the child, in percent of the child
  *              picture: x and y are the middle of the item, w is its width.
- *              Add "flip: true" to mirror it. Mittens have two spots, one per hand.
+ *              Add "flip: true" to mirror it, and "upsideDown: true" to turn it over
+ *              (the mittens hang from the wrists). Mittens have two spots, one per hand.
  *   wear     - (optional) a picture the same size as the child picture with the
  *              item drawn exactly where it sits. If you add one, it is used
  *              instead of spots.
@@ -48,7 +49,7 @@ window.GAME_CONFIG = {
       spots: [{ x: 52, y: 30, w: 44 }], layer: 4 },
     { id: "mittens", name: "mittens", plural: true, pair: true,
       picture: "images/mitten.png",
-      spots: [{ x: 9, y: 58, w: 22 }, { x: 91, y: 58, w: 22, flip: true }], layer: 6 }
+      spots: [{ x: 9, y: 58, w: 22, upsideDown: true }, { x: 91, y: 58, w: 22, flip: true, upsideDown: true }], layer: 6 }
   ],
 
   // What the computer voice says. {item} is the clothing name, {first} is what
