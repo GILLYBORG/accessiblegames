@@ -664,7 +664,7 @@
   }
   function makeToppingEl(item, p, animate) {
     var img = document.createElement("img");
-    img.className = "topping" + (animate ? " arrive" : "");
+    img.className = "topping" + (item.stand ? " stand" : "") + (animate ? " arrive" : "");
     img.src = item.picture;
     img.alt = "";
     img.draggable = false;
@@ -672,6 +672,7 @@
     img.style.top = p.y + "%";
     img.style.width = (Number(item.size) || base.toppingSize) + "%";
     img.style.setProperty("--rot", p.rot + "deg");
+    if (base.depth) img.style.zIndex = String(Math.round(p.y * 10));
     toppingsEl.appendChild(img);
     return img;
   }
@@ -744,6 +745,7 @@
     p.x = x; p.y = y;
     p.el.style.left = x + "%";
     p.el.style.top = y + "%";
+    if (base.depth) p.el.style.zIndex = String(Math.round(y * 10));
   }
   function whichOf(p) {
     var same = placed.filter(function (q) { return q.id === p.id; });
@@ -813,7 +815,7 @@
     var r = plate.getBoundingClientRect();
     for (var i = placed.length - 1; i >= 0; i--) {
       var p = placed[i], er = p.el.getBoundingClientRect();
-      var cx = r.left + p.x / 100 * r.width, cy = r.top + p.y / 100 * r.height;
+      var cx = er.left + er.width / 2, cy = er.top + er.height / 2;
       var rad = Math.max(er.width, er.height) / 2 + 4;
       if (Math.hypot(clientX - cx, clientY - cy) <= rad) return p;
     }
@@ -1385,6 +1387,7 @@
     var layers = [base.picture];
     base.groups.forEach(function (g) { if (spreadsOn[g]) layers.push(base.items[spreadsOn[g]].picture); });
     var tops = Array.prototype.map.call(toppingsEl.children, function (el) { return el.kitchenSpot; }).filter(Boolean);
+    if (base.depth) tops.sort(function (a, b) { return a.y - b.y; });
     return Promise.all(layers.map(loadImg)).then(function (imgs) {
       imgs.forEach(function (i) { if (i) x.drawImage(i, 0, 0, S, S); });
       return Promise.all(tops.map(function (p) { return loadImg(base.items[p.id].picture); }));
@@ -1397,7 +1400,7 @@
         x.save();
         x.translate(p.x / 100 * S, p.y / 100 * S);
         x.rotate((p.rot || 0) * Math.PI / 180);
-        x.drawImage(i, -w / 2, -h / 2, w, h);
+        x.drawImage(i, -w / 2, item.stand ? -h * 0.92 : -h / 2, w, h);
         x.restore();
       });
       return c.toDataURL("image/png");
