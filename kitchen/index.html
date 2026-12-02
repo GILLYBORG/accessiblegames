@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <!-- When you change css or js files, change the ?v= number so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261202e">
+<link rel="stylesheet" href="css/style.css?v=20261202f">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -118,6 +118,10 @@
   <div class="panel panel-win">
     <h2 id="done-title" tabindex="-1">Order up!</h2>
     <p class="done-desc" id="done-desc"></p>
+    <div class="field print-name-field">
+      <label for="print-name-input">Name for the printout (you can leave this empty)</label>
+      <input type="text" id="print-name-input" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false">
+    </div>
     <div class="win-actions">
       <button type="button" class="btn btn-primary btn-big" id="btn-again">Make another</button>
       <button type="button" class="btn btn-big" id="btn-print">
@@ -170,7 +174,7 @@
   <h1 id="print-title">My pizza</h1>
   <img id="print-img" src="" alt="">
   <p id="print-desc"></p>
-  <p class="print-name">Made by ______________________</p>
+  <p class="print-name" id="print-name">Made by ______________________</p>
 </div>
 
 <div class="overlay" id="panel-setup" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden>
@@ -327,7 +331,7 @@
 </div>
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
-<script src="js/config.js?v=20261202e"></script>
-<script src="js/game.js?v=20261202e"></script>
+<script src="js/config.js?v=20261202f"></script>
+<script src="js/game.js?v=20261202f"></script>
 </body>
 </html>

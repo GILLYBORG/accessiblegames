@@ -685,6 +685,9 @@ h1 {
 
 /* ---------- Print my pizza or cake ---------- */
 .win-actions .btn svg { width: 28px; height: 28px; }
+.print-name-field { margin: 0 0 14px; text-align: left; }
+.print-name-field input { min-height: 56px; padding: 0 12px; font: inherit; color: var(--fg); background: var(--bg); border: 3px solid var(--fg); border-radius: 12px; }
+.print-name-field label { font-size: 0.95rem; }
 .print-sheet { display: none; }
 @media print {
   @page { margin: 12mm; }
