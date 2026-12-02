@@ -33,7 +33,7 @@ window.GAME_CONFIG = {
   clothes: [
     { id: "snow-pants", name: "snow pants", plural: true,
       picture: "images/snow-pants.png",
-      spots: [{ x: 51, y: 63, w: 60 }], layer: 1 },
+      spots: [{ x: 51, y: 58, w: 62 }], layer: 1 },
     { id: "boots", name: "boots", plural: true,
       picture: "images/boots.png",
       spots: [{ x: 50, y: 89, w: 80 }], layer: 2 },
