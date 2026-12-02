@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <!-- When you change css or js files, change the ?v= number so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261202d">
+<link rel="stylesheet" href="css/style.css?v=20261202e">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -120,9 +120,57 @@
     <p class="done-desc" id="done-desc"></p>
     <div class="win-actions">
       <button type="button" class="btn btn-primary btn-big" id="btn-again">Make another</button>
+      <button type="button" class="btn btn-big" id="btn-print">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>
+        <span id="print-label">Print my pizza</span>
+      </button>
       <button type="button" class="btn btn-big" id="btn-keep">Keep decorating</button>
     </div>
   </div>
+</div>
+
+<div class="overlay" id="panel-own" role="dialog" aria-modal="true" aria-labelledby="own-title" hidden>
+  <div class="panel panel-wide">
+    <div class="panel-head">
+      <h2 id="own-title" tabindex="-1">Add your own topping</h2>
+      <button type="button" class="btn" data-close>Cancel</button>
+    </div>
+    <div class="panel-body">
+      <p class="help-top">Draw a topping on paper and take a photo of it, or choose a picture. It becomes a new topping card. Pictures are never uploaded, and they are gone when this page is closed or refreshed.</p>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-own-choose">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2.3"/></svg>
+          <span>Take a photo or choose a picture</span>
+        </button>
+        <input type="file" id="own-input" accept="image/*" hidden>
+      </div>
+      <div class="own-preview" id="own-preview" hidden>
+        <div class="own-pic"><img id="own-img" src="" alt="Your topping"></div>
+        <div class="own-fields">
+          <label class="toggle" for="own-paper">
+            <input type="checkbox" id="own-paper" checked>
+            <span class="toggle-track" aria-hidden="true"></span>
+            <span class="toggle-text">Remove the white paper</span>
+          </label>
+          <div class="field">
+            <label for="own-name">What is it called? (you can leave this empty)</label>
+            <input type="text" id="own-name" maxlength="30" autocomplete="off">
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn-primary" id="btn-own-add">Add it</button>
+          </div>
+        </div>
+      </div>
+      <p class="help" id="own-status" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+
+<div class="print-sheet" id="print-sheet" aria-hidden="true">
+  <h1 id="print-title">My pizza</h1>
+  <img id="print-img" src="" alt="">
+  <p id="print-desc"></p>
+  <p class="print-name">Made by ______________________</p>
 </div>
 
 <div class="overlay" id="panel-setup" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden>
@@ -279,7 +327,7 @@
 </div>
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
-<script src="js/config.js?v=20261202d"></script>
-<script src="js/game.js?v=20261202d"></script>
+<script src="js/config.js?v=20261202e"></script>
+<script src="js/game.js?v=20261202e"></script>
 </body>
 </html>

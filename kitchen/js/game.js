@@ -324,6 +324,8 @@
   var recipe = [];         // recipe lines: { item, count } (count 0 for spreads)
   var finished = false;
   var cards = {};          // item id -> card element
+  var own = [];            // toppings students added ("Add your own"), in memory only
+  function allToppings() { return base.toppings.concat(own); }
 
   function countOf(id) {
     var n = 0;
@@ -345,7 +347,7 @@
   function contents() {
     var words = [];
     base.groups.forEach(function (g) { if (spreadsOn[g]) words.push(base.items[spreadsOn[g]].name); });
-    base.toppings.forEach(function (t) {
+    allToppings().forEach(function (t) {
       var n = countOf(t.id);
       if (n) words.push(n + " " + things(t, n));
     });
@@ -450,7 +452,7 @@
   function buildTray() {
     tray.innerHTML = "";
     cards = {};
-    base.spreads.concat(base.toppings).forEach(function (item) {
+    base.spreads.concat(allToppings()).forEach(function (item) {
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "card" + (item.kind === "spread" ? " is-spread" : "");
@@ -463,11 +465,19 @@
       tray.appendChild(btn);
       cards[item.id] = btn;
     });
+    // "Add your own": a drawing becomes a new topping card.
+    var add = document.createElement("button");
+    add.type = "button";
+    add.className = "card card-add";
+    add.id = "btn-own";
+    add.innerHTML = '<span class="card-pic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></span><span class="card-name">Add your own</span>';
+    add.addEventListener("click", function (e) { if (!settings.scanning) openOwn(e.currentTarget); });
+    tray.appendChild(add);
     layoutTray();
   }
   function layoutTray() {
     if (!base) return;
-    var n = base.spreads.length + base.toppings.length;
+    var n = base.spreads.length + base.toppings.length + own.length + 1;
     var narrow = root.classList.contains("narrow");
     var cols = narrow ? Math.min(Math.ceil(n / 2), stage.clientWidth < 560 ? 4 : 6) : (n > 9 ? 3 : 2);
     tray.style.setProperty("--cols", cols);
@@ -513,7 +523,7 @@
 
   function updateCards() {
     if (!base) return;
-    base.spreads.concat(base.toppings).forEach(function (item) {
+    base.spreads.concat(allToppings()).forEach(function (item) {
       var c = cards[item.id];
       if (!c) return;
       var label = cap(item.name);
@@ -674,6 +684,7 @@
     p.id = id;
     p.rot = item.spin === false ? 0 : Math.round(Math.random() * 70 - 35);
     p.el = makeToppingEl(item, p, settings.animation && !quiet);
+    p.el.kitchenSpot = p;
     placed.push(p);
     history.push({ type: "topping", p: p });
     playSound("plop");
@@ -899,6 +910,7 @@
     $("done-title").textContent = setup.mode === "recipe" ? "Order up!" : "All done!";
     $("done-desc").textContent = desc;
     $("btn-keep").hidden = setup.mode === "recipe";
+    $("print-label").textContent = "Print my " + base.name;
     party(true);
     stopScanTimer();
     setTimeout(function () {
@@ -1087,7 +1099,7 @@
     if (moving) return Array.prototype.slice.call($("move-tools").children);
     var list = [];
     if (setup.mode === "recipe") list.push($("recipe-read"));
-    list = list.concat(Array.prototype.slice.call(tray.children));
+    list = list.concat(Array.prototype.slice.call(tray.children).filter(function (c) { return c.id !== "btn-own"; }));
     if (history.length) list.push($("btn-undo"));
     if (placed.length) list.push($("btn-move"));
     if (setup.mode !== "recipe") list.push($("btn-done"));
@@ -1229,6 +1241,180 @@
     if (setup.base === "choose") showPick(quiet);
     else startBase(setup.base, quiet);
   }
+
+  /* ---------- Add your own topping ----------
+     A photo of a drawing (or any picture) becomes a new topping card. It is kept
+     only in this page's memory: it is never uploaded or saved, and it is gone
+     after a refresh. "Remove the white paper" clears the paper around the drawing. */
+  var ownSrc = null;      // the picture as chosen
+  var ownOut = null;      // the finished topping picture (data URL)
+  function openOwn(opener) {
+    ownSrc = null; ownOut = null;
+    $("own-preview").hidden = true;
+    $("own-status").textContent = "";
+    $("own-name").value = "";
+    $("own-input").value = "";
+    showPanel("panel-own", opener);
+  }
+  $("btn-own-choose").addEventListener("click", function () { $("own-input").click(); });
+  $("own-input").addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    $("own-status").textContent = "Getting your picture ready...";
+    var url = URL.createObjectURL(f);
+    var img = new Image();
+    img.onload = function () {
+      ownSrc = img;
+      makeOwn();
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () { $("own-status").textContent = "That picture didn't open. Try another one."; URL.revokeObjectURL(url); };
+    img.src = url;
+  });
+  $("own-paper").addEventListener("change", function () { if (ownSrc) makeOwn(); });
+  function makeOwn() {
+    var S = 400, img = ownSrc;
+    var scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+    var w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
+    var c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    var x = c.getContext("2d");
+    x.drawImage(img, 0, 0, w, h);
+    var data = x.getImageData(0, 0, w, h), d = data.data;
+    if ($("own-paper").checked) clearPaper(d, w, h);
+    x.putImageData(data, 0, 0);
+    // Crop to the drawing, then put it in the middle of a 400 x 400 square.
+    var b = bounds(d, w, h);
+    var out = document.createElement("canvas");
+    out.width = S; out.height = S;
+    var o = out.getContext("2d");
+    var bw = b.r - b.l + 1, bh = b.b - b.t + 1, k = (S * 0.92) / Math.max(bw, bh);
+    o.drawImage(c, b.l, b.t, bw, bh, (S - bw * k) / 2, (S - bh * k) / 2, bw * k, bh * k);
+    ownOut = out.toDataURL("image/png");
+    $("own-img").src = ownOut;
+    $("own-preview").hidden = false;
+    $("own-status").textContent = "";
+    $("own-name").focus();
+  }
+  // The paper: light pixels joined to the edge of the photo, a bit like the paper's colour.
+  function clearPaper(d, w, h) {
+    var r = 0, g = 0, bl = 0, n = 0, i;
+    function sample(px) { r += d[px * 4]; g += d[px * 4 + 1]; bl += d[px * 4 + 2]; n++; }
+    for (i = 0; i < w; i++) { sample(i); sample((h - 1) * w + i); }
+    for (i = 0; i < h; i++) { sample(i * w); sample(i * w + w - 1); }
+    r /= n; g /= n; bl /= n;
+    var light = (r + g + bl) / 3;
+    function isPaper(px) {
+      var a = px * 4;
+      if (d[a + 3] < 20) return true;
+      var dr = d[a] - r, dg = d[a + 1] - g, db = d[a + 2] - bl;
+      var near = dr * dr + dg * dg + db * db < 70 * 70;
+      var brightEnough = (d[a] + d[a + 1] + d[a + 2]) / 3 > light - 55;
+      var grey = Math.max(d[a], d[a + 1], d[a + 2]) - Math.min(d[a], d[a + 1], d[a + 2]) < 40;
+      return near || (brightEnough && grey);
+    }
+    var seen = new Uint8Array(w * h), stack = [];
+    for (i = 0; i < w; i++) { stack.push(i, (h - 1) * w + i); }
+    for (i = 0; i < h; i++) { stack.push(i * w, i * w + w - 1); }
+    while (stack.length) {
+      var px = stack.pop();
+      if (seen[px]) continue;
+      seen[px] = 1;
+      if (!isPaper(px)) continue;
+      d[px * 4 + 3] = 0;
+      var px0 = px % w, py = (px - px0) / w;
+      if (px0 > 0) stack.push(px - 1);
+      if (px0 < w - 1) stack.push(px + 1);
+      if (py > 0) stack.push(px - w);
+      if (py < h - 1) stack.push(px + w);
+    }
+  }
+  function bounds(d, w, h) {
+    var l = w, t = h, r = -1, b = -1;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      if (d[(y * w + x) * 4 + 3] > 20) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+    }
+    if (r < 0) return { l: 0, t: 0, r: w - 1, b: h - 1 };
+    return { l: l, t: t, r: r, b: b };
+  }
+  // A best guess for a typed name: "berry" -> "berries", "potato" -> "potatoes".
+  function pluralOf(word) {
+    if (/s$/i.test(word)) return word;
+    if (/(x|ch|sh|[^aeiou]o)$/i.test(word)) return word + "es";
+    if (/[^aeiou]y$/i.test(word)) return word.slice(0, -1) + "ies";
+    return word + "s";
+  }
+  $("btn-own-add").addEventListener("click", function () {
+    if (!ownOut) return;
+    var num = own.length + 1;
+    var typed = $("own-name").value.trim().replace(/\s+/g, " ");
+    var item = {
+      id: "own-" + num,
+      name: typed || "my topping " + num,
+      plural: typed ? pluralOf(typed) : "my topping " + num + "s",
+      picture: ownOut,
+      kind: "topping",
+      own: true
+    };
+    own.push(item);
+    cfg.bases.forEach(function (b) { b.items[item.id] = item; });
+    hidePanel(true);
+    buildTray();
+    refresh();
+    fit();
+    tell(cap(item.name) + " is a new topping!");
+    if (cards[item.id]) cards[item.id].focus();
+  });
+
+  /* ---------- Print my pizza or cake ----------
+     Draws the finished pizza or cake into one picture and prints it on its own page. */
+  function loadImg(src) {
+    return new Promise(function (ok) {
+      var i = new Image();
+      i.onload = function () { ok(i); };
+      i.onerror = function () { ok(null); };
+      i.src = src;
+    });
+  }
+  function drawCreation() {
+    var S = 1000;
+    var c = document.createElement("canvas");
+    c.width = S; c.height = S;
+    var x = c.getContext("2d");
+    var layers = [base.picture];
+    base.groups.forEach(function (g) { if (spreadsOn[g]) layers.push(base.items[spreadsOn[g]].picture); });
+    var tops = Array.prototype.map.call(toppingsEl.children, function (el) { return el.kitchenSpot; }).filter(Boolean);
+    return Promise.all(layers.map(loadImg)).then(function (imgs) {
+      imgs.forEach(function (i) { if (i) x.drawImage(i, 0, 0, S, S); });
+      return Promise.all(tops.map(function (p) { return loadImg(base.items[p.id].picture); }));
+    }).then(function (imgs) {
+      imgs.forEach(function (i, n) {
+        if (!i) return;
+        var p = tops[n], item = base.items[p.id];
+        var w = (Number(item.size) || base.toppingSize) / 100 * S;
+        var h = i.naturalWidth ? w * i.naturalHeight / i.naturalWidth : w;
+        x.save();
+        x.translate(p.x / 100 * S, p.y / 100 * S);
+        x.rotate((p.rot || 0) * Math.PI / 180);
+        x.drawImage(i, -w / 2, -h / 2, w, h);
+        x.restore();
+      });
+      return c.toDataURL("image/png");
+    });
+  }
+  $("btn-print").addEventListener("click", function () {
+    ensureAudio();
+    $("print-title").textContent = "My " + base.name;
+    $("print-desc").textContent = describe().replace(/^Your /, "My ");
+    drawCreation().then(function (url) {
+      var img = $("print-img");
+      img.onload = function () {
+        img.onload = null;
+        setTimeout(function () { try { window.print(); } catch (e) { /* ignore */ } }, 50);
+      };
+      img.src = url;
+    });
+  });
 
   /* ---------- Teacher setup ---------- */
   var setupBefore = "";
