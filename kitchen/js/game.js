@@ -423,6 +423,7 @@
     spreadsEl.innerHTML = "";
     toppingsEl.innerHTML = "";
     plateBase.src = base.picture;
+    preloadOven();
     pickEl.hidden = true;
     makeEl.hidden = false;
     root.dataset.base = base.id;
@@ -956,6 +957,27 @@
      the pizza slides into the oven, a glow and a 3-2-1 count, a ding, and it
      comes out baked (a little more golden). Calm mode skips the movement. */
   var baking = false;
+  // Load the oven picture early (when the pizza starts), so it is ready at the end.
+  // Without this, on a slow connection the pizza shrank into an oven that wasn't there yet.
+  var ovenPics = {};
+  function preloadOven() {
+    var src = base && base.oven && base.oven.picture;
+    if (!src || ovenPics[src]) return;
+    var i = new Image();
+    i.decoding = "async";
+    i.src = src;
+    ovenPics[src] = i;
+  }
+  // Calls go() once the oven picture is ready (or after at most "wait" ms).
+  function whenOvenReady(src, wait, go) {
+    var i = ovenPics[src], called = false;
+    function once() { if (!called) { called = true; go(); } }
+    if (!i) { preloadOven(); i = ovenPics[src]; }
+    if (!i || (i.complete && i.naturalWidth)) { once(); return; }
+    i.addEventListener("load", once);
+    i.addEventListener("error", once);
+    setTimeout(once, wait);
+  }
   function bake(done) {
     var oven = base.oven;
     if (!oven || !oven.picture || !setup.bake) { done(); return; }
@@ -1002,8 +1024,11 @@
         done();
       }]
     ];
-    var t = 0;
-    steps.forEach(function (st) { t += st[0]; setTimeout(function () { if (baking || st === steps[steps.length - 1]) st[1](); }, t); });
+    whenOvenReady(oven.picture, 4000, function () {
+      if (!baking) return;
+      var t = 0;
+      steps.forEach(function (st) { t += st[0]; setTimeout(function () { if (baking || st === steps[steps.length - 1]) st[1](); }, t); });
+    });
   }
   // A soft flicker and a few rising sparks over the fire in the oven picture.
   function fireHtml(f, size) {
