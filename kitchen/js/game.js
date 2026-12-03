@@ -496,7 +496,7 @@
     add.className = "card card-add";
     add.id = "btn-own";
     add.innerHTML = '<span class="card-pic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></span><span class="card-name">Add your own</span>';
-    add.addEventListener("click", function (e) { if (!settings.scanning) openOwn(e.currentTarget); });
+    add.addEventListener("click", function (e) { openOwn(e.currentTarget); });
     tray.appendChild(add);
     layoutTray();
   }
@@ -1235,7 +1235,7 @@
     if (moving) return Array.prototype.slice.call($("move-tools").children);
     var list = [];
     if (setup.mode === "recipe") list.push($("recipe-read"));
-    list = list.concat(Array.prototype.slice.call(tray.children).filter(function (c) { return c.id !== "btn-own"; }));
+    list = list.concat(Array.prototype.slice.call(tray.children)); // includes "Add your own"
     if (history.length) list.push($("btn-undo"));
     if (placed.length) list.push($("btn-move"));
     if (setup.mode !== "recipe") list.push($("btn-done"));
@@ -1307,6 +1307,7 @@
       restartScanTimer();
       return;
     }
+    if (el.id === "btn-own") { stopScanTimer(); openOwn(el); return; }
     if (el.id === "btn-move") { startMove(placed[placed.length - 1], "arrows"); scan.idx = 1; paintScan(); restartScanTimer(); return; }
     if (el.id === "btn-undo") { undo(); }
     else if (el.id === "btn-done") { finish(); return; }
@@ -1325,6 +1326,8 @@
   });
   stage.addEventListener("pointerdown", function (e) {
     if (!settings.scanning || openPanel) return;
+    // A grown-up can still tap "Add your own" directly while scanning is on.
+    if (e.target.closest && e.target.closest("#btn-own")) return;
     e.preventDefault();
     scanSelect();
   });
@@ -1513,7 +1516,8 @@
     refresh();
     fit();
     tell(cap(item.name) + " is a new topping!");
-    if (cards[item.id]) cards[item.id].focus();
+    if (settings.scanning) { paintScan(); restartScanTimer(); }
+    else if (cards[item.id]) cards[item.id].focus();
   });
 
   /* ---------- Print my pizza or cake ----------
