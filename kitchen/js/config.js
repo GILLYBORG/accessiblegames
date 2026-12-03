@@ -34,7 +34,7 @@ window.GAME_CONFIG = {
 
   // Change this (for example to today's date) after saving new pictures, so
   // iPads and Chromebooks show the new pictures instead of old saved copies.
-  imageVersion: "20261203b",
+  imageVersion: "20261203c",
 
   bases: [
     {
