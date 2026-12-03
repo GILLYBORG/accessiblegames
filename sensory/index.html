@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261201a">
+<link rel="stylesheet" href="css/style.css?v=20261203a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -84,6 +84,40 @@
       <button type="button" class="btn" data-close>Done</button>
     </div>
     <div class="panel-body">
+      <section class="set-group" data-for="bongo" aria-labelledby="set-bongo-title">
+        <h3 id="set-bongo-title">Bongo Drums</h3>
+        <div class="field">
+          <label for="set-bongo-mode">Game</label>
+          <select id="set-bongo-mode" aria-describedby="bongo-desc">
+            <option value="jam">Bongo Jam: tap a drum, see a splash</option>
+            <option value="band">Play-along band: the music plays while you drum</option>
+            <option value="roll">Drumroll: hold down, let go for a crash</option>
+            <option value="animals">Dancing animals: drum and they dance</option>
+            <option value="echo">Echo game: copy the monster</option>
+          </select>
+        </div>
+        <p class="help" id="bongo-desc">Changes straight away, even in the middle of playing.</p>
+        <div class="field">
+          <label for="set-bongo-switch">A switch press plays</label>
+          <select id="set-bongo-switch">
+            <option value="turns">The drums in turn (big, small, big...)</option>
+            <option value="both">Both drums together</option>
+            <option value="two">Two switches: Space is the big drum, Enter the small drum</option>
+          </select>
+        </div>
+      </section>
+      <section class="set-group" data-for="snow" aria-labelledby="set-snow-title">
+        <h3 id="set-snow-title">Snow Globe</h3>
+        <div class="field">
+          <label for="set-snow-sound">Sound</label>
+          <select id="set-snow-sound">
+            <option value="wind">Wind</option>
+            <option value="music">Wind and music box</option>
+            <option value="bells">Wind and sleigh bells</option>
+          </select>
+        </div>
+      </section>
+      <h3 class="set-all" id="set-all-title">For every activity</h3>
       <label class="toggle" for="set-sound">
         <input type="checkbox" id="set-sound">
         <span class="toggle-track" aria-hidden="true"></span>
@@ -130,22 +164,24 @@
         </select>
       </div>
       <p class="help" id="gap-desc">Helps when a hand tremor presses the switch twice by accident.</p>
-      <label class="toggle" for="set-scan">
-        <input type="checkbox" id="set-scan" aria-describedby="scan-desc">
-        <span class="toggle-track" aria-hidden="true"></span>
-        <span class="toggle-text">Switch scanning on the menu</span>
-      </label>
-      <p class="help" id="scan-desc">The activities light up one at a time. Press a switch, Space or Enter to choose the lit one. Inside an activity, every switch press makes something happen.</p>
-      <div class="field">
-        <label for="set-scan-speed">Scanning speed</label>
-        <select id="set-scan-speed">
-          <option value="1">1 second per step</option>
-          <option value="1.5">1.5 seconds per step</option>
-          <option value="2">2 seconds per step</option>
-          <option value="3">3 seconds per step</option>
-          <option value="4">4 seconds per step</option>
-          <option value="6">6 seconds per step</option>
-        </select>
+      <div class="set-group set-plain" data-for="menu">
+        <label class="toggle" for="set-scan">
+          <input type="checkbox" id="set-scan" aria-describedby="scan-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Switch scanning on the menu</span>
+        </label>
+        <p class="help" id="scan-desc">The activities light up one at a time. Press a switch, Space or Enter to choose the lit one. Inside an activity, every switch press makes something happen.</p>
+        <div class="field">
+          <label for="set-scan-speed">Scanning speed</label>
+          <select id="set-scan-speed">
+            <option value="1">1 second per step</option>
+            <option value="1.5">1.5 seconds per step</option>
+            <option value="2">2 seconds per step</option>
+            <option value="3">3 seconds per step</option>
+            <option value="4">4 seconds per step</option>
+            <option value="6">6 seconds per step</option>
+          </select>
+        </div>
       </div>
       <div class="field">
         <label for="set-hold">Hold the switch to go back to the Sensory Room</label>
@@ -154,33 +190,6 @@
           <option value="2">Hold for 2 seconds</option>
           <option value="3">Hold for 3 seconds</option>
           <option value="5">Hold for 5 seconds</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="set-bongo-mode">Bongo Drums game</label>
-        <select id="set-bongo-mode" aria-describedby="bongo-desc">
-          <option value="jam">Bongo Jam: tap a drum, see a splash</option>
-          <option value="band">Play-along band: the music plays while you drum</option>
-          <option value="roll">Drumroll: hold down, let go for a crash</option>
-          <option value="animals">Dancing animals: drum and they dance</option>
-          <option value="echo">Echo game: copy the monster</option>
-        </select>
-      </div>
-      <p class="help" id="bongo-desc">Changes straight away, even in the middle of playing.</p>
-      <div class="field">
-        <label for="set-bongo-switch">Bongo Drums: a switch press plays</label>
-        <select id="set-bongo-switch">
-          <option value="turns">The drums in turn (big, small, big...)</option>
-          <option value="both">Both drums together</option>
-          <option value="two">Two switches: Space is the big drum, Enter the small drum</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="set-snow-sound">Snow Globe sound</label>
-        <select id="set-snow-sound">
-          <option value="wind">Wind</option>
-          <option value="music">Wind and music box</option>
-          <option value="bells">Wind and sleigh bells</option>
         </select>
       </div>
       <section class="lock-box" aria-labelledby="lock-title">
@@ -273,6 +282,6 @@
 <script src="../shared/face-switch.js?v=20261203a"></script>
 <script src="js/config.js?v=20261201a"></script>
 <script src="js/pictures.js?v=20261128p"></script>
-<script src="js/game.js?v=20261201a"></script>
+<script src="js/game.js?v=20261203a"></script>
 </body>
 </html>
