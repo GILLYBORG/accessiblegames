@@ -470,8 +470,12 @@
     scanCards.forEach(function (c) { c.classList.remove("is-scan"); });
   }
   function scanStep() {
+    if (window.FaceSwitch && FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    lightCard((scanIndex + 1) % scanCards.length);
+  }
+  function lightCard(i) {
     if (scanIndex >= 0 && scanCards[scanIndex]) scanCards[scanIndex].classList.remove("is-scan");
-    scanIndex = (scanIndex + 1) % scanCards.length;
+    scanIndex = i;
     var c = scanCards[scanIndex];
     c.classList.add("is-scan");
     try { c.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) { c.scrollIntoView(false); }
@@ -482,9 +486,18 @@
     if (!settings.scan || phase !== "picker" || openPanel) return;
     scanCards = Array.prototype.slice.call(document.querySelectorAll("#ready .video-card, #recent-list .video-card"));
     if (!scanCards.length) return;
-    scanStep();
+    lightCard(0);
     scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
   }
+  // Face or sound switch: Forward, Back and Select move through the videos (shared/face-switch.js).
+  // While a video is on, every movement is a switch press.
+  if (window.FaceSwitch) FaceSwitch.setScanner({
+    items: function () { return scanTimer && phase === "picker" && !openPanel ? scanCards : []; },
+    index: function () { return scanIndex; },
+    go: function (i) { lightCard(i); },
+    select: function () { if (scanCards[scanIndex]) scanCards[scanIndex].click(); },
+    resume: function () { clearInterval(scanTimer); if (settings.scan && phase === "picker" && !openPanel) scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000); }
+  });
   var btnScan = $("btn-scan");
   function showScanButton() {
     btnScan.setAttribute("aria-pressed", settings.scan ? "true" : "false");

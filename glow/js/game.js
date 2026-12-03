@@ -692,17 +692,30 @@
     cards.forEach(function (c) { c.classList.remove("is-scan"); });
   }
   function scanStep() {
-    if (scanIndex >= 0) cards[scanIndex].classList.remove("is-scan");
-    scanIndex = (scanIndex + 1) % cards.length;
+    if (window.FaceSwitch && FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    lightCard((scanIndex + 1) % cards.length);
+  }
+  function lightCard(i) {
+    if (scanIndex >= 0 && cards[scanIndex]) cards[scanIndex].classList.remove("is-scan");
+    scanIndex = i;
     cards[scanIndex].classList.add("is-scan");
     speak(cards[scanIndex].querySelector("strong").textContent);
   }
   function startScan() {
     stopScan();
     if (!settings.scan || mode || openPanel) return;
-    scanStep();
+    lightCard(0);
     scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
   }
+  // Face or sound switch: Forward, Back and Select move through the games menu (shared/face-switch.js).
+  // In a game every movement is a switch press.
+  if (window.FaceSwitch) FaceSwitch.setScanner({
+    items: function () { return settings.scan && scanTimer && !mode && !openPanel ? cards : []; },
+    index: function () { return scanIndex; },
+    go: function (i) { lightCard(i); },
+    select: function () { if (cards[scanIndex]) cards[scanIndex].click(); },
+    resume: function () { clearInterval(scanTimer); if (settings.scan && !mode && !openPanel) scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000); }
+  });
   cards.forEach(function (c) {
     c.addEventListener("click", function () { unlockAudio(); startMode(c.getAttribute("data-mode")); });
   });

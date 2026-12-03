@@ -297,7 +297,7 @@
   </button>
 </div>
 
-<script src="shared/face-switch.js?v=20261203a"></script>
+<script src="shared/face-switch.js?v=20261203b"></script>
 <script>
 (function () {
   "use strict";
@@ -369,8 +369,12 @@
     scanIndex = -1;
   }
   function scanStep() {
+    if (window.FaceSwitch && FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    lightCard((scanIndex + 1) % cards.length);
+  }
+  function lightCard(i) {
     if (cards[scanIndex]) cards[scanIndex].classList.remove("is-scan");
-    scanIndex = (scanIndex + 1) % cards.length;
+    scanIndex = i;
     var c = cards[scanIndex];
     c.classList.add("is-scan");
     c.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -379,9 +383,17 @@
   function startScan() {
     stopScan();
     if (!settings.scan || document.hidden) return;
-    scanStep();
+    lightCard(0);
     scanTimer = setInterval(scanStep, settings.speed * 1000);
   }
+  // Face or sound switch: Forward, Back and Select move through the games (shared/face-switch.js).
+  if (window.FaceSwitch) FaceSwitch.setScanner({
+    items: function () { return settings.scan && scanTimer && !qrOpen && !opening ? cards : []; },
+    index: function () { return scanIndex; },
+    go: function (i) { lightCard(i); },
+    select: function () { if (cards[scanIndex]) openCard(cards[scanIndex]); },
+    resume: function () { clearInterval(scanTimer); if (settings.scan && !document.hidden) scanTimer = setInterval(scanStep, settings.speed * 1000); }
+  });
   btnScan.addEventListener("click", function () {
     settings.scan = !settings.scan; save(); showScan();
     announce(settings.scan ? "Switch scanning on. Press your switch when your game lights up." : "Switch scanning off.");
@@ -402,7 +414,7 @@
   var btnFace = document.getElementById("btn-face");
   function showFace() {
     var on = window.FaceSwitch ? FaceSwitch.active() : "";
-    document.getElementById("face-state").textContent = on ? FaceSwitch.name(on).replace(/ \(.*\)$/, "") : "Off";
+    document.getElementById("face-state").textContent = on ? FaceSwitch.label() : "Off";
   }
   if (window.FaceSwitch) {
     if (FaceSwitch.active()) { settings.scan = true; writeMenuScan(true); }
@@ -410,7 +422,7 @@
     FaceSwitch.onChange(function (g) {
       showFace();
       if (g && !settings.scan) { settings.scan = true; save(); showScan(); }
-      announce(g ? "Face or sound switch on: " + FaceSwitch.name(g) + ". Switch scanning is on." : "Face or sound switch off.");
+      announce(g ? "Face or sound switch on: " + FaceSwitch.label() + ". Switch scanning is on." : "Face or sound switch off.");
       if (g) setTimeout(startScan, 1200);
     });
   } else btnFace.hidden = true;

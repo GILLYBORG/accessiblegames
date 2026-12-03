@@ -433,6 +433,7 @@
     });
   }
   function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
     if (scan.phase === "row") {
       scan.row = (scan.row + 1) % cfg.rows;
     } else {
@@ -470,6 +471,15 @@
     fitBoard();
   }
   function pauseScan() { clearInterval(scan.timer); scan.timer = null; }
+  // Face or sound switch, Move and pick (shared/face-switch.js): Forward and Back go square by square
+  // (no rows), Select opens the lit square. With one movement the rows and squares light up as before.
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () { return window.FaceSwitch.mode() === "step" && settings.scanning && !openPanel ? tiles : []; },
+    index: function () { return scan.phase === "cell" ? scan.row * cfg.columns + scan.col : -1; },
+    go: function (i) { var rc = rowCol(i); scan.phase = "cell"; scan.row = rc.r; scan.col = rc.c; paintScan(); },
+    select: function () { scan.phase = "cell"; scanSelect(); },
+    resume: function () { restartScanTimer(); }
+  });
   function scanSelect() {
     ensureAudio();
     if (state.busy) return;

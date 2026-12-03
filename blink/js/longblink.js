@@ -36,7 +36,8 @@
        onLog: function (text) {},          // hear what the camera is doing (for finding problems)
        listening: function () { return true; }, // false while the game can't take an answer
        onCameras: function (list, inUseId) {}, // the cameras changed (plugged in, unplugged, named after permission)
-       pageSound: function () { return false; } // "Any sound": true while the page plays its own sound (not counted)
+       pageSound: function () { return false; }, // "Any sound": true while the page plays its own sound (not counted)
+       onMeasure: function (m, t) {}         // every tracked frame's measurement (give it to other.feed(m, t))
      });
      blink.start();    // must follow a tap the first time on iPad (camera permission)
      blink.pause(true); blink.stop();
@@ -94,6 +95,7 @@
     mouth: { open: 0.02, closed: 0.45 }, brows: { open: 0.08, closed: 0.6 }, smile: { open: 0.04, closed: 0.6 },
     pucker: { open: 0.05, closed: 0.6 },
     nod: { open: 0, closed: 20 }, turn: { open: 0, closed: 32 }, // degrees away from the usual head position
+    turnL: { open: 0, closed: 32 }, turnR: { open: 0, closed: 32 },
     sound: { open: 0.22, closed: 0.55 } // loudness: 0 = -60 dB .. 1 = 0 dB
   };
 
@@ -122,11 +124,17 @@
               rest: "Head still, looking at the screen", restHelp: "Ask the student to keep their head still, looking at the screen.", doIt: "a nod", doHelp: "Ask the student to nod: head down, then back up. Two or three nods are best." },
     turn:   { name: "Turn the head to the side", ask: "Turn your head", meter: "Head turned", watch: "Watching for a head turn", release: "Waiting for the head to turn back", hold: 0.4, minHold: 0.2, minRange: 12, head: "yaw", sens: 3,
               rest: "Head still, looking at the screen", restHelp: "Ask the student to keep their head still, looking at the screen.", doIt: "a head turn", doHelp: "Ask the student to turn their head to one side, then back. Either side counts." },
+    // One side only (for a game moved with two head turns: right = forward, left = back). "Left" and
+    // "right" are the student's own. The side comes from where the nose moves in the camera picture.
+    turnL:  { name: "Turn the head left", ask: "Turn your head left", meter: "Head turned left", watch: "Watching for a head turn left", release: "Waiting for the head to turn back", hold: 0.4, minHold: 0.2, minRange: 12, head: "yaw", side: "L", sens: 3,
+              rest: "Head still, looking at the screen", restHelp: "Ask the student to keep their head still, looking at the screen.", doIt: "a head turn to the left", doHelp: "Ask the student to turn their head to their left, then back to the middle." },
+    turnR:  { name: "Turn the head right", ask: "Turn your head right", meter: "Head turned right", watch: "Watching for a head turn right", release: "Waiting for the head to turn back", hold: 0.4, minHold: 0.2, minRange: 12, head: "yaw", side: "R", sens: 3,
+              rest: "Head still, looking at the screen", restHelp: "Ask the student to keep their head still, looking at the screen.", doIt: "a head turn to the right", doHelp: "Ask the student to turn their head to their right, then back to the middle." },
     // Not the camera: the microphone. Any sound (voice, hum, a tap) loud enough for the hold time.
     sound:  { name: "Any sound (microphone, no camera)", ask: "Make a sound", meter: "Sound", watch: "Listening for a sound", release: "Waiting for quiet", hold: 0.3, minHold: 0.1, minRange: 0.08, mic: true,
               rest: "Quiet", restHelp: "Keep the room as quiet as it usually is during the game (no one talking) for 3 seconds.", doIt: "a sound", doHelp: "Ask the student to make their sound (voice, hum, tap) two or three times, with quiet in between.", short: "Short sound" }
   };
-  var GESTURE_ORDER = ["blink", "mouth", "brows", "smile", "pucker", "nod", "turn", "sound"];
+  var GESTURE_ORDER = ["blink", "mouth", "brows", "smile", "pucker", "nod", "turn", "turnL", "turnR", "sound"];
   function validGesture(g) { return g && Object.prototype.hasOwnProperty.call(GESTURES, g) ? g : ""; }
   // The hold time, sensitivity and calibration for one gesture (inside settings s).
   function gestureConfig(s, g) {
@@ -161,6 +169,16 @@
   function ear(lm, c1, c2, t1, b1, t2, b2) {
     var w = dist(lm[c1], lm[c2]); if (!w) return NaN;
     return (dist(lm[t1], lm[b1]) + dist(lm[t2], lm[b2])) / (2 * w);
+  }
+  // A one-side head turn: the degrees turned, or 0 when the head turned the other way. In the camera
+  // picture (not mirrored) the student's right is on the left, so turning to their right moves the
+  // nose to the left (nose offset goes down).
+  function sideTurn(pose, base, side) {
+    if (!(pose && base && isFinite(base.yaw))) return 0;
+    var d = Math.abs(pose.yaw - base.yaw);
+    var n = Number(pose.nose), n0 = isFinite(Number(base.nose)) ? Number(base.nose) : 0;
+    if (!isFinite(n)) return 0;
+    return (side === "R" ? n < n0 : n > n0) ? d : 0;
   }
   function poseFrom(matrix) {
     if (!matrix || !matrix.data || matrix.data.length < 16) return null;
@@ -199,6 +217,8 @@
     if (mirror === false) aLeft = !aLeft;
     var earLeftScreen = aLeft ? eB : eA, earRightScreen = aLeft ? eA : eB;
     var w = dist(lm[234], lm[454]) || 0.0001;
+    var pose = poseFrom(res.facialTransformationMatrixes && res.facialTransformationMatrixes[0]);
+    if (pose) pose.nose = (lm[1].x - (lm[234].x + lm[454].x) / 2) / w; // nose left (-) or right (+) of the face middle
     return {
       blend: (bl + br) / 2,
       earL: earLeftScreen, earR: earRightScreen,
@@ -208,7 +228,7 @@
       smile: (sh("mouthSmileLeft") + sh("mouthSmileRight")) / 2,
       pucker: sh("mouthPucker"),
       cx: lm[1].x, cy: lm[1].y, w: w,
-      pose: poseFrom(res.facialTransformationMatrixes && res.facialTransformationMatrixes[0])
+      pose: pose
     };
   }
 
@@ -325,6 +345,7 @@
     function headValue(pose, base) {
       var ax = G().head;
       if (!(pose && base && isFinite(base[ax]))) return 0;
+      if (G().side) return sideTurn(pose, base, G().side);
       var d = pose[ax] - base[ax], dir = ax === "pitch" && C().calib && C().calib.dir;
       return dir ? Math.max(0, d * dir) : Math.abs(d); // a calibrated nod only counts in its own direction
     }
@@ -361,7 +382,8 @@
         poseBaseAt = t;
         poseBase = poseHist.length >= 12 ? {
           yaw: median(poseHist.map(function (e) { return e.p.yaw; })),
-          pitch: median(poseHist.map(function (e) { return e.p.pitch; }))
+          pitch: median(poseHist.map(function (e) { return e.p.pitch; })),
+          nose: median(poseHist.map(function (e) { return isFinite(e.p.nose) ? e.p.nose : 0; }))
         } : null;
       }
       return poseBase;
@@ -666,8 +688,11 @@
         st.detectMs = Math.round(detectMs);
       }
       // A problem in one frame (for example with a sound) must never stop the camera watching.
-      try { step(measure(res, settings.mirror), t); } catch (e) { reportOnce(e); }
+      var mm = null;
+      try { mm = measure(res, settings.mirror); step(mm, t); } catch (e) { reportOnce(e); }
       try { if (opts.onUpdate) opts.onUpdate(st); } catch (e) { reportOnce(e); }
+      // Other detectors can watch for other movements on the same camera (see feed below).
+      if (opts.onMeasure) { try { opts.onMeasure(mm && settled ? Object.assign({}, mm) : null, t); } catch (e) { reportOnce(e); } }
     }
 
     /* ---- Keeping the camera going ----
@@ -1006,7 +1031,7 @@
       return list.map(function (e) {
         if (!e.m) return e;
         var m = Object.assign({}, e.m), ax = G().head;
-        m[gesture] = m.pose && pose ? Math.abs(m.pose[ax] - pose[ax]) : 0; // both ways while calibrating
+        m[gesture] = !(m.pose && pose) ? 0 : G().side ? sideTurn(m.pose, pose, G().side) : Math.abs(m.pose[ax] - pose[ax]); // both ways while calibrating (one side for turnL / turnR)
         return { m: m, t: e.t };
       });
     }
@@ -1021,7 +1046,7 @@
         var res = {
           ok: true, gesture: gesture, frames: list,
           blend: pick("blend", 0.3), earL: pick("earL", 0.7), earR: pick("earR", 0.7),
-          pose: poses.length ? { yaw: median(poses.map(function (p) { return p.yaw; })), pitch: median(poses.map(function (p) { return p.pitch; })), roll: median(poses.map(function (p) { return p.roll; })) } : null
+          pose: poses.length ? { yaw: median(poses.map(function (p) { return p.yaw; })), pitch: median(poses.map(function (p) { return p.pitch; })), roll: median(poses.map(function (p) { return p.roll; })), nose: median(poses.map(function (p) { return isFinite(p.nose) ? p.nose : 0; })) } : null
         };
         if (gesture !== "blink") {
           if (isHead()) { if (!res.pose) return { ok: false, reason: "face" }; res[gesture] = 0; res.frames = fromPose(list, res.pose); }
@@ -1294,7 +1319,9 @@
           return useCamera(n.deviceId).then(function () { return n; });
         });
       },
-      // For testing without a camera: feed one measurement (or null for no face).
+      // Watch for this detector's movement in measurements from another detector's camera
+      // (opts.onMeasure there). Several movements, one camera. Also for testing without a camera.
+      feed: function (m, t) { step(m, t); if (opts.onUpdate) opts.onUpdate(st); },
       _feed: function (m, t) { step(m, t); if (opts.onUpdate) opts.onUpdate(st); }
     };
   }

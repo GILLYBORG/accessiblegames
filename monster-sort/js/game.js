@@ -1134,6 +1134,7 @@
     items[scan.idx].el.classList.add("scan-on");
   }
   function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
     var items = scanItems();
     if (!items.length) return;
     scan.idx += 1;
@@ -1173,6 +1174,14 @@
     fitScene();
   }
   function pauseScan() { clearInterval(scan.timer); scan.timer = null; }
+  // Face or sound switch: Forward, Back and Select move through the same choices (shared/face-switch.js).
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () { return settings.scanning && !openPanel && !finished ? scanItems().map(function (x) { return x.el; }) : []; },
+    index: function () { var n = scanItems().length; return n ? Math.min(scan.idx, n - 1) : -1; },
+    go: function (i) { scan.idx = i; paintScan(); },
+    select: function () { scanSelect(); },
+    resume: function () { restartScanTimer(); }
+  });
   function scanSelect() {
     if (finished) return;
     unlockAudio();

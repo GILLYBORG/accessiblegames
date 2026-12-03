@@ -1153,6 +1153,7 @@
     return Array.prototype.slice.call($("guesses").querySelectorAll("button.guess"));
   }
   function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
     var list = scanGuesses();
     $("guesses").querySelectorAll(".is-scan").forEach(function (b) { b.classList.remove("is-scan"); });
     if (!list.length) { scanIdx = -1; return; }
@@ -1166,6 +1167,24 @@
     scanTimer = setInterval(scanTick, 2500);
     setTimeout(scanTick, 600);
   }
+  // Face or sound switch: Forward, Back and Select move through the guesses, then Grab (shared/face-switch.js).
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () {
+      if (!scanOn || openPanel || busy || finished) return [];
+      var g = scanGuesses();
+      return g.length ? g : [settings.control === "steer" ? dropBtn : grabBtn];
+    },
+    index: function () { return scanGuesses().length ? scanIdx : 0; },
+    go: function (i) {
+      var list = scanGuesses();
+      $("guesses").querySelectorAll(".is-scan").forEach(function (b) { b.classList.remove("is-scan"); });
+      if (!list[i]) return;
+      scanIdx = i; list[i].classList.add("is-scan");
+      speak(nameOf(list[i].dataset.id, 1));
+    },
+    select: function () { scanPress(); },
+    resume: function () { clearInterval(scanTimer); scanTimer = setInterval(scanTick, 2500); }
+  });
   function scanPress() {
     if (openPanel) {
       if (openPanel.id === "panel-done") $("btn-again").click();
