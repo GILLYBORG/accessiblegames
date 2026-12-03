@@ -693,7 +693,7 @@
   function restartScanTimer() {
     clearInterval(scan.timer);
     if (!settings.scanning || finished) return;
-    scan.timer = setInterval(scanTick, Math.max(0.5, Number(settings.scanSeconds) || 2) * 1000);
+    scan.timer = setInterval(scanTick, Math.max(0.5, (window.FaceSwitch && window.FaceSwitch.scanSeconds()) || Number(settings.scanSeconds) || 2) * 1000);
   }
   // After a choice, start again from the first clothes (fromStart) or stay put.
   function restartScan(fromStart) {

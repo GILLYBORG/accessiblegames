@@ -3207,7 +3207,7 @@
     stopScan();
     if (!settings.scan || current || openPanel) return;
     lightCard(0);
-    scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
+    scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.scanSeconds || 2) * 1000);
   }
   // Face or sound switch: Forward, Back and Select move through the menu (shared/face-switch.js).
   // In an activity there is nothing to move through, so every movement plays.
@@ -3216,7 +3216,7 @@
     index: function () { return scanIndex; },
     go: function (i) { lightCard(i); },
     select: function () { var c = document.querySelectorAll(".card")[scanIndex]; if (c) c.click(); },
-    resume: function () { clearInterval(scanTimer); if (settings.scan && !current && !openPanel) scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000); }
+    resume: function () { clearInterval(scanTimer); if (settings.scan && !current && !openPanel) scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.scanSeconds || 2) * 1000); }
   });
 
   // The Switch scanning button on the menu does the same as the Settings toggle.

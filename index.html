@@ -297,7 +297,7 @@
   </button>
 </div>
 
-<script src="shared/face-switch.js?v=20261203b"></script>
+<script src="shared/face-switch.js?v=20261203c"></script>
 <script>
 (function () {
   "use strict";
@@ -384,7 +384,7 @@
     stopScan();
     if (!settings.scan || document.hidden) return;
     lightCard(0);
-    scanTimer = setInterval(scanStep, settings.speed * 1000);
+    scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.speed) * 1000);
   }
   // Face or sound switch: Forward, Back and Select move through the games (shared/face-switch.js).
   if (window.FaceSwitch) FaceSwitch.setScanner({
@@ -392,7 +392,7 @@
     index: function () { return scanIndex; },
     go: function (i) { lightCard(i); },
     select: function () { if (cards[scanIndex]) openCard(cards[scanIndex]); },
-    resume: function () { clearInterval(scanTimer); if (settings.scan && !document.hidden) scanTimer = setInterval(scanStep, settings.speed * 1000); }
+    resume: function () { clearInterval(scanTimer); if (settings.scan && !document.hidden) scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.speed) * 1000); }
   });
   btnScan.addEventListener("click", function () {
     settings.scan = !settings.scan; save(); showScan();

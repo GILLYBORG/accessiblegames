@@ -487,7 +487,7 @@
     scanCards = Array.prototype.slice.call(document.querySelectorAll("#ready .video-card, #recent-list .video-card"));
     if (!scanCards.length) return;
     lightCard(0);
-    scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
+    scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.scanSeconds || 2) * 1000);
   }
   // Face or sound switch: Forward, Back and Select move through the videos (shared/face-switch.js).
   // While a video is on, every movement is a switch press.
@@ -496,7 +496,7 @@
     index: function () { return scanIndex; },
     go: function (i) { lightCard(i); },
     select: function () { if (scanCards[scanIndex]) scanCards[scanIndex].click(); },
-    resume: function () { clearInterval(scanTimer); if (settings.scan && phase === "picker" && !openPanel) scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000); }
+    resume: function () { clearInterval(scanTimer); if (settings.scan && phase === "picker" && !openPanel) scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.scanSeconds || 2) * 1000); }
   });
   var btnScan = $("btn-scan");
   function showScanButton() {

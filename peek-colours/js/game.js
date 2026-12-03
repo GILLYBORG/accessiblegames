@@ -450,7 +450,7 @@
   }
   function restartScanTimer() {
     clearInterval(scan.timer);
-    scan.timer = setInterval(scanTick, Math.max(0.5, Number(settings.scanSeconds) || 2) * 1000);
+    scan.timer = setInterval(scanTick, Math.max(0.5, (window.FaceSwitch && window.FaceSwitch.scanSeconds()) || Number(settings.scanSeconds) || 2) * 1000);
   }
   function startScan() {
     stopScan();
