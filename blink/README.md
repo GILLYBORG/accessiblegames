@@ -71,6 +71,15 @@ The camera turns off when you leave the tab.
 ```
 Shape Explorer uses it: Settings > Answer with > Camera (or `../shapes/?answer=blink`).
 
+## Face or sound switch in other games
+`shared/face-switch.js` uses this detector as a switch in the games that scan: home page, Sensory Room,
+Peek and Find, Peek and Find Colours, Monster Sort, Pizza Kitchen and Winter Dressing. It is off until an
+adult turns it on with **Face or sound switch** on the home page (or the **Change** button in a game, or a
+link like `monster-sort/?switch=smile`, `?switch=off`). It lasts while the tab is open. The chosen movement
+sends a Space press, and the game's switch scanning is turned on for that visit (not saved). A small panel
+in the bottom corner shows the camera, the meters and Stop / Change. Hold time, sensitivity and
+calibration come from this page. With **Any sound**, the game's own sounds are not counted.
+
 ## Keeping the camera going (iPhone and iPad)
 
 Every second the detector checks that the camera picture is still moving and that face tracking

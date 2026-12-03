@@ -35,7 +35,8 @@
        audioContext: function () { return ctx; }, // use the game's own sound engine (one engine per page)
        onLog: function (text) {},          // hear what the camera is doing (for finding problems)
        listening: function () { return true; }, // false while the game can't take an answer
-       onCameras: function (list, inUseId) {} // the cameras changed (plugged in, unplugged, named after permission)
+       onCameras: function (list, inUseId) {}, // the cameras changed (plugged in, unplugged, named after permission)
+       pageSound: function () { return false; } // "Any sound": true while the page plays its own sound (not counted)
      });
      blink.start();    // must follow a tap the first time on iPad (camera permission)
      blink.pause(true); blink.stop();
@@ -947,6 +948,8 @@
       var t = performance.now(); if (t <= lastTs) t = lastTs + 1; lastTs = t;
       // Spoken words from this page (questions, "Yes?") are not the student's sound.
       if (window.speechSynthesis && speechSynthesis.speaking) speakingUntil = t + 400;
+      // The page's own game sounds (a page can tell us: opts.pageSound() true while it plays sound).
+      try { if (opts.pageSound && opts.pageSound()) speakingUntil = t + 250; } catch (e) { /* ignore */ }
       // Rises at once, falls gently, so the short gaps in a voice or hum don't end the sound.
       var lvl = clamp((db + 60) / 60, 0, 1);
       env = Math.max(lvl, env - 0.02);
