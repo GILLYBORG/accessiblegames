@@ -1402,7 +1402,8 @@
   var ownSrc = null;      // the picture as chosen
   var ownOut = null;      // the finished topping picture (data URL)
   function openOwn(opener) {
-    ownSrc = null; ownOut = null;
+    ownSrc = null; ownOut = null; ownJob++;
+    $("btn-own-add").disabled = false;
     $("own-preview").hidden = true;
     $("own-status").textContent = "";
     $("own-name").value = "";
@@ -1424,18 +1425,53 @@
     img.onerror = function () { $("own-status").textContent = "That picture didn't open. Try another one."; URL.revokeObjectURL(url); };
     img.src = url;
   });
-  $("own-paper").addEventListener("change", function () { if (ownSrc) makeOwn(); });
+  // Background: "paper" (a drawing on plain paper, instant), "busy" (a photo with a busy
+  // background: the Sensory Room's on-device remover, sensory/js/pictures.js) or "keep".
+  var ownBg = "paper", ownJob = 0;
+  Array.prototype.forEach.call($("own-bg").querySelectorAll("[data-bg]"), function (b) {
+    b.addEventListener("click", function () {
+      ownBg = b.dataset.bg;
+      Array.prototype.forEach.call($("own-bg").querySelectorAll("[data-bg]"), function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      $("own-bg-note").hidden = ownBg !== "busy";
+      if (ownSrc) makeOwn();
+    });
+  });
   function makeOwn() {
-    var S = 400, img = ownSrc;
+    var img = ownSrc, job = ++ownJob;
     var scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
     var w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
     var c = document.createElement("canvas");
     c.width = w; c.height = h;
     var x = c.getContext("2d");
     x.drawImage(img, 0, 0, w, h);
-    var data = x.getImageData(0, 0, w, h), d = data.data;
-    if ($("own-paper").checked) clearPaper(d, w, h);
-    x.putImageData(data, 0, 0);
+    var tools = window.SensoryPictures && window.SensoryPictures.tools;
+    if (ownBg === "busy" && tools && tools.removeBusy) {
+      $("btn-own-add").disabled = true;
+      $("own-status").textContent = "Removing the background. The first time, this can take a minute.";
+      var small = new Image();
+      small.onload = function () {
+        tools.removeBusy(small).then(function (cut) {
+          if (job !== ownJob) return;
+          finishOwn(cut);
+        }).catch(function () {
+          if (job !== ownJob) return;
+          $("btn-own-add").disabled = false;
+          $("own-status").textContent = "Sorry, the background remover could not run here. Check the internet connection, or choose Plain paper.";
+        });
+      };
+      small.src = c.toDataURL("image/png");
+      return;
+    }
+    if (ownBg === "paper") {
+      var data = x.getImageData(0, 0, w, h);
+      clearPaper(data.data, w, h);
+      x.putImageData(data, 0, 0);
+    }
+    finishOwn(c);
+  }
+  function finishOwn(c) {
+    var S = 400, w = c.width, h = c.height;
+    var d = c.getContext("2d").getImageData(0, 0, w, h).data;
     // Crop to the drawing, then put it in the middle of a 400 x 400 square.
     var b = bounds(d, w, h);
     var out = document.createElement("canvas");
@@ -1446,7 +1482,8 @@
     ownOut = out.toDataURL("image/png");
     $("own-img").src = ownOut;
     $("own-preview").hidden = false;
-    $("own-status").textContent = "";
+    $("btn-own-add").disabled = false;
+    $("own-status").textContent = ownBg === "busy" ? "Done. If it doesn't look right, try Plain paper or Keep it." : "";
     $("own-name").focus();
   }
   // The paper: light pixels joined to the edge of the photo, a bit like the paper's colour.
