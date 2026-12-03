@@ -34,7 +34,7 @@ window.GAME_CONFIG = {
 
   // Change this (for example to today's date) after saving new pictures, so
   // iPads and Chromebooks show the new pictures instead of old saved copies.
-  imageVersion: "20261202e",
+  imageVersion: "20261203b",
 
   bases: [
     {
@@ -62,7 +62,8 @@ window.GAME_CONFIG = {
         { id: "olive", name: "olive", plural: "olives", picture: "images/pizza/olive.png", size: 10 },
         { id: "pineapple", name: "pineapple", plural: "pineapple pieces", picture: "images/pizza/pineapple.png", size: 11 },
         { id: "tomato", name: "tomato", plural: "tomatoes", picture: "images/pizza/tomato.png" },
-        { id: "basil", name: "basil leaf", plural: "basil leaves", picture: "images/pizza/basil.png", size: 11 }
+        { id: "basil", name: "basil leaf", plural: "basil leaves", picture: "images/pizza/basil.png", size: 11 },
+        { id: "anchovy", name: "anchovy", plural: "anchovies", picture: "images/pizza/anchovy.png", size: 16 }
       ]
     },
     {
