@@ -692,4 +692,6 @@
     state: function () { return { phase: phase, ytState: ytState, remaining: remaining, current: current, letThrough: letThrough, settings: settings }; },
     parseVideo: parseVideo, parseTime: parseTime
   };
+  // Face or sound switch (shared/face-switch.js): the video's sound is not the student's sound.
+  if (window.FaceSwitch) window.FaceSwitch.setPageSound(function () { return ytState === 1 || ytState === 3 || phase === "starting" || phase === "playing" || phase === "stopping"; });
 })();

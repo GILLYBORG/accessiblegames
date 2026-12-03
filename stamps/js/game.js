@@ -59,7 +59,16 @@
   var settings = { voice: true, sounds: true, volume: 80, animation: true, highContrast: false,
                    scan: false, spot: "next", scanMode: "auto", speed: 2, wait: 0.25, fsTipSeen: false };
   try { var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); for (var k in saved) if (k in settings) settings[k] = saved[k]; } catch (e) { /* ignore */ }
-  function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ } }
+  // Face or sound switch on (shared/face-switch.js): one press needs automatic scanning. Not saved.
+  var faceSaved = null;
+  if (window.FaceSwitch && window.FaceSwitch.active() && (!settings.scan || settings.scanMode !== "auto")) {
+    faceSaved = { scan: settings.scan, scanMode: settings.scanMode };
+    settings.scan = true; settings.scanMode = "auto";
+  }
+  function saveSettings() {
+    var keep = faceSaved && settings.scan && settings.scanMode === "auto" ? Object.assign({}, settings, faceSaved) : settings;
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(keep)); } catch (e) { /* ignore */ }
+  }
   // Links can set switch options: &scan=1 &spot=next|random|choose &scanmode=auto|step &speed=2
   if (params.has("scan")) settings.scan = params.get("scan") !== "0";
   if (/^(next|random|choose)$/.test(params.get("spot") || "")) settings.spot = params.get("spot");
