@@ -150,6 +150,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/></svg>
         <span>Switch scanning: <span class="state" id="scan-state">Off</span></span>
       </button>
+      <button type="button" class="tool" id="btn-face" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M7.5 10.2c.8-.9 2-.9 2.8 0M13.7 10.2c.8-.9 2-.9 2.8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 14.5c2.2 2.4 5.8 2.4 8 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span>Face or sound switch: <span class="state" id="face-state">Off</span></span>
+      </button>
       <button type="button" class="tool" id="btn-talk" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
         <span>Read names aloud: <span class="state" id="talk-state">Off</span></span>
@@ -293,6 +297,7 @@
   </button>
 </div>
 
+<script src="shared/face-switch.js?v=20261203a"></script>
 <script>
 (function () {
   "use strict";
@@ -391,9 +396,29 @@
     setTimeout(function () { location.href = card.href; }, settings.talk ? 600 : 0);
   }
 
+  /* ---------- Face or sound switch (shared/face-switch.js) ---------- */
+  // A face movement or a sound works like a switch press. Off until an adult turns it on here
+  // (it lasts while this tab is open). It needs scanning, so turning it on turns scanning on.
+  var btnFace = document.getElementById("btn-face");
+  function showFace() {
+    var on = window.FaceSwitch ? FaceSwitch.active() : "";
+    document.getElementById("face-state").textContent = on ? FaceSwitch.name(on).replace(/ \(.*\)$/, "") : "Off";
+  }
+  if (window.FaceSwitch) {
+    if (FaceSwitch.active()) { settings.scan = true; writeMenuScan(true); }
+    btnFace.addEventListener("click", function (e) { FaceSwitch.openChooser(e.detail > 0 ? null : btnFace); });
+    FaceSwitch.onChange(function (g) {
+      showFace();
+      if (g && !settings.scan) { settings.scan = true; save(); showScan(); }
+      announce(g ? "Face or sound switch on: " + FaceSwitch.name(g) + ". Switch scanning is on." : "Face or sound switch off.");
+      if (g) setTimeout(startScan, 1200);
+    });
+  } else btnFace.hidden = true;
+  showFace();
+
   // After a tap or click on a top button, move focus off it, so the next switch or Space press
   // opens the lit game instead of pressing that button again (which turned scanning off).
-  [btnScan, btnTalk].forEach(function (b) {
+  [btnScan, btnTalk, btnFace].forEach(function (b) {
     b.addEventListener("click", function (e) { if (e.detail > 0) b.blur(); });
   });
 
@@ -411,7 +436,7 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Tab" && scanTimer) stopScan(); });
 
   // Coming back with the browser Back button: start fresh.
-  window.addEventListener("pageshow", function () { opening = false; settings.scan = readMenuScan(); showScan(); showTalk(); startScan(); });
+  window.addEventListener("pageshow", function () { opening = false; settings.scan = readMenuScan(); showScan(); showTalk(); showFace(); startScan(); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) stopScan(); else if (!qrOpen) startScan(); });
 
   /* ---------- Big QR code ---------- */

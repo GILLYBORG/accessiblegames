@@ -47,8 +47,11 @@
     if (saved && typeof saved === "object") Object.assign(settings, saved);
   } catch (e) { /* storage unavailable: use defaults */ }
 
+  // Face or sound switch on (shared/face-switch.js): one press needs scanning. Not saved.
+  var faceScan = !!(window.FaceSwitch && window.FaceSwitch.active()) && !settings.scanning;
+  if (faceScan) settings.scanning = true;
   function saveSettings() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(faceScan ? Object.assign({}, settings, { scanning: false }) : settings)); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Elements ---------- */
