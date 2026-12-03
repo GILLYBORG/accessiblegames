@@ -51,7 +51,9 @@
     if (saved && typeof saved === "object") Object.assign(settings, saved);
   } catch (e) { /* storage unavailable: use defaults */ }
   function saveSettings() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
+    // While scanning, the claw is not steered, but the saved choice stays as it was.
+    var keep = scanOn && steerSaved === "steer" && settings.control === "button" ? Object.assign({}, settings, { control: "steer" }) : settings;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(keep)); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Setup: which toys, how many, and the rules ---------- */
@@ -1139,6 +1141,54 @@
     }
   });
 
+  /* ---------- Switch scanning (one switch, or a face or sound switch) ----------
+     On with the face or sound switch (shared/face-switch.js) or a link with ?scan=1. The guesses light
+     up one at a time and a press picks the lit one; after a guess, a press grabs. Not saved. */
+  var scanOn = !!(window.FaceSwitch && window.FaceSwitch.active()) || new URLSearchParams(location.search).get("scan") === "1";
+  var scanIdx = -1, scanTimer = null;
+  var steerSaved = settings.control;
+  if (scanOn && settings.control === "steer") settings.control = "button"; // moving the claw needs more than one press
+  function scanGuesses() {
+    if (!scanOn || !setup.guess || currentGuess || busy || finished || openPanel) return [];
+    return Array.prototype.slice.call($("guesses").querySelectorAll("button.guess"));
+  }
+  function scanTick() {
+    var list = scanGuesses();
+    $("guesses").querySelectorAll(".is-scan").forEach(function (b) { b.classList.remove("is-scan"); });
+    if (!list.length) { scanIdx = -1; return; }
+    scanIdx = (scanIdx + 1) % list.length;
+    list[scanIdx].classList.add("is-scan");
+    speak(nameOf(list[scanIdx].dataset.id, 1));
+  }
+  function startScanning() {
+    if (!scanOn) return;
+    clearInterval(scanTimer); scanIdx = -1;
+    scanTimer = setInterval(scanTick, 2500);
+    setTimeout(scanTick, 600);
+  }
+  function scanPress() {
+    if (openPanel) {
+      if (openPanel.id === "panel-done") $("btn-again").click();
+      return;
+    }
+    var list = scanGuesses();
+    if (list.length) {
+      var b = list[scanIdx] || list[0];
+      chooseGuess(b.dataset.id);
+      b.classList.remove("is-scan"); scanIdx = -1;
+      return;
+    }
+    if (!busy && !finished) { unlockAudio(true); grab(); }
+  }
+  document.addEventListener("keydown", function (e) {
+    if (!scanOn || (e.key !== " " && e.key !== "Enter")) return;
+    if (openPanel && openPanel.id !== "panel-done") return;
+    var t = e.target;
+    if (t && t.closest && t.closest("input, select, textarea")) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!e.repeat) scanPress();
+  }, true);
+
   /* ---------- Start ---------- */
   if (!cfg.toys.length) {
     $("prompt").textContent = "No toys found in js/config.js.";
@@ -1171,6 +1221,7 @@
   $("btn-setup").addEventListener("click", openSetup);
   $("btn-again").addEventListener("click", function () { hidePanel(); });
 
+  startScanning();
   if (isStandalone()) { pseudoFs = true; updateFsButton(); fitStage(); }
   $("btn-fullscreen").addEventListener("click", toggleFullscreen);
   $("btn-exit-fs").addEventListener("click", toggleFullscreen);

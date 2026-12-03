@@ -408,6 +408,7 @@ button.guess[aria-pressed="true"] img { background: #fff; border-radius: 10px; }
 li.guess { cursor: default; border-style: dashed; }
 .guess.is-zero img { opacity: 0.45; }
 button.guess:disabled { cursor: default; }
+button.guess.is-scan { outline: 6px solid #ffd84d; outline-offset: 3px; box-shadow: 0 0 0 9px #1d2433; }
 
 .controls { display: flex; }
 .btn-grab {
