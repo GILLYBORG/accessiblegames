@@ -880,6 +880,40 @@
     detectors: function () { return dets; }
   };
 
+  /* ---------- Touch while the switch is on ----------
+     Many games treat a tap anywhere as "pick the lit choice" while scanning. With the face switch
+     that goes wrong: the light only moves with the switch (Move and pick), so tapping All done
+     added another of the lit topping instead. So a tap on a choice picks THAT choice, and (Move
+     and pick) a tap elsewhere in the game no longer picks the lit one. Buttons outside the scan
+     (Settings, Home...) work as usual. */
+  var swallowClick = null;
+  document.addEventListener("pointerdown", function (e) {
+    if (!cfg || !scanner || e.button > 0) return;
+    var t = e.target;
+    if (!t || !t.closest || (root && root.contains(t)) || (chooser && chooser.contains(t))) return;
+    var list = scanList();
+    if (!list.length) return;
+    var j = -1;
+    for (var i = 0; i < list.length; i++) { if (list[i] === t || (list[i].contains && list[i].contains(t))) { j = i; break; } }
+    if (j >= 0) {
+      e.preventDefault(); e.stopPropagation();
+      swallowClick = { el: list[j], until: performance.now() + 1500 };
+      clearBadge();
+      if (scanIndex(list) !== j) goTo(j);
+      select();
+      return;
+    }
+    if (t.closest("button, a[href], input, select, textarea, label, summary, [role=button]")) return; // buttons work as usual
+    if (stepMode()) e.stopPropagation(); // not "pick the lit one"
+  }, true);
+  // The click that follows a tap on a choice was already handled.
+  document.addEventListener("click", function (e) {
+    if (!swallowClick) return;
+    var w = swallowClick;
+    if (performance.now() > w.until) { swallowClick = null; return; }
+    if (w.el === e.target || (w.el.contains && w.el.contains(e.target))) { e.preventDefault(); e.stopPropagation(); swallowClick = null; }
+  }, true);
+
   /* ---------- A button in the game's own Settings ----------
      Every game's Settings (#panel-settings) gets a "Face or sound switch" button at the top, so it can
      be turned on and set up from a bookmarked game, not only from the home page. */
