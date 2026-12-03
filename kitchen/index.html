@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <!-- When you change css or js files, change the ?v= number so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261203d">
+<link rel="stylesheet" href="css/style.css?v=20261203f">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -151,11 +151,15 @@
       <div class="own-preview" id="own-preview" hidden>
         <div class="own-pic"><img id="own-img" src="" alt="Your topping"></div>
         <div class="own-fields">
-          <label class="toggle" for="own-paper">
-            <input type="checkbox" id="own-paper" checked>
-            <span class="toggle-track" aria-hidden="true"></span>
-            <span class="toggle-text">Remove the white paper</span>
-          </label>
+          <fieldset class="own-bg">
+            <legend>Background</legend>
+            <div class="seg" id="own-bg">
+              <button type="button" class="btn" data-bg="paper" aria-pressed="true">Plain paper</button>
+              <button type="button" class="btn" data-bg="busy" aria-pressed="false">Busy photo</button>
+              <button type="button" class="btn" data-bg="keep" aria-pressed="false">Keep it</button>
+            </div>
+            <p class="help" id="own-bg-note" hidden>Busy photo works on this device, and nothing is uploaded. The first time, it downloads the remover (about 15 MB). It works best with one clear thing in the photo.</p>
+          </fieldset>
           <div class="field">
             <label for="own-name">What is it called? (you can leave this empty)</label>
             <input type="text" id="own-name" maxlength="30" autocomplete="off">
@@ -342,7 +346,8 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="../sensory/js/pictures.js?v=20261203a"></script>
 <script src="js/config.js?v=20261203d"></script>
-<script src="js/game.js?v=20261203e"></script>
+<script src="js/game.js?v=20261203f"></script>
 </body>
 </html>
