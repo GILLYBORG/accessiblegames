@@ -1172,6 +1172,7 @@
   }
   function scanClear() { trayEl.querySelectorAll(".is-scan").forEach(function (b) { b.classList.remove("is-scan"); }); }
   function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
     var list = scanTiles();
     scanClear();
     if (!list.length) { scanIdx = -1; return; }
@@ -1180,6 +1181,27 @@
     t.el.classList.add("is-scan");
     if (!openPanel) { hush(); play([unitPart(t.u)]); }
   }
+  function lightTile(i) {
+    var list = scanTiles();
+    scanClear();
+    if (!list[i]) return;
+    scanIdx = i;
+    list[i].el.classList.add("is-scan");
+    hush(); play([unitPart(list[i].u)]);
+  }
+  // Face or sound switch: Forward, Back and Select move through the letters (shared/face-switch.js).
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () {
+      if (!scanOn || openPanel) return [];
+      var l = scanTiles();
+      if (l.length) return l.map(function (t) { return t.el; });
+      return built && !busy && !$("after").hidden ? [$("btn-next")] : [];
+    },
+    index: function () { return scanTiles().length ? scanIdx : 0; },
+    go: function (i) { lightTile(i); },
+    select: function () { scanPress(); },
+    resume: function () { clearInterval(scanTimer); scanTimer = setInterval(scanTick, 2500); }
+  });
   function scanPress() {
     if (openPanel) { if (openPanel.id === "panel-done") $("btn-again").click(); return; }
     var list = scanTiles();

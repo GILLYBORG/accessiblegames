@@ -3188,11 +3188,17 @@
     document.querySelectorAll(".card.is-scan").forEach(function (c) { c.classList.remove("is-scan"); });
   }
   function scanStep() {
+    if (window.FaceSwitch && FaceSwitch.holdsScan()) return; // the face switch moves the light itself
     var cards = document.querySelectorAll(".card");
     if (!cards.length) return;
+    lightCard((scanIndex + 1) % cards.length);
+  }
+  function lightCard(i) {
+    var cards = document.querySelectorAll(".card");
     if (scanIndex >= 0 && cards[scanIndex]) cards[scanIndex].classList.remove("is-scan");
-    scanIndex = (scanIndex + 1) % cards.length;
+    scanIndex = i;
     var c = cards[scanIndex];
+    if (!c) return;
     c.classList.add("is-scan");
     c.focus({ preventScroll: true });
     if (c.scrollIntoView) c.scrollIntoView({ block: "nearest" });
@@ -3200,9 +3206,18 @@
   function startScan() {
     stopScan();
     if (!settings.scan || current || openPanel) return;
-    scanStep();
+    lightCard(0);
     scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
   }
+  // Face or sound switch: Forward, Back and Select move through the menu (shared/face-switch.js).
+  // In an activity there is nothing to move through, so every movement plays.
+  if (window.FaceSwitch) FaceSwitch.setScanner({
+    items: function () { return settings.scan && scanTimer && !current && !openPanel ? Array.prototype.slice.call(document.querySelectorAll(".card")) : []; },
+    index: function () { return scanIndex; },
+    go: function (i) { lightCard(i); },
+    select: function () { var c = document.querySelectorAll(".card")[scanIndex]; if (c) c.click(); },
+    resume: function () { clearInterval(scanTimer); if (settings.scan && !current && !openPanel) scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000); }
+  });
 
   // The Switch scanning button on the menu does the same as the Settings toggle.
   var btnScan = $("btn-scan");

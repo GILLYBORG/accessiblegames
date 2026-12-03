@@ -80,6 +80,16 @@ sends a Space press, and the game's switch scanning is turned on for that visit 
 in the bottom corner shows the camera, the meters and Stop / Change. Hold time, sensitivity and
 calibration come from this page. With **Any sound**, the game's own sounds are not counted.
 
+**Move and pick** (in the same chooser): one movement for Forward, one for Back (optional) and one for
+Select, for example head turn right, head turn left and a long blink (link: `?switch=turnR,turnL,blink`).
+The light only moves when the student moves it. At the ends it goes round with a sound and a flash, or
+stops with a bump (chooser setting). After Select the light stays on that choice, so Select again adds one
+more (a counter shows x2, x3...). With **One movement**, after a pick the light waits on that choice for a few
+seconds (chooser setting). All the face movements share one camera. If two movements count at the same
+moment, neither counts and the panel says so. **Turn the head left / right** count one side only; if they
+come out the wrong way round, tick "Left and right are the wrong way round" in the chooser. Each game tells
+the switch what it scans with `FaceSwitch.setScanner()` (see `shared/face-switch.js`).
+
 ## Keeping the camera going (iPhone and iPad)
 
 Every second the detector checks that the camera picture is still moving and that face tracking

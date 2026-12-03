@@ -1,19 +1,36 @@
-/* Face or sound switch: turns a face movement (long blink, mouth, eyebrows, smile, pursed
-   lips, nod, head turn) or any sound into a switch press (Space), in any game that scans.
+/* Face or sound switch: face movements (long blink, mouth, eyebrows, smile, pursed lips, nod,
+   head turn) or any sound work like switches in the games that scan.
+
+   Two ways to use it (the adult chooses):
+   - One movement: the choices light up by themselves and the movement picks the lit one (Space).
+     After a pick the light stays on that choice for a few seconds, so another pick adds one more.
+   - Move and pick: one movement for Forward, one for Back (optional) and one for Select, for
+     example head turn right, head turn left and a long blink. The light only moves when the student
+     moves it. At the ends it goes round (with a sound and a flash), or stops (a soft bump).
+     After Select the light stays on that choice, so Select again adds one more (with a counter).
 
    Opt-in and off by default. It turns on only when an adult chooses it:
-   - on the home page (Face or sound switch button), or the small button this adds to games
-     (FaceSwitch.openChooser()), which lasts while the tab is open (sessionStorage), or
-   - with a link: ?switch=smile (blink, mouth, brows, smile, pucker, nod, turn, sound; ?switch=off).
+   - on the home page (Face or sound switch button), or the Change button on its panel in a game
+     (FaceSwitch.openChooser()); it lasts while the tab is open (sessionStorage), or
+   - with a link: ?switch=smile (one movement), ?switch=turnR,turnL,blink (forward, back, select;
+     "none" for no Back), ?switch=off.
    Turning it on also turns on switch scanning for the menus (the same as the Switch scanning button).
 
    Privacy: the camera picture (or the sound) is read inside the browser by the same detector as
    Blink Yes (../blink/js/longblink.js, loaded only when the switch is on). Nothing is recorded,
-   saved or sent. Only the choice of movement is kept, for this tab only. Hold time, sensitivity
-   and calibration are the Blink Yes settings (shared by every game, set on the Blink Yes page).
+   saved or sent. Hold time, sensitivity and calibration are the Blink Yes settings.
 
    For a game page: load this after shared/audio-wake.js, then
      if (window.FaceSwitch && FaceSwitch.active()) settings.scanning = true; // a single press needs scanning
+   and tell it how the game scans (so Forward, Back and Select work, and the light can wait):
+     FaceSwitch.setScanner({
+       items: function () { return [elements now in the scan, in order] }, // [] when not scanning
+       index: function () { return the lit item's index (-1 for none) },
+       go: function (i) { light item i (and say it, as the game does when scanning) },
+       select: function () { pick the lit item, as a switch press does },
+       resume: function () { start the game's own timer again (optional) }
+     });
+     and at the top of the game's scan timer tick: if (window.FaceSwitch && FaceSwitch.holdsScan()) return;
    Optional: FaceSwitch.setPageSound(fn)  fn() true while the page plays a sound the microphone
              should not count (game sounds made with Web Audio or <audio> are noticed already).
              FaceSwitch.setListening(fn)  fn() false while a press would do nothing.
@@ -21,30 +38,74 @@
 (function () {
   "use strict";
   if (window.FaceSwitch) return;
-  var KEY = "ag-face-switch", MENU_SCAN_KEY = "ag-menu-scan";
+  var KEY = "ag-face-switch", PREFS_KEY = "ag-face-switch-prefs", MENU_SCAN_KEY = "ag-menu-scan";
   var SCRIPT = (document.currentScript && document.currentScript.src) || location.href;
   var NAMES = {
     blink: "Long blink", mouth: "Open and close the mouth", brows: "Raise the eyebrows", smile: "Smile",
-    pucker: "Purse the lips", nod: "Nod (head down, then up)", turn: "Turn the head to the side", sound: "Any sound (microphone)"
+    pucker: "Purse the lips", nod: "Nod (head down, then up)", turn: "Turn the head (either side)",
+    turnL: "Turn the head left", turnR: "Turn the head right", sound: "Any sound (microphone)"
   };
-  var ORDER = ["blink", "mouth", "brows", "smile", "pucker", "nod", "turn", "sound"];
+  var ORDER = ["blink", "mouth", "brows", "smile", "pucker", "nod", "turn", "turnL", "turnR", "sound"];
+  var ROLE_NAMES = { fwd: "Forward", back: "Back", sel: "Select" };
+  // Movements that set each other off: one can't tell them apart.
+  var CLASH = { turn: ["turnL", "turnR"], turnL: ["turn"], turnR: ["turn"] };
   function valid(g) { return g && Object.prototype.hasOwnProperty.call(NAMES, g) ? g : ""; }
-  function readStore() { try { return valid(sessionStorage.getItem(KEY)); } catch (e) { return ""; } }
-  function writeStore(g) {
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  /* ---------- Choices ----------
+     cfg (this tab): { mode: "one" | "step", one, fwd, back, sel }  (null = off)
+     prefs (this device, the adult's last choices): { one, fwd, back, sel, ends: "wrap" | "stop", stay: seconds, swap } */
+  var prefs = { one: "blink", fwd: "turnR", back: "turnL", sel: "blink", ends: "wrap", stay: 3, swap: false };
+  try { var sp = JSON.parse(localStorage.getItem(PREFS_KEY) || "null"); if (sp && typeof sp === "object") Object.assign(prefs, sp); } catch (e) { /* ignore */ }
+  function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } }
+  function cleanCfg(c) {
+    if (!c) return null;
+    if (typeof c === "string") { var g0 = valid(c); return g0 ? { mode: "one", one: g0 } : null; }
+    if (c.mode === "one") { var g1 = valid(c.one); return g1 ? { mode: "one", one: g1 } : null; }
+    if (c.mode === "step") {
+      var f = valid(c.fwd), s = valid(c.sel), b = valid(c.back);
+      if (!f || !s || f === s) return null;
+      if (b === f || b === s) b = "";
+      return { mode: "step", fwd: f, back: b, sel: s };
+    }
+    return null;
+  }
+  function readStore() {
+    try { var raw = sessionStorage.getItem(KEY); if (!raw) return null; return cleanCfg(raw.charAt(0) === "{" ? JSON.parse(raw) : raw); } catch (e) { return null; }
+  }
+  function writeStore(c) {
     try {
-      if (g) { sessionStorage.setItem(KEY, g); sessionStorage.setItem(MENU_SCAN_KEY, "1"); }
+      if (c) { sessionStorage.setItem(KEY, JSON.stringify(c)); sessionStorage.setItem(MENU_SCAN_KEY, "1"); }
       else sessionStorage.removeItem(KEY);
     } catch (e) { /* ignore */ }
   }
-
-  var gesture = readStore();
+  var cfg = readStore();
   try {
-    var p = new URLSearchParams(location.search).get("switch");
-    if (p != null) { gesture = /^(off|0|none)$/i.test(p) ? "" : valid(p) || gesture; writeStore(gesture); }
+    var q = new URLSearchParams(location.search).get("switch");
+    if (q != null) {
+      if (/^(off|0|none)$/i.test(q)) cfg = null;
+      else if (q.indexOf(",") >= 0) {
+        var parts = q.split(",");
+        cfg = cleanCfg({ mode: "step", fwd: parts[0], back: parts[2] == null ? "" : parts[1], sel: parts[2] == null ? parts[1] : parts[2] }) || cfg;
+      } else cfg = cleanCfg(q) || cfg;
+      writeStore(cfg);
+    }
   } catch (e) { /* ignore */ }
+  function stepMode() { return !!(cfg && cfg.mode === "step"); }
+  // The movements in use: [{ role, g }]. Swap: the camera sees left and right the other way round.
+  function roles() {
+    if (!cfg) return [];
+    var sw = function (g) { return prefs.swap ? (g === "turnL" ? "turnR" : g === "turnR" ? "turnL" : g) : g; };
+    if (cfg.mode === "one") return [{ role: "sel", g: sw(cfg.one) }];
+    var list = [{ role: "fwd", g: sw(cfg.fwd) }];
+    if (cfg.back) list.push({ role: "back", g: sw(cfg.back) });
+    list.push({ role: "sel", g: sw(cfg.sel) });
+    return list;
+  }
 
-  var changeFns = [], pageSoundFn = null, listeningFn = null;
-  var det = null, root = null, ui = {}, chooser = null, chooserOpen = false, actx = null, started = false, collapsed = false;
+  var changeFns = [], pageSoundFn = null, listeningFn = null, scanner = null;
+  var root = null, ui = {}, chooser = null, chooserOpen = false, actx = null, collapsed = false;
+  var dets = []; // [{ role, g, det, primary, mic }]
   var lastPress = 0;
 
   /* ---------- Game sounds (so the microphone doesn't count the game's own sounds) ---------- */
@@ -60,13 +121,12 @@
         var ctx = this.context, ahead = Math.max(0, ((when || 0) - ctx.currentTime) * 1000);
         var len = dur != null ? dur : this.buffer ? this.buffer.duration / (this.playbackRate ? this.playbackRate.value || 1 : 1) - (offset || 0) : 1.5;
         if (this.loop) len = 3;
-        busyFor(ahead + Math.max(0, len) * 1000 + 150);
-        this.__fswCtx = ctx;
+        if (!this.__fswOwn) busyFor(ahead + Math.max(0, len) * 1000 + 150);
       } catch (e) { /* ignore */ }
       return start0.apply(this, arguments);
     };
     Node.prototype.stop = function (when) {
-      try { var ctx = this.context; busyFor(Math.max(0, ((when || 0) - ctx.currentTime) * 1000) + 150); } catch (e) { /* ignore */ }
+      try { var ctx = this.context; if (!this.__fswOwn) busyFor(Math.max(0, ((when || 0) - ctx.currentTime) * 1000) + 150); } catch (e) { /* ignore */ }
       return stop0.apply(this, arguments);
     };
   }
@@ -85,7 +145,32 @@
     try { return !!(pageSoundFn && pageSoundFn()); } catch (e) { return false; }
   }
 
-  /* ---------- The switch press ---------- */
+  /* ---------- The switch's own sounds (soft, short) ---------- */
+  function tone(freq, at, len, peak, type, toFreq) {
+    if (!actx || actx.state !== "running") return;
+    try {
+      var t0 = actx.currentTime + (at || 0), o = actx.createOscillator(), gn = actx.createGain();
+      o.__fswOwn = true;
+      o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
+      if (toFreq) o.frequency.exponentialRampToValueAtTime(toFreq, t0 + len);
+      gn.gain.setValueAtTime(0.0001, t0);
+      gn.gain.exponentialRampToValueAtTime(peak || 0.12, t0 + 0.015);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      o.connect(gn); gn.connect(actx.destination);
+      o.start(t0); o.stop(t0 + len + 0.03);
+      soundUntil = Math.max(soundUntil, performance.now() + ((at || 0) + len) * 1000 + 200); // the microphone ignores it
+    } catch (e) { /* ignore */ }
+  }
+  // Going round: three quick notes, up to the first choice or down to the last one.
+  function loopSound(dir) {
+    var n = dir > 0 ? [523, 659, 784, 1047] : [1047, 784, 659, 523];
+    n.forEach(function (f, i) { tone(f, i * 0.07, 0.16, 0.13, "triangle"); });
+  }
+  function bumpSound() { tone(150, 0, 0.18, 0.2, "sine", 90); tone(300, 0, 0.08, 0.05, "square"); }
+  function moveSound() { tone(880, 0, 0.05, 0.04, "sine"); }
+  function againSound(n) { tone(660 + Math.min(n, 8) * 70, 0, 0.12, 0.09, "triangle"); }
+
+  /* ---------- The switch press (one movement, or a game that doesn't say how it scans) ---------- */
   function isTyping(el) {
     if (!el) return false;
     if (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
@@ -103,9 +188,6 @@
   // not to a toolbar button that happens to have focus.
   function press() {
     if (chooserOpen) return;
-    var now = performance.now();
-    if (now - lastPress < 250) return;
-    lastPress = now;
     var a = document.activeElement;
     if (isTyping(a)) return; // never type into a box
     if (a && a !== document.body && (root && root.contains(a) || a.matches && a.matches("button, a[href], summary, [role=button], input"))) {
@@ -115,22 +197,89 @@
     var target = a && a !== document.documentElement && document.contains(a) ? a : document.body;
     key("keydown", target);
     setTimeout(function () { key("keyup", target); }, 120);
-    flash();
+  }
+
+  /* ---------- Moving through the game's choices ---------- */
+  var stayUntil = 0, stayTimer = 0, lastSel = null, selCount = 0;
+  function scanList() {
+    if (!scanner) return [];
+    try { var l = scanner.items(); return l && l.length ? Array.prototype.slice.call(l) : []; } catch (e) { return []; }
+  }
+  function scanIndex(list) {
+    var i = -1;
+    try { i = Number(scanner.index()); } catch (e) { i = -1; }
+    return isFinite(i) && i >= 0 && i < list.length ? i : -1;
+  }
+  function goTo(i) { try { scanner.go(i); } catch (e) { /* ignore */ } }
+  function resumeGame() { stayUntil = 0; clearTimeout(stayTimer); if (scanner && scanner.resume && !stepMode()) { try { scanner.resume(); } catch (e) { /* ignore */ } } }
+  // While true, the game's own timer must not move the light.
+  function holdsScan() { return stepMode() || performance.now() < stayUntil || chooserOpen; }
+
+  function step(dir) {
+    var list = scanList(), n = list.length;
+    if (!n) { press(); return; } // nothing to move through here (for example a Sensory Room activity): any movement plays
+    clearBadge();
+    var i = scanIndex(list);
+    if (i < 0) { goTo(dir > 0 ? 0 : n - 1); moveSound(); return; }
+    var next = i + dir;
+    if (next >= n || next < 0) {
+      if (prefs.ends === "stop") { bumpSound(); flashEl(list[i], "end"); return; }
+      next = (next + n) % n;
+      goTo(next);
+      loopSound(dir); flashEl(list[next], "loop");
+      return;
+    }
+    goTo(next); moveSound();
+  }
+  function select() {
+    var list = scanList();
+    if (!list.length) { press(); return; }
+    var i = scanIndex(list);
+    if (i < 0) { if (stepMode()) { goTo(0); moveSound(); return; } press(); return; }
+    var el = list[i];
+    // Keep the light where it is while the game picks (one movement: for a few seconds).
+    if (!stepMode()) { stayUntil = performance.now() + clamp(Number(prefs.stay) || 0, 0, 15) * 1000; }
+    try { scanner.select(); } catch (e) { /* ignore */ }
+    setTimeout(function () {
+      var now = scanList(), j = now.indexOf(el);
+      if (j < 0) { lastSel = null; selCount = 0; clearBadge(); resumeGame(); return; }
+      if (scanIndex(now) !== j) goTo(j); // the light stays on the same choice
+      selCount = lastSel === el ? selCount + 1 : 1; lastSel = el;
+      if (selCount >= 2) { againSound(selCount); showBadge(el, selCount); }
+      if (!stepMode()) {
+        clearTimeout(stayTimer);
+        stayTimer = setTimeout(function () { clearBadge(); lastSel = null; resumeGame(); }, Math.max(0, stayUntil - performance.now()));
+      }
+    }, 0);
+  }
+  function act(role) {
+    if (chooserOpen) return;
+    var now = performance.now();
+    if (now - lastPress < 250) return;
+    lastPress = now;
+    flash(role);
+    if (role === "fwd") step(1);
+    else if (role === "back") step(-1);
+    else if (scanner) select();
+    else press();
   }
 
   /* ---------- Look ---------- */
   var CSS = [
     ".fsw{position:fixed;left:12px;bottom:12px;z-index:2147483000;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);",
-    "padding:8px;border-radius:18px;background:rgba(20,26,40,.88);color:#fff;font:600 15px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif;",
+    "padding:8px;border-radius:18px;background:rgba(20,26,40,.9);color:#fff;font:600 15px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif;",
     "box-shadow:0 4px 18px rgba(0,0,0,.35);-webkit-user-select:none;user-select:none;touch-action:manipulation}",
-    ".fsw[hidden],.fsw-dlg[hidden]{display:none}",
+    ".fsw[hidden],.fsw-dlg[hidden],.fsw-box [hidden]{display:none!important}",
     ".fsw.is-yes{box-shadow:0 0 0 5px #ffd84d,0 4px 18px rgba(0,0,0,.35)}",
     ".fsw-cam{width:72px;height:54px;border-radius:10px;overflow:hidden;background:#000;flex:none}",
     ".fsw-cam video{width:100%;height:100%;object-fit:cover;display:block}",
     ".fsw.no-video .fsw-cam{display:none}",
-    ".fsw-mid{display:flex;flex-direction:column;gap:5px;min-width:0;width:150px}",
+    ".fsw-mid{display:flex;flex-direction:column;gap:4px;min-width:0;width:160px}",
     ".fsw-status{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-    ".fsw-track{position:relative;height:9px;border-radius:5px;background:rgba(255,255,255,.22);overflow:hidden}",
+    ".fsw-meter{display:flex;align-items:center;gap:6px}",
+    ".fsw-meter b{font-size:11px;font-weight:700;width:42px;flex:none;opacity:.85}",
+    ".fsw-meter.is-hit b{color:#ffd84d;opacity:1}",
+    ".fsw-track{position:relative;flex:1;height:9px;border-radius:5px;background:rgba(255,255,255,.22);overflow:hidden}",
     ".fsw-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#7cc4ff;border-radius:5px}",
     ".fsw-fill.on{background:#ffd84d}",
     ".fsw-hold .fsw-fill{background:#6ee7a1}",
@@ -144,33 +293,82 @@
     ".fsw-dot{display:none;width:12px;height:12px;border-radius:50%;background:#888}",
     ".fsw.is-collapsed .fsw-dot{display:block}.fsw.is-on .fsw-dot{background:#6ee7a1}",
     ".fsw-dlg{position:fixed;inset:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55)}",
-    ".fsw-box{background:#fff;color:#1d2433;border-radius:20px;max-width:520px;width:100%;max-height:calc(100vh - 32px);overflow:auto;padding:20px;",
+    ".fsw-box{background:#fff;color:#1d2433;border-radius:20px;max-width:560px;width:100%;max-height:calc(100vh - 32px);overflow:auto;padding:20px;",
     "font:16px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.4)}",
-    ".fsw-box h2{margin:0 0 6px;font-size:22px}.fsw-box p{margin:0 0 12px;color:#3c4a66}",
-    ".fsw-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}",
+    ".fsw-box h2{margin:0 0 6px;font-size:22px}.fsw-box h3{margin:14px 0 6px;font-size:17px}.fsw-box p{margin:0 0 10px;color:#3c4a66}",
+    ".fsw-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}",
     "@media (max-width:480px){.fsw-list{grid-template-columns:1fr}}",
     ".fsw-opt{appearance:none;border:3px solid #c9d3e6;border-radius:14px;background:#f5f7fb;color:#1d2433;font:600 16px/1.2 inherit;",
     "font-family:inherit;min-height:52px;padding:8px 12px;text-align:left;cursor:pointer}",
+    ".fsw-opt small{display:block;font-weight:500;font-size:13px;color:#3c4a66;margin-top:2px}",
     ".fsw-opt[aria-pressed=true]{border-color:#1f6feb;background:#e3eeff}",
-    ".fsw-opt:focus-visible,.fsw-close:focus-visible{outline:3px solid #1f6feb;outline-offset:2px}",
-    ".fsw-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}",
+    ".fsw-opt:focus-visible,.fsw-close:focus-visible,.fsw-box select:focus-visible{outline:3px solid #1f6feb;outline-offset:2px}",
+    ".fsw-field{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:8px;margin:0 0 8px}",
+    ".fsw-field label{font-weight:700}",
+    ".fsw-box select{font:inherit;min-height:46px;border:2px solid #9aa8c4;border-radius:12px;padding:4px 10px;background:#fff;color:#1d2433;width:100%}",
+    ".fsw-check{display:flex;gap:10px;align-items:center;margin:0 0 8px;font-weight:600}.fsw-check input{width:24px;height:24px}",
+    ".fsw-warn{background:#fff3cd;border:2px solid #b7791f;border-radius:12px;padding:8px 12px;color:#5c3b00;font-weight:600;margin:0 0 10px}",
+    ".fsw-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:8px}",
+    ".fsw-links{display:flex;flex-direction:column;gap:4px}",
     ".fsw-close{appearance:none;border:0;border-radius:14px;background:#1f6feb;color:#fff;font:700 17px/1 inherit;font-family:inherit;min-height:48px;padding:0 22px;cursor:pointer}",
     ".fsw-box a{color:#1f4fbf;font-weight:600}",
-    "@media (forced-colors:active){.fsw,.fsw-box{border:2px solid CanvasText}.fsw-fill{background:Highlight}}",
-    "@media print{.fsw,.fsw-dlg{display:none!important}}"
+    ".fsw-ring{position:fixed;z-index:2147482999;pointer-events:none;border-radius:16px;border:6px solid #ffd84d;box-shadow:0 0 0 4px #1d2433,0 0 24px 8px rgba(255,216,77,.8)}",
+    ".fsw-ring.loop{animation:fsw-pulse .3s ease-in-out 3}.fsw-ring.end{border-color:#ff8a65;animation:fsw-shake .35s ease-in-out 1}",
+    "@keyframes fsw-pulse{50%{transform:scale(1.08);opacity:.55}}",
+    "@keyframes fsw-shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}",
+    ".fsw-badge{position:fixed;z-index:2147482999;pointer-events:none;min-width:44px;height:44px;padding:0 10px;border-radius:22px;",
+    "background:#1d2433;color:#ffd84d;border:3px solid #ffd84d;font:800 22px/38px system-ui,-apple-system,sans-serif;text-align:center}",
+    "@media (prefers-reduced-motion:reduce){.fsw-ring.loop,.fsw-ring.end{animation:none}}",
+    "@media (forced-colors:active){.fsw,.fsw-box{border:2px solid CanvasText}.fsw-fill{background:Highlight}.fsw-ring{border-color:Highlight}}",
+    "@media print{.fsw,.fsw-dlg,.fsw-ring,.fsw-badge{display:none!important}}"
   ].join("");
   function addCss() {
     if (document.getElementById("fsw-css")) return;
     var s = document.createElement("style"); s.id = "fsw-css"; s.textContent = CSS;
     (document.head || document.documentElement).appendChild(s);
   }
-  var ICON_MIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-90 12 12)"/></svg>';
+  var ICON_MIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   // Taps on the switch's own buttons must not also reach the game underneath.
   function keepToSelf(node) {
     ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "keydown", "keyup"].forEach(function (t) {
       node.addEventListener(t, function (e) { if (!e.__faceSwitch) e.stopPropagation(); });
     });
+  }
+
+  // A ring around a choice: going round (pulses) or the end of the list (a shake).
+  function flashEl(target, kind) {
+    if (!target || !target.getBoundingClientRect) return;
+    addCss();
+    var r = target.getBoundingClientRect(), ring = el("div", "fsw-ring " + kind);
+    ring.setAttribute("aria-hidden", "true");
+    ring.style.left = (r.left - 8) + "px"; ring.style.top = (r.top - 8) + "px";
+    ring.style.width = (r.width + 16) + "px"; ring.style.height = (r.height + 16) + "px";
+    document.body.appendChild(ring);
+    setTimeout(function () { ring.remove(); }, 1000);
+  }
+  // "x2", "x3"... on a choice picked again and again.
+  var badge = null, badgeEl = null, badgeRaf = 0;
+  function placeBadge() {
+    if (!badge || !badgeEl) return;
+    if (!document.contains(badgeEl)) { clearBadge(); return; }
+    var r = badgeEl.getBoundingClientRect();
+    badge.style.left = Math.max(4, Math.min(window.innerWidth - 60, r.right - 30)) + "px";
+    badge.style.top = Math.max(4, r.top - 16) + "px";
+    badgeRaf = requestAnimationFrame(placeBadge);
+  }
+  function showBadge(target, n) {
+    addCss();
+    if (!badge) { badge = el("div", "fsw-badge"); badge.setAttribute("aria-hidden", "true"); document.body.appendChild(badge); }
+    badge.textContent = "×" + n; badgeEl = target; badge.hidden = false;
+    cancelAnimationFrame(badgeRaf); placeBadge();
+    announce(n + " times");
+  }
+  function clearBadge() { cancelAnimationFrame(badgeRaf); badgeEl = null; if (badge) badge.hidden = true; }
+  var live = null;
+  function announce(text) {
+    if (!live) { live = el("div"); live.setAttribute("aria-live", "polite"); live.style.cssText = "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"; document.body.appendChild(live); }
+    live.textContent = ""; setTimeout(function () { live.textContent = text; }, 50);
   }
 
   function buildPanel() {
@@ -183,27 +381,45 @@
     ui.video = document.createElement("video");
     ui.video.setAttribute("playsinline", ""); ui.video.setAttribute("muted", ""); ui.video.muted = true; ui.video.autoplay = true;
     cam.appendChild(ui.video);
-    var mid = el("div", "fsw-mid");
+    ui.mid = el("div", "fsw-mid");
     ui.status = el("div", "fsw-status"); ui.status.setAttribute("role", "status"); ui.status.setAttribute("aria-live", "polite");
-    var t1 = el("div", "fsw-track"); t1.setAttribute("aria-hidden", "true");
-    ui.fill = el("div", "fsw-fill"); ui.line = el("div", "fsw-line"); t1.appendChild(ui.fill); t1.appendChild(ui.line);
-    var t2 = el("div", "fsw-track fsw-hold"); t2.setAttribute("aria-hidden", "true");
-    ui.hold = el("div", "fsw-fill"); t2.appendChild(ui.hold);
-    mid.appendChild(ui.status); mid.appendChild(t1); mid.appendChild(t2);
+    ui.meters = el("div");
+    ui.mid.appendChild(ui.status); ui.mid.appendChild(ui.meters);
     ui.start = el("button", "fsw-btn fsw-start", "Start"); ui.start.type = "button";
     ui.change = el("button", "fsw-btn fsw-change", "Change"); ui.change.type = "button";
     ui.change.setAttribute("aria-label", "Change the face or sound switch"); ui.change.setAttribute("aria-haspopup", "dialog");
     ui.min = el("button", "fsw-btn fsw-min", '<span class="fsw-dot" aria-hidden="true"></span>' + ICON_MIN); ui.min.type = "button";
-    root.appendChild(cam); root.appendChild(mid); root.appendChild(ui.start); root.appendChild(ui.change); root.appendChild(ui.min);
+    root.appendChild(cam); root.appendChild(ui.mid); root.appendChild(ui.start); root.appendChild(ui.change); root.appendChild(ui.min);
     keepToSelf(root);
     ui.start.addEventListener("click", function (e) {
       if (e.detail > 0) ui.start.blur();
-      if (det && det.isRunning()) { det.stop(); started = false; } else startNow();
+      if (anyRunning()) stopAll(); else startNow();
     });
     ui.change.addEventListener("click", function () { openChooser(ui.change); });
     ui.min.addEventListener("click", function (e) { if (e.detail > 0) ui.min.blur(); setCollapsed(!collapsed); });
     (document.body || document.documentElement).appendChild(root);
     setCollapsed(false);
+  }
+  // One meter per movement: how much of it, the line it must pass, and the hold.
+  function buildMeters() {
+    ui.meters.innerHTML = "";
+    var many = dets.length > 1;
+    dets.forEach(function (d) {
+      var row = el("div", "fsw-meter"); row.setAttribute("aria-hidden", "true");
+      if (many) row.appendChild(el("b", "", ROLE_NAMES[d.role]));
+      var tr = el("div", "fsw-track"), fill = el("div", "fsw-fill"), line = el("div", "fsw-line");
+      tr.appendChild(fill); tr.appendChild(line); row.appendChild(tr);
+      var col = el("div"); col.style.cssText = "flex:1;display:flex;flex-direction:column;gap:3px";
+      if (!many) {
+        var t2 = el("div", "fsw-track fsw-hold"), hold = el("div", "fsw-fill"); t2.appendChild(hold);
+        col.appendChild(tr); col.appendChild(t2); row.appendChild(col); d.hold = hold;
+      } else {
+        // The bar fills with the movement; it turns green as it is held.
+        d.hold = null;
+      }
+      d.row = row; d.fill = fill; d.line = line;
+      ui.meters.appendChild(row);
+    });
   }
   function setCollapsed(on) {
     collapsed = !!on;
@@ -212,94 +428,132 @@
     ui.min.setAttribute("aria-expanded", collapsed ? "false" : "true");
     ui.min.querySelector("svg").style.transform = collapsed ? "scaleX(-1)" : "";
   }
-  var flashTimer = 0;
-  function flash() {
+  var flashTimer = 0, lastAct = "", lastActAt = 0;
+  function flash(role) {
     if (!root) return;
     root.classList.add("is-yes"); clearTimeout(flashTimer);
-    flashTimer = setTimeout(function () { root.classList.remove("is-yes"); }, 450);
+    lastAct = role; lastActAt = performance.now();
+    dets.forEach(function (d) { if (d.row) d.row.classList.toggle("is-hit", d.role === role); });
+    flashTimer = setTimeout(function () { root.classList.remove("is-yes"); dets.forEach(function (d) { if (d.row) d.row.classList.remove("is-hit"); }); }, 600);
   }
   var lastText = "";
   function setStatus(text) { if (ui.status && text !== lastText) { lastText = text; ui.status.textContent = text; } }
-  function info() { return det ? det.gestureInfo() : { watch: NAMES[gesture] || "", meter: "" }; }
-  function onUpdate(st) {
-    if (!root) return;
-    ui.fill.style.width = Math.round(st.level * 100) + "%";
-    ui.fill.classList.toggle("on", st.level >= st.threshold);
-    ui.line.style.left = (st.threshold * 100).toFixed(1) + "%";
-    ui.hold.style.width = Math.round(st.hold * 100) + "%";
-    var mic = !!info().mic;
+  function info(d) { return d && d.det ? d.det.gestureInfo() : { watch: "", meter: "" }; }
+  function onUpdate(d, st) {
+    if (!root || !d.fill) return;
+    d.st = st;
+    d.fill.style.width = Math.round(st.level * 100) + "%";
+    d.fill.classList.toggle("on", st.level >= st.threshold);
+    if (!d.hold) d.fill.style.background = st.hold >= 1 ? "#6ee7a1" : "";
+    d.line.style.left = (st.threshold * 100).toFixed(1) + "%";
+    if (d.hold) d.hold.style.width = Math.round(st.hold * 100) + "%";
+    if (d.primary || d.mic) paintStatus();
+  }
+  function paintStatus() {
+    var main = dets.filter(function (d) { return d.primary || (d.mic && !dets.some(function (x) { return x.primary; })); })[0] || dets[0];
+    if (!main || !main.st) return;
+    var st = main.st, mic = !!main.mic, many = dets.length > 1;
     var text = st.phase === "off" ? (mic ? "Microphone off" : "Camera off")
       : st.phase === "loading" ? "Starting…"
       : st.phase === "waiting" ? (mic ? "Not listening during game sounds" : "Wait…")
       : !mic && !st.face ? "Looking for a face"
-      : st.phase === "blocked" ? "Head moved, not counted"
-      : st.phase === "holding" ? info().meter + "…"
-      : info().watch;
+      : !many && st.phase === "blocked" ? "Head moved, not counted"
+      : !many && st.phase === "holding" ? info(main).meter + "…"
+      : many ? (performance.now() - lastActAt < 1200 ? ROLE_NAMES[lastAct] + "!" : "Watching")
+      : info(main).watch;
     if (mic && actx && actx.state !== "running") text = "Tap the screen once to start listening";
+    if (clashText && performance.now() - clashAt < 4000) text = clashText;
     setStatus(text);
     root.classList.toggle("is-on", st.phase !== "off" && st.phase !== "loading");
   }
-  function onStatus(text, kind) {
+  function onStatus(d, text, kind) {
     if (ui.start) {
-      var on = det && det.isRunning();
+      var on = anyRunning();
       ui.start.textContent = on ? "Stop" : "Start";
-      ui.start.setAttribute("aria-label", (on ? "Stop the " : "Start the ") + (info().mic ? "microphone" : "camera"));
+      ui.start.setAttribute("aria-label", (on ? "Stop the " : "Start the ") + (dets.every(function (x) { return x.mic; }) ? "microphone" : "camera"));
       ui.start.disabled = kind === "loading";
     }
     if (kind === "error" || kind === "loading" || kind === "stopped") setStatus(text);
   }
 
-  /* ---------- The detector (Blink Yes) ---------- */
+  /* ---------- The detectors (Blink Yes) ----------
+     One camera for all the face movements: the first one runs the camera and face tracking, the
+     others watch the same measurements. Any sound uses the microphone on its own. */
   var loading = null;
   function loadDetector() {
     if (window.LongBlink) return Promise.resolve(window.LongBlink);
     if (loading) return loading;
     loading = new Promise(function (resolve, reject) {
       var s = document.createElement("script");
-      s.src = new URL("../blink/js/longblink.js?v=20261203a", SCRIPT).href;
+      s.src = new URL("../blink/js/longblink.js?v=20261203b", SCRIPT).href;
       s.onload = function () { window.LongBlink ? resolve(window.LongBlink) : reject(new Error("no detector")); };
       s.onerror = function () { loading = null; reject(new Error("The face switch could not load. Check the internet connection.")); };
       document.head.appendChild(s);
     });
     return loading;
   }
-  function makeDetector(LB) {
-    if (det) { det.setGesture(gesture, false); return det; }
+  // Two movements counted at the same moment: the movements are too alike. Neither counts.
+  var fired = {}, clashText = "", clashAt = 0;
+  function onYes(d) {
+    var t = performance.now();
+    var other = dets.filter(function (x) { return x !== d && fired[x.role] && t - fired[x.role] < 450; })[0];
+    fired[d.role] = t;
+    if (other) {
+      clashText = NAMES[d.g] + " and " + NAMES[other.g].toLowerCase() + " came together. Not counted.";
+      clashAt = t; setStatus(clashText);
+      clearTimeout(d.pendingAct); clearTimeout(other.pendingAct);
+      return;
+    }
+    // Wait a moment in case another movement comes with it (then it's a clash).
+    d.pendingAct = setTimeout(function () { act(d.role); }, dets.length > 1 ? 200 : 0);
+  }
+  function makeDetectors(LB) {
+    if (dets.length) return;
     try { LB.preload().catch(function () {}); } catch (e) { /* ignore */ }
     var AC = window.AudioContext || window.webkitAudioContext;
     if (AC && !actx) { try { actx = new AC(); } catch (e) { actx = null; } } // audio-wake starts it on the first tap
-    det = LB.create({
-      video: ui.video,
-      gesture: gesture,                 // this tab's choice (the Blink Yes page keeps its own)
-      yesSound: false,                  // the game answers the press with its own sound
-      audioContext: function () { return actx; },
-      onYes: function () { press(); },
-      onUpdate: onUpdate,
-      onStatus: onStatus,
-      pageSound: pageSound,
-      listening: function () {
-        if (chooserOpen || document.hidden) return false;
-        try { return listeningFn ? listeningFn() !== false : true; } catch (e) { return true; }
-      }
+    var listening = function () {
+      if (chooserOpen || document.hidden) return false;
+      try { return listeningFn ? listeningFn() !== false : true; } catch (e) { return true; }
+    };
+    var hasPrimary = false;
+    roles().forEach(function (r) {
+      var mic = r.g === "sound", primary = !mic && !hasPrimary;
+      if (primary) hasPrimary = true;
+      var d = { role: r.role, g: r.g, mic: mic, primary: primary };
+      d.det = LB.create({
+        video: primary ? ui.video : null,
+        gesture: r.g,                     // this tab's choice (the Blink Yes page keeps its own)
+        yesSound: false,                  // the game answers with its own sound
+        audioContext: function () { return actx; },
+        onYes: function () { onYes(d); },
+        onUpdate: function (st) { onUpdate(d, st); },
+        onStatus: function (text, kind) { if (d.primary || d.mic) onStatus(d, text, kind); },
+        pageSound: pageSound,
+        listening: listening,
+        onMeasure: primary ? function (m, t) { dets.forEach(function (x) { if (!x.primary && !x.mic) x.det.feed(m ? Object.assign({}, m) : null, t); }); } : null
+      });
+      dets.push(d);
     });
-    return det;
+    buildMeters();
   }
+  function anyRunning() { return dets.some(function (d) { return (d.primary || d.mic) && d.det.isRunning(); }); }
+  function stopAll() { dets.forEach(function (d) { if ((d.primary || d.mic) && d.det.isRunning()) d.det.stop(); }); }
   function showVideoPref() {
-    var mic = gesture === "sound";
-    var hide = mic || (det && det.settings && det.settings.showVideo === false);
-    root.classList.toggle("no-video", !!hide);
+    var p = dets.filter(function (d) { return d.primary; })[0];
+    root.classList.toggle("no-video", !p || (p.det.settings && p.det.settings.showVideo === false));
   }
   function startNow() {
-    if (!gesture) return Promise.resolve();
-    started = true;
+    if (!cfg) return Promise.resolve();
     setStatus("Starting…");
     return loadDetector().then(function (LB) {
-      makeDetector(LB); showVideoPref();
-      det.reload();
-      if (det.isRunning()) return;
-      return det.start();
+      makeDetectors(LB); showVideoPref();
+      return Promise.all(dets.map(function (d) {
+        d.det.reload();
+        if (!(d.primary || d.mic) || d.det.isRunning()) return null;
+        return d.det.start();
+      }));
     }).catch(function (err) {
-      started = false;
       setStatus((err && err.message) || "Tap Start to try again");
       waitForTap();
     });
@@ -314,14 +568,24 @@
       document.removeEventListener("pointerdown", go, true);
       document.removeEventListener("keydown", go, true);
       waiting = false;
-      if (gesture && !(det && det.isRunning())) startNow();
+      if (cfg && !anyRunning()) startNow();
     }
     document.addEventListener("pointerdown", go, true);
     document.addEventListener("keydown", go, true);
   }
 
   /* ---------- Chooser (for the adult) ---------- */
-  var returnFocus = null;
+  var returnFocus = null, draft = null;
+  function gestureSelect(id, withNone) {
+    var s = el("select"); s.id = id;
+    if (withNone) { var o0 = el("option"); o0.value = ""; o0.textContent = "None (Forward goes round)"; s.appendChild(o0); }
+    ORDER.forEach(function (g) { var o = el("option"); o.value = g; o.textContent = NAMES[g]; s.appendChild(o); });
+    return s;
+  }
+  function field(label, control) {
+    var f = el("div", "fsw-field"), l = el("label"); l.textContent = label; l.htmlFor = control.id;
+    f.appendChild(l); f.appendChild(control); return f;
+  }
   function buildChooser() {
     if (chooser) return;
     addCss();
@@ -330,22 +594,74 @@
     var box = el("div", "fsw-box");
     box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-labelledby", "fsw-title");
     box.innerHTML = '<h2 id="fsw-title" tabindex="-1">Face or sound switch</h2>' +
-      '<p>Choose a movement or a sound that works like pressing a switch. The games light up their choices one at a time (switch scanning, turned on for you), and the movement picks the lit one.</p>' +
-      '<p>The camera picture or sound stays on this device and is never recorded or saved. It stays on until this tab is closed.</p>';
-    var list = el("div", "fsw-list"); list.setAttribute("role", "group"); list.setAttribute("aria-label", "Use as a switch");
-    ["", ].concat(ORDER).forEach(function (g) {
+      '<p>Face movements or a sound work like switches. The camera picture or sound stays on this device and is never recorded or saved. It stays on until this tab is closed.</p>';
+    var modes = el("div", "fsw-list"); modes.setAttribute("role", "group"); modes.setAttribute("aria-label", "How it works");
+    [["off", "Off", "No face or sound switch"],
+     ["one", "One movement", "The choices light up by themselves. The movement picks the lit one."],
+     ["step", "Move and pick", "One movement for Forward, one for Back, one for Select."]].forEach(function (m) {
+      var b = el("button", "fsw-opt"); b.type = "button"; b.dataset.mode = m[0];
+      b.innerHTML = m[1] + "<small>" + m[2] + "</small>";
+      b.addEventListener("click", function () { draft.mode = m[0]; paintChooser(); });
+      modes.appendChild(b);
+    });
+    box.appendChild(modes);
+
+    // One movement
+    ui.onePart = el("div");
+    ui.onePart.appendChild(el("h3", "", "The movement"));
+    var list = el("div", "fsw-list"); list.setAttribute("role", "group"); list.setAttribute("aria-label", "The movement");
+    ORDER.forEach(function (g) {
       var b = el("button", "fsw-opt"); b.type = "button"; b.dataset.g = g;
-      b.textContent = g ? NAMES[g] : "Off";
-      b.addEventListener("click", function () { choose(g); });
+      b.textContent = NAMES[g];
+      b.addEventListener("click", function () { draft.one = g; paintChooser(); });
       list.appendChild(b);
     });
-    box.appendChild(list);
+    ui.onePart.appendChild(list);
+    var stay = el("select"); stay.id = "fsw-stay";
+    [[0, "Moves on straight away"], [2, "2 seconds"], [3, "3 seconds"], [5, "5 seconds"], [8, "8 seconds"]].forEach(function (o) {
+      var op = el("option"); op.value = String(o[0]); op.textContent = o[1]; stay.appendChild(op);
+    });
+    stay.addEventListener("change", function () { draft.stay = Number(stay.value); });
+    ui.stay = stay;
+    var sf = field("After a pick", stay); sf.style.gridTemplateColumns = "120px 1fr";
+    ui.onePart.appendChild(sf);
+    ui.onePart.appendChild(el("p", "", "After a pick the light stays on that choice for this long, so another pick adds one more."));
+    box.appendChild(ui.onePart);
+
+    // Move and pick
+    ui.stepPart = el("div");
+    ui.stepPart.appendChild(el("h3", "", "The movements"));
+    ui.fwd = gestureSelect("fsw-fwd"); ui.back = gestureSelect("fsw-back", true); ui.sel = gestureSelect("fsw-sel");
+    ui.stepPart.appendChild(field("Forward", ui.fwd));
+    ui.stepPart.appendChild(field("Back", ui.back));
+    ui.stepPart.appendChild(field("Select", ui.sel));
+    [["fwd", ui.fwd], ["back", ui.back], ["sel", ui.sel]].forEach(function (p) {
+      p[1].addEventListener("change", function () { draft[p[0]] = p[1].value; paintChooser(); });
+    });
+    ui.warn = el("div", "fsw-warn"); ui.warn.setAttribute("role", "alert");
+    ui.stepPart.appendChild(ui.warn);
+    var ends = el("select"); ends.id = "fsw-ends";
+    [["wrap", "Go round (a sound and a flash)"], ["stop", "Stop at the ends (a bump)"]].forEach(function (o) {
+      var op = el("option"); op.value = o[0]; op.textContent = o[1]; ends.appendChild(op);
+    });
+    ends.addEventListener("change", function () { draft.ends = ends.value; });
+    ui.ends = ends;
+    var ef = field("At the ends", ends); ef.style.gridTemplateColumns = "120px 1fr";
+    ui.stepPart.appendChild(ef);
+    ui.stepPart.appendChild(el("p", "", "After Select the light stays on that choice, so Select again adds one more."));
+    var swapLab = el("label", "fsw-check"), swap = el("input"); swap.type = "checkbox"; swap.id = "fsw-swap";
+    swapLab.appendChild(swap); swapLab.appendChild(document.createTextNode("Left and right are the wrong way round (swap them)"));
+    swap.addEventListener("change", function () { draft.swap = swap.checked; });
+    ui.swap = swap; ui.swapLab = swapLab;
+    ui.stepPart.appendChild(swapLab);
+    box.appendChild(ui.stepPart);
+
     var row = el("div", "fsw-row");
-    ui.calib = el("a", "", "Calibrate and change sensitivity (Blink Yes page)");
-    ui.calib.target = "_blank"; ui.calib.rel = "noopener";
+    ui.links = el("div", "fsw-links");
     var close = el("button", "fsw-close", "Done"); close.type = "button";
     close.addEventListener("click", closeChooser);
-    row.appendChild(ui.calib); row.appendChild(close);
+    ui.close = close;
+    row.appendChild(ui.links); row.appendChild(close);
     box.appendChild(row);
     chooser.appendChild(box);
     keepToSelf(chooser);
@@ -353,70 +669,118 @@
     chooser.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); closeChooser(); }
       else if (e.key === "Tab") {
-        var f = chooser.querySelectorAll("button, a[href]"), first = f[0], last = f[f.length - 1];
+        var f = Array.prototype.filter.call(chooser.querySelectorAll("button, a[href], select, input"), function (x) { return x.offsetParent !== null; });
+        var first = f[0], last = f[f.length - 1];
         if (e.shiftKey && (document.activeElement === first || document.activeElement === box.querySelector("h2"))) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }
     });
     (document.body || document.documentElement).appendChild(chooser);
   }
+  function stepProblem(d) {
+    var picked = [["Forward", d.fwd], ["Back", d.back], ["Select", d.sel]].filter(function (p) { return p[1]; });
+    for (var i = 0; i < picked.length; i++) for (var j = i + 1; j < picked.length; j++) {
+      var a = picked[i], b = picked[j];
+      if (a[1] === b[1]) return a[0] + " and " + b[0] + " are the same movement. Choose a different one for each.";
+      if ((CLASH[a[1]] || []).indexOf(b[1]) >= 0) return a[0] + " (" + NAMES[a[1]].toLowerCase() + ") and " + b[0] + " (" + NAMES[b[1]].toLowerCase() + ") would set each other off. Choose movements that are further apart.";
+    }
+    return "";
+  }
+  function calibLink(g, label) {
+    var a = el("a"); a.target = "_blank"; a.rel = "noopener";
+    a.href = new URL("../blink/?gesture=" + g, SCRIPT).href;
+    a.textContent = label;
+    return a;
+  }
   function paintChooser() {
-    chooser.querySelectorAll(".fsw-opt").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.g === gesture ? "true" : "false"); });
-    ui.calib.href = new URL("../blink/" + (gesture ? "?gesture=" + gesture : ""), SCRIPT).href;
+    var d = draft;
+    chooser.querySelectorAll(".fsw-opt[data-mode]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.mode === d.mode ? "true" : "false"); });
+    chooser.querySelectorAll(".fsw-opt[data-g]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.g === d.one ? "true" : "false"); });
+    ui.onePart.hidden = d.mode !== "one";
+    ui.stepPart.hidden = d.mode !== "step";
+    ui.fwd.value = d.fwd; ui.back.value = d.back || ""; ui.sel.value = d.sel;
+    ui.ends.value = d.ends; ui.stay.value = String(d.stay); ui.swap.checked = !!d.swap;
+    var sides = [d.fwd, d.back, d.sel].some(function (g) { return g === "turnL" || g === "turnR"; });
+    ui.swapLab.hidden = !sides;
+    var prob = d.mode === "step" ? stepProblem(d) : "";
+    ui.warn.textContent = prob || "Try each movement once: the panel in the corner says Forward, Back or Select. If two count together, it says so and neither counts.";
+    ui.warn.style.background = prob ? "" : "#eef4ff"; ui.warn.style.borderColor = prob ? "" : "#9aa8c4"; ui.warn.style.color = prob ? "" : "#1d2433";
+    ui.close.textContent = prob ? "Fix the movements first" : "Done";
+    ui.close.disabled = !!prob;
+    ui.links.innerHTML = "";
+    if (d.mode === "one") ui.links.appendChild(calibLink(d.one, "Calibrate and change sensitivity (Blink Yes page)"));
+    else if (d.mode === "step") {
+      ui.links.appendChild(el("span", "", "Calibrate on the Blink Yes page:"));
+      [["Forward", d.fwd], ["Back", d.back], ["Select", d.sel]].forEach(function (p) { if (p[1]) ui.links.appendChild(calibLink(p[1], p[0] + ": " + NAMES[p[1]].toLowerCase())); });
+    }
   }
   function openChooser(opener) {
-    buildChooser(); paintChooser();
+    buildChooser();
+    draft = {
+      mode: cfg ? cfg.mode : "off",
+      one: (cfg && cfg.one) || prefs.one, fwd: (cfg && cfg.fwd) || prefs.fwd,
+      back: cfg && cfg.mode === "step" ? cfg.back : prefs.back, sel: (cfg && cfg.sel) || prefs.sel,
+      ends: prefs.ends, stay: prefs.stay, swap: prefs.swap
+    };
+    paintChooser();
     returnFocus = opener || document.activeElement;
     chooserOpen = true; chooser.hidden = false;
     var cur = chooser.querySelector('.fsw-opt[aria-pressed="true"]');
     setTimeout(function () { (cur || chooser.querySelector("h2")).focus(); }, 30);
   }
-  var pendingChange = false;
   function closeChooser() {
     if (!chooser || chooser.hidden) return;
+    var d = draft;
+    if (d.mode === "step" && stepProblem(d)) { ui.warn.focus && ui.warn.focus(); return; }
     chooser.hidden = true; chooserOpen = false;
     if (returnFocus && returnFocus.focus && document.contains(returnFocus)) { try { returnFocus.focus({ preventScroll: true }); returnFocus.blur(); } catch (e) { /* ignore */ } }
-    if (pendingChange) { pendingChange = false; changed(); }
-  }
-  function choose(g) {
-    g = valid(g);
-    if (g === gesture) { paintChooser(); return; }
-    gesture = g; writeStore(g); pendingChange = true; paintChooser();
+    // Remember the adult's choices for next time (not whether it is on).
+    prefs.one = d.one; prefs.fwd = d.fwd; prefs.back = d.back || ""; prefs.sel = d.sel;
+    prefs.ends = d.ends; prefs.stay = d.stay;
+    var swapChanged = !!prefs.swap !== !!d.swap; prefs.swap = !!d.swap;
+    savePrefs();
+    var next = d.mode === "off" ? null : cleanCfg(d.mode === "one" ? { mode: "one", one: d.one } : { mode: "step", fwd: d.fwd, back: d.back, sel: d.sel });
+    if (JSON.stringify(next) === JSON.stringify(cfg) && !swapChanged) return;
+    cfg = next; writeStore(cfg);
+    changed();
   }
   function changed() {
     if (!changeFns.length) { location.reload(); return; } // the game sets up scanning when it loads
     apply();
-    changeFns.forEach(function (fn) { try { fn(gesture); } catch (e) { /* ignore */ } });
+    changeFns.forEach(function (fn) { try { fn(api.active()); } catch (e) { /* ignore */ } });
   }
 
   /* ---------- On / off ---------- */
   function apply() {
-    if (!gesture) {
-      if (det && det.isRunning()) det.stop();
-      started = false;
-      if (root) root.hidden = true;
-      return;
-    }
+    stopAll();
+    dets = [];
+    clearBadge(); stayUntil = 0;
+    if (!cfg) { if (root) root.hidden = true; resumeGame(); return; }
     buildPanel(); root.hidden = false;
-    if (gesture === "sound") watchWebAudio();
-    if (det) { if (det.isRunning()) det.stop(); det.setGesture(gesture, false); }
-    showVideoPref();
+    watchWebAudio();
     startNow();
   }
 
-  window.FaceSwitch = {
-    active: function () { return gesture; },
-    name: function (g) { return NAMES[valid(g === undefined ? gesture : g)] || "Off"; },
+  var api = window.FaceSwitch = {
+    // Truthy while it is on (games turn their scanning on).
+    active: function () { return cfg ? (cfg.mode === "one" ? cfg.one : cfg.sel) : ""; },
+    mode: function () { return cfg ? cfg.mode : ""; },
+    label: function () { return !cfg ? "Off" : cfg.mode === "one" ? NAMES[cfg.one].replace(/ \(.*\)$/, "") : "Move and pick"; },
+    name: function (g) { return NAMES[valid(g === undefined ? api.active() : g)] || "Off"; },
     gestures: ORDER.slice(),
     openChooser: openChooser,
     onChange: function (fn) { if (typeof fn === "function") changeFns.push(fn); },
     setPageSound: function (fn) { pageSoundFn = fn; },
     setListening: function (fn) { listeningFn = fn; },
-    press: press,          // for testing: the same as a counted movement
-    detector: function () { return det; }
+    setScanner: function (s) { scanner = s && typeof s.items === "function" ? s : null; },
+    holdsScan: holdsScan,
+    // For testing: the same as a counted movement ("sel", "fwd", "back").
+    act: function (role) { lastPress = 0; act(role || "sel"); },
+    press: function () { lastPress = 0; act("sel"); },
+    detectors: function () { return dets; }
   };
 
-  if (gesture) {
+  if (cfg) {
     watchWebAudio();
     var boot = function () { apply(); };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

@@ -61,12 +61,14 @@
   try { var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); for (var k in saved) if (k in settings) settings[k] = saved[k]; } catch (e) { /* ignore */ }
   // Face or sound switch on (shared/face-switch.js): one press needs automatic scanning. Not saved.
   var faceSaved = null;
-  if (window.FaceSwitch && window.FaceSwitch.active() && (!settings.scan || settings.scanMode !== "auto")) {
-    faceSaved = { scan: settings.scan, scanMode: settings.scanMode };
+  // With Move and pick, the stamp goes on the next spot (choosing a spot by rows needs more presses).
+  if (window.FaceSwitch && window.FaceSwitch.active() && (!settings.scan || settings.scanMode !== "auto" || (window.FaceSwitch.mode() === "step" && settings.spot === "choose"))) {
+    faceSaved = { scan: settings.scan, scanMode: settings.scanMode, spot: settings.spot };
     settings.scan = true; settings.scanMode = "auto";
+    if (window.FaceSwitch.mode() === "step" && settings.spot === "choose") settings.spot = "next";
   }
   function saveSettings() {
-    var keep = faceSaved && settings.scan && settings.scanMode === "auto" ? Object.assign({}, settings, faceSaved) : settings;
+    var keep = faceSaved && settings.scan && settings.scanMode === "auto" ? Object.assign({}, settings, faceSaved, settings.spot === "next" ? {} : { spot: settings.spot }) : settings;
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(keep)); } catch (e) { /* ignore */ }
   }
   // Links can set switch options: &scan=1 &spot=next|random|choose &scanmode=auto|step &speed=2
@@ -612,6 +614,7 @@
     }
   }
   function scanStep() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
     var g;
     if (scan.phase === "tray") {
       var items = trayItems();
@@ -660,6 +663,14 @@
       }
     }
   }
+  // Face or sound switch: Forward, Back and Select move through the stamps (shared/face-switch.js).
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () { return scan.phase === "tray" && scanAllowed() ? trayItems() : []; },
+    index: function () { return scan.index; },
+    go: function (i) { scan.index = i; markTray(true); },
+    select: function () { scanPick(); },
+    resume: function () { restartTimer(); }
+  });
   function scanPick() {
     var g, s;
     if (scan.phase === "tray") {
