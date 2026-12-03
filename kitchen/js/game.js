@@ -1074,12 +1074,14 @@
   }
 
   /* ---------- Taps, clicks and keys ---------- */
-  function choose(id, fromKey) {
+  // fromTouch: a finger or mouse on the card. Then it works the same with switch scanning
+  // on: tap a topping (blue outline), then tap the pizza as many times as you like.
+  function choose(id, fromKey, fromTouch) {
     if (baking) return;
     var item = base.items[id];
     if (moving) endMove(true);
     if (item.kind === "spread") { applySpread(id); return; }
-    if (setup.place === "auto" || settings.scanning) { addTopping(id, null); return; }
+    if (setup.place === "auto" || (settings.scanning && !fromTouch)) { addTopping(id, null); return; }
     if (selected === id) {
       selected = null;
       refresh();
@@ -1109,7 +1111,8 @@
     return { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 };
   }
   plate.addEventListener("click", function (e) {
-    if (settings.scanning || !base || baking) return;
+    if (!base || baking) return;
+    if (settings.scanning && !selected) return; // with scanning on, a tap on the pizza places a chosen topping
     if (plate.skipClick) { var sk = plate.skipClick; plate.skipClick = 0; if (Date.now() - sk < 400) return; }
     ensureAudio();
     if (selected) { addTopping(selected, spotFromEvent(e)); return; }
@@ -1152,7 +1155,7 @@
      and follows the finger. Let go over the pizza or cake and it goes there. */
   var drag = null;
   function onCardPointerDown(id, e) {
-    if (settings.scanning || drag) return;
+    if (drag) return; // works with switch scanning on too: touch acts as touch
     if (e.button !== undefined && e.button !== 0) return;
     ensureAudio();
     var el = cards[id];
@@ -1213,7 +1216,7 @@
     if (!drag || e.pointerId !== drag.pid) return;
     var d = endDrag();
     d.el.lastTap = Date.now();
-    if (!d.moving) { choose(d.id, false); return; }
+    if (!d.moving) { choose(d.id, false, true); return; }
     var x = e.clientX, y = e.clientY - (d.lift || 0);
     var item = base.items[d.id];
     if (!overPlate(x, y)) { announce(cap(item.name) + " went back."); return; }
@@ -1326,8 +1329,9 @@
   });
   stage.addEventListener("pointerdown", function (e) {
     if (!settings.scanning || openPanel) return;
-    // A grown-up can still tap "Add your own" directly while scanning is on.
-    if (e.target.closest && e.target.closest("#btn-own")) return;
+    // Touch still works as touch while scanning is on: "Add your own", the topping cards
+    // (tap one, then tap the pizza) and the pizza once a topping is chosen. Elsewhere a tap is the switch.
+    if (e.target.closest && (e.target.closest("#btn-own, .card[data-id]") || (selected && e.target.closest("#plate")))) return;
     e.preventDefault();
     scanSelect();
   });
