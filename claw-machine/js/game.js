@@ -1164,7 +1164,7 @@
   function startScanning() {
     if (!scanOn) return;
     clearInterval(scanTimer); scanIdx = -1;
-    scanTimer = setInterval(scanTick, 2500);
+    scanTimer = setInterval(scanTick, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || 2.5) * 1000);
     setTimeout(scanTick, 600);
   }
   // Face or sound switch: Forward, Back and Select move through the guesses, then Grab (shared/face-switch.js).
@@ -1183,7 +1183,7 @@
       speak(nameOf(list[i].dataset.id, 1));
     },
     select: function () { scanPress(); },
-    resume: function () { clearInterval(scanTimer); scanTimer = setInterval(scanTick, 2500); }
+    resume: function () { clearInterval(scanTimer); scanTimer = setInterval(scanTick, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || 2.5) * 1000); }
   });
   function scanPress() {
     if (openPanel) {

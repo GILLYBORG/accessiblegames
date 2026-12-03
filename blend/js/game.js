@@ -1200,7 +1200,7 @@
     index: function () { return scanTiles().length ? scanIdx : 0; },
     go: function (i) { lightTile(i); },
     select: function () { scanPress(); },
-    resume: function () { clearInterval(scanTimer); scanTimer = setInterval(scanTick, 2500); }
+    resume: function () { clearInterval(scanTimer); scanTimer = setInterval(scanTick, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || 2.5) * 1000); }
   });
   function scanPress() {
     if (openPanel) { if (openPanel.id === "panel-done") $("btn-again").click(); return; }
@@ -1209,7 +1209,7 @@
       var t = list[scanIdx] || list[0];
       scanClear(); scanIdx = -1;
       tapTile(t);
-      clearInterval(scanTimer); scanTimer = setInterval(scanTick, 2500); // a fresh start after each pick
+      clearInterval(scanTimer); scanTimer = setInterval(scanTick, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || 2.5) * 1000); // a fresh start after each pick
       return;
     }
     if (built && !busy && !$("after").hidden) $("btn-next").click();
@@ -1223,7 +1223,7 @@
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) scanPress();
     }, true);
-    scanTimer = setInterval(scanTick, 2500);
+    scanTimer = setInterval(scanTick, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || 2.5) * 1000);
   }
 
   /* ---------- Start ---------- */

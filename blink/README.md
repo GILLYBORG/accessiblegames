@@ -90,6 +90,12 @@ moment, neither counts and the panel says so. **Turn the head left / right** cou
 come out the wrong way round, tick "Left and right are the wrong way round" in the chooser. Each game tells
 the switch what it scans with `FaceSwitch.setScanner()` (see `shared/face-switch.js`).
 
+**Set up from any game**: every game's Settings has a **Face or sound switch** button at the top (the same
+chooser as the home page), so a bookmarked game never needs the home page. The chooser also has
+**Fine-tune** for each movement in use: hold time, sensitivity (or loudness needed) and **Calibrate**
+(the same settings as this page), and for One movement, **Light moves every** (overrides the game's own
+scan speed while the switch is on).
+
 ## Keeping the camera going (iPhone and iPad)
 
 Every second the detector checks that the camera picture is still moving and that face tracking

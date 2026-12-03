@@ -599,7 +599,7 @@
   }
   function restartTimer() {
     clearInterval(scan.timer); scan.timer = null;
-    if (settings.scanMode === "auto") scan.timer = setInterval(scanStep, settings.speed * 1000);
+    if (settings.scanMode === "auto") scan.timer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.speed) * 1000);
   }
   function markTray(sayIt) {
     clearScanMarks();

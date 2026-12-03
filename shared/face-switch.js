@@ -55,7 +55,7 @@
   /* ---------- Choices ----------
      cfg (this tab): { mode: "one" | "step", one, fwd, back, sel }  (null = off)
      prefs (this device, the adult's last choices): { one, fwd, back, sel, ends: "wrap" | "stop", stay: seconds, swap } */
-  var prefs = { one: "blink", fwd: "turnR", back: "turnL", sel: "blink", ends: "wrap", stay: 3, swap: false };
+  var prefs = { one: "blink", fwd: "turnR", back: "turnL", sel: "blink", ends: "wrap", stay: 3, swap: false, speed: 0 };
   try { var sp = JSON.parse(localStorage.getItem(PREFS_KEY) || "null"); if (sp && typeof sp === "object") Object.assign(prefs, sp); } catch (e) { /* ignore */ }
   function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } }
   function cleanCfg(c) {
@@ -623,6 +623,14 @@
     });
     stay.addEventListener("change", function () { draft.stay = Number(stay.value); });
     ui.stay = stay;
+    var speed = el("select"); speed.id = "fsw-speed";
+    [[0, "The game's own setting"], [1, "1 second"], [1.5, "1.5 seconds"], [2, "2 seconds"], [2.5, "2.5 seconds"], [3, "3 seconds"], [4, "4 seconds"], [5, "5 seconds"], [7, "7 seconds"], [10, "10 seconds"]].forEach(function (o) {
+      var op = el("option"); op.value = String(o[0]); op.textContent = o[1]; speed.appendChild(op);
+    });
+    speed.addEventListener("change", function () { draft.speed = Number(speed.value); });
+    ui.speed = speed;
+    var spf = field("Light moves every", speed); spf.style.gridTemplateColumns = "120px 1fr";
+    ui.onePart.appendChild(spf);
     var sf = field("After a pick", stay); sf.style.gridTemplateColumns = "120px 1fr";
     ui.onePart.appendChild(sf);
     ui.onePart.appendChild(el("p", "", "After a pick the light stays on that choice for this long, so another pick adds one more."));
@@ -655,6 +663,9 @@
     ui.swap = swap; ui.swapLab = swapLab;
     ui.stepPart.appendChild(swapLab);
     box.appendChild(ui.stepPart);
+
+    ui.tunePart = el("div");
+    box.appendChild(ui.tunePart);
 
     var row = el("div", "fsw-row");
     ui.links = el("div", "fsw-links");
@@ -699,7 +710,7 @@
     ui.onePart.hidden = d.mode !== "one";
     ui.stepPart.hidden = d.mode !== "step";
     ui.fwd.value = d.fwd; ui.back.value = d.back || ""; ui.sel.value = d.sel;
-    ui.ends.value = d.ends; ui.stay.value = String(d.stay); ui.swap.checked = !!d.swap;
+    ui.ends.value = d.ends; ui.stay.value = String(d.stay); ui.swap.checked = !!d.swap; ui.speed.value = String(d.speed || 0);
     var sides = [d.fwd, d.back, d.sel].some(function (g) { return g === "turnL" || g === "turnR"; });
     ui.swapLab.hidden = !sides;
     var prob = d.mode === "step" ? stepProblem(d) : "";
@@ -714,15 +725,100 @@
       [["Forward", d.fwd], ["Back", d.back], ["Select", d.sel]].forEach(function (p) { if (p[1]) ui.links.appendChild(calibLink(p[1], p[0] + ": " + NAMES[p[1]].toLowerCase())); });
     }
   }
+  /* ---------- Fine-tune (hold time, sensitivity, calibrate) ----------
+     The same settings as the Blink Yes page (shared by every game on this device). Shown for the
+     movements that are on now. */
+  var calBusy = false;
+  function paintTune() {
+    var part = ui.tunePart;
+    part.innerHTML = "";
+    if (!dets.length) {
+      if (draft.mode !== "off") part.appendChild(el("p", "", "Press Done to start. Then open this again (Change) to set the hold time and sensitivity, or to calibrate."));
+      return;
+    }
+    part.appendChild(el("h3", "", "Fine-tune"));
+    part.appendChild(el("p", "", "Shared with the Blink Yes page and every game on this device."));
+    dets.forEach(function (d, k) {
+      var det = d.det, G = det.gestureInfo(), C = det.config(), mic = !!G.mic;
+      var box = el("div"); box.style.cssText = "border:2px solid #c9d3e6;border-radius:14px;padding:10px 12px;margin:0 0 10px";
+      box.appendChild(el("h3", "", (dets.length > 1 ? ROLE_NAMES[d.role] + ": " : "") + NAMES[d.g]));
+      box.firstChild.style.margin = "0 0 6px";
+      // Hold time
+      var hold = el("input"); hold.type = "range"; hold.id = "fsw-hold-" + k;
+      hold.min = String(G.minHold || 0.1); hold.max = "3"; hold.step = "0.1";
+      hold.value = String(Number(C.hold) || G.hold);
+      var holdOut = el("output"); var showHold = function () { holdOut.textContent = Number(hold.value).toFixed(1) + " s"; };
+      showHold();
+      hold.addEventListener("input", function () { showHold(); det.config().hold = Number(hold.value); det.save(); });
+      var hl = el("div", "fsw-field"); hl.style.gridTemplateColumns = "120px 1fr 52px";
+      var hlab = el("label"); hlab.htmlFor = hold.id; hlab.textContent = mic ? "Sound for at least" : "Hold for at least";
+      hl.appendChild(hlab); hl.appendChild(hold); hl.appendChild(holdOut);
+      box.appendChild(hl);
+      // Sensitivity (face) or loudness needed (sound)
+      var sens = el("input"); sens.type = "range"; sens.id = "fsw-sens-" + k;
+      var sensOut = el("output"), showSens;
+      if (mic) {
+        sens.min = "5"; sens.max = "95"; sens.step = "1"; sens.value = String(Math.round(det.line() * 100));
+        showSens = function () { sensOut.textContent = sens.value + "%"; };
+        sens.addEventListener("input", function () { showSens(); det.setLine(Number(sens.value) / 100); });
+      } else {
+        sens.min = "1"; sens.max = "10"; sens.step = "1"; sens.value = String(Number(C.sensitivity) || 5);
+        showSens = function () { sensOut.textContent = sens.value; };
+        sens.addEventListener("input", function () { showSens(); det.config().sensitivity = Number(sens.value); det.save(); });
+      }
+      showSens();
+      var sl = el("div", "fsw-field"); sl.style.gridTemplateColumns = "120px 1fr 52px";
+      var slab = el("label"); slab.htmlFor = sens.id; slab.textContent = mic ? "Loudness needed" : "Sensitivity";
+      sl.appendChild(slab); sl.appendChild(sens); sl.appendChild(sensOut);
+      box.appendChild(sl);
+      box.appendChild(el("p", "", mic ? "Lower counts quieter sounds. Higher ignores more room noise." : "Higher counts a smaller movement. Lower it if it counts by mistake."));
+      // Calibrate
+      var cal = el("button", "fsw-opt", "Calibrate"); cal.type = "button"; cal.style.minHeight = "46px";
+      var msg = el("p"); msg.setAttribute("aria-live", "polite"); msg.style.fontWeight = "600";
+      var c0 = d.g === "blink" ? det.settings.calib : C.calib;
+      msg.textContent = c0 && c0.at ? "Calibrated " + new Date(c0.at).toLocaleDateString() + "." : "Not calibrated yet (typical settings).";
+      cal.addEventListener("click", function () { calibrate(d, msg, cal, hold, showHold, sens, showSens); });
+      box.appendChild(cal); box.appendChild(msg);
+      part.appendChild(box);
+    });
+  }
+  function calibrate(d, msg, btn, hold, showHold, sens, showSens) {
+    if (calBusy) return;
+    var det = d.det, G = det.gestureInfo(), mic = !!G.mic;
+    var feeder = d.mic ? d : dets.filter(function (x) { return x.primary; })[0];
+    calBusy = true; btn.disabled = true;
+    var ready = feeder && feeder.det.isRunning() ? Promise.resolve() : startNow();
+    var openRes = null;
+    ready.then(function () {
+      msg.textContent = "Step 1 of 2 (3 seconds): " + G.restHelp;
+      return det.calibrateOpen(3000);
+    }).then(function (r) {
+      if (!r.ok) throw new Error(mic ? "That didn't work. Try again." : "The face was not seen clearly. Move the camera so the whole face shows, then try again.");
+      openRes = r;
+      msg.textContent = "Step 2 of 2 (8 seconds): " + G.doHelp;
+      return det.calibrateClosed(r, 8000);
+    }).then(function (r) {
+      calBusy = false; btn.disabled = false;
+      if (!r.ok) { msg.textContent = r.reason === "face" ? "The face was not seen clearly. Try again." : "Not enough change was seen (" + G.doIt + "). Try again with a bigger movement" + (mic ? " or a louder sound." : "."); return; }
+      det.applyCalibration(openRes, r);
+      var sug = det.suggestHold(openRes, r), text = "Calibrated.";
+      if (sug) { det.config().hold = sug.hold; det.save(); hold.value = String(sug.hold); showHold(); text += " Hold time set to " + sug.hold.toFixed(1) + " s from the student's own movement."; }
+      if (mic) { sens.value = String(Math.round(det.line() * 100)); showSens(); }
+      msg.textContent = text + " Close this and try it.";
+    }).catch(function (err) {
+      calBusy = false; btn.disabled = false;
+      msg.textContent = (err && err.message) || "That didn't work. Try again.";
+    });
+  }
   function openChooser(opener) {
     buildChooser();
     draft = {
       mode: cfg ? cfg.mode : "off",
       one: (cfg && cfg.one) || prefs.one, fwd: (cfg && cfg.fwd) || prefs.fwd,
       back: cfg && cfg.mode === "step" ? cfg.back : prefs.back, sel: (cfg && cfg.sel) || prefs.sel,
-      ends: prefs.ends, stay: prefs.stay, swap: prefs.swap
+      ends: prefs.ends, stay: prefs.stay, swap: prefs.swap, speed: prefs.speed
     };
-    paintChooser();
+    paintChooser(); paintTune();
     returnFocus = opener || document.activeElement;
     chooserOpen = true; chooser.hidden = false;
     var cur = chooser.querySelector('.fsw-opt[aria-pressed="true"]');
@@ -730,6 +826,7 @@
   }
   function closeChooser() {
     if (!chooser || chooser.hidden) return;
+    if (calBusy) { ui.close.textContent = "Calibrating…"; return; }
     var d = draft;
     if (d.mode === "step" && stepProblem(d)) { ui.warn.focus && ui.warn.focus(); return; }
     chooser.hidden = true; chooserOpen = false;
@@ -737,10 +834,11 @@
     // Remember the adult's choices for next time (not whether it is on).
     prefs.one = d.one; prefs.fwd = d.fwd; prefs.back = d.back || ""; prefs.sel = d.sel;
     prefs.ends = d.ends; prefs.stay = d.stay;
+    var speedChanged = Number(prefs.speed || 0) !== Number(d.speed || 0); prefs.speed = Number(d.speed) || 0;
     var swapChanged = !!prefs.swap !== !!d.swap; prefs.swap = !!d.swap;
     savePrefs();
     var next = d.mode === "off" ? null : cleanCfg(d.mode === "one" ? { mode: "one", one: d.one } : { mode: "step", fwd: d.fwd, back: d.back, sel: d.sel });
-    if (JSON.stringify(next) === JSON.stringify(cfg) && !swapChanged) return;
+    if (JSON.stringify(next) === JSON.stringify(cfg) && !swapChanged) { if (speedChanged && cfg && cfg.mode === "one") changed(); return; }
     cfg = next; writeStore(cfg);
     changed();
   }
@@ -774,11 +872,35 @@
     setListening: function (fn) { listeningFn = fn; },
     setScanner: function (s) { scanner = s && typeof s.items === "function" ? s : null; },
     holdsScan: holdsScan,
+    // One movement: how often the light moves (seconds), when the adult set it here; 0 = the game's own setting.
+    scanSeconds: function () { return cfg && cfg.mode === "one" ? Number(prefs.speed) || 0 : 0; },
     // For testing: the same as a counted movement ("sel", "fwd", "back").
     act: function (role) { lastPress = 0; act(role || "sel"); },
     press: function () { lastPress = 0; act("sel"); },
     detectors: function () { return dets; }
   };
+
+  /* ---------- A button in the game's own Settings ----------
+     Every game's Settings (#panel-settings) gets a "Face or sound switch" button at the top, so it can
+     be turned on and set up from a bookmarked game, not only from the home page. */
+  function addSettingsButton() {
+    var body = document.querySelector("#panel-settings .panel-body");
+    if (!body || document.getElementById("fsw-settings")) return;
+    addCss();
+    var wrap = el("div"); wrap.id = "fsw-settings";
+    wrap.style.cssText = "margin:0 0 14px;padding:0 0 12px;border-bottom:2px solid rgba(127,127,127,.35)";
+    var b = el("button", "btn"); b.type = "button"; b.setAttribute("aria-haspopup", "dialog");
+    b.style.cssText = "width:100%;justify-content:flex-start;text-align:left;min-height:52px";
+    var paint = function () { b.innerHTML = "Face or sound switch: <strong>" + api.label() + "</strong>"; };
+    paint();
+    b.addEventListener("click", function () { openChooser(b); });
+    var help = el("p"); help.className = "help";
+    help.textContent = "Use a face movement or a sound as a switch, with switch scanning. Set the movements, hold time, sensitivity and calibration here.";
+    wrap.appendChild(b); wrap.appendChild(help);
+    body.insertBefore(wrap, body.firstChild);
+    // (The game reloads after a change, so the label is always up to date.)
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addSettingsButton); else addSettingsButton();
 
   if (cfg) {
     watchWebAudio();
