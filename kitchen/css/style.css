@@ -714,6 +714,16 @@ h1 {
   .print-sheet p { margin: 0; font-size: 14pt; max-width: 170mm; }
   .print-sheet .print-name { margin-top: 4mm; font-size: 16pt; }
   .print-sheet .print-name[hidden] { display: none; }
+  .print-chart:empty { display: none; }
+  .print-chart { width: 180mm; break-inside: avoid; }
+  .print-chart h2 { margin: 0 0 2mm; font-size: 16pt; text-align: left; }
+  .print-chart table { width: 100%; border-collapse: collapse; }
+  .print-chart th, .print-chart td { border: 0.4mm solid #444; padding: 1mm 2mm; vertical-align: middle; }
+  .print-chart th { width: 48mm; text-align: left; font-size: 12pt; font-weight: 700; white-space: nowrap; }
+  .print-chart th img { width: 9mm; height: 9mm; object-fit: contain; vertical-align: middle; margin-right: 2mm; }
+  .print-chart .pics { line-height: 0; text-align: left; }
+  .print-chart .pics img { width: 7.5mm; height: 7.5mm; object-fit: contain; margin: 0.5mm 0.3mm; }
+  .print-chart .num { width: 14mm; text-align: center; font-size: 18pt; font-weight: 700; }
 }
 
 /* ---------- Into the oven ---------- */

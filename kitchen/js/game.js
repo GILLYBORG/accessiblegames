@@ -1516,6 +1516,28 @@
       return c.toDataURL("image/png");
     });
   }
+  // A picture graph for the printout: one row per topping, one picture for each one
+  // on the pizza, and the number. Returns how many lines it takes (0 = no toppings).
+  var CHART_PER_LINE = 14;
+  function buildChart(who) {
+    var box = $("print-chart");
+    box.innerHTML = "";
+    var rows = allToppings().map(function (t) { return { t: t, n: countOf(t.id) }; })
+      .filter(function (r) { return r.n > 0; });
+    if (!rows.length) return 0;
+    var lines = 0;
+    var h = '<h2>What ' + esc(who || "I") + ' put on it</h2><table><tbody>';
+    rows.forEach(function (r) {
+      lines += Math.ceil(r.n / CHART_PER_LINE);
+      var pics = "";
+      for (var i = 0; i < r.n; i++) pics += '<img src="' + esc(r.t.picture) + '" alt="">';
+      h += '<tr><th scope="row"><img src="' + esc(r.t.picture) + '" alt=""><span>' + esc(cap(r.n === 1 ? r.t.name : (r.t.plural || r.t.name))) +
+        '</span></th><td class="pics">' + pics + '</td><td class="num">' + r.n + "</td></tr>";
+    });
+    h += "</tbody></table>";
+    box.innerHTML = h;
+    return lines;
+  }
   $("print-name-input").addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); $("btn-print").click(); }
   });
@@ -1529,6 +1551,11 @@
     $("print-desc").textContent = describe().replace(/^Your /, who ? who + "'s " : "My ");
     $("print-name").textContent = "Made by ______________________";
     $("print-name").hidden = !!who;
+    var lines = buildChart(who);
+    // Smaller picture when the chart is long, so everything stays on one page.
+    var room = 185 - (who ? 0 : 12) - (lines ? 14 + lines * 11 : 0);
+    $("print-img").style.maxHeight = Math.max(80, Math.min(150, room)) + "mm";
+    $("print-img").style.maxWidth = $("print-img").style.maxHeight;
     drawCreation().then(function (url) {
       var img = $("print-img");
       img.onload = function () {
