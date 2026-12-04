@@ -26,7 +26,7 @@
     phrases: Object.assign({ find: "Find", tryAgain: "Try again.", type: "Type", full: "The monster is full!" }, userCfg.phrases || {}),
     recordings: Object.assign({ letters: "", numbers: "", find: "", tryAgain: "", type: "", full: "", words: {} }, userCfg.recordings || {}),
     voiceRate: typeof userCfg.voiceRate === "number" ? userCfg.voiceRate : 0.8,
-    defaults: Object.assign({ voice: true, recorded: true, voiceName: "", rate: userCfg.voiceRate || 0.8, echo: true, sounds: true, volume: 90, animation: true, highContrast: false, deviceKeyboard: false }, userCfg.defaults || {})
+    defaults: Object.assign({ voice: true, recorded: true, voiceName: "", rate: userCfg.voiceRate || 0.8, echo: true, sounds: true, burp: true, volume: 90, animation: true, highContrast: false, deviceKeyboard: false }, userCfg.defaults || {})
   };
   var root = document.documentElement;
 
@@ -77,7 +77,8 @@
       letterCase: pick(s.letterCase, ["lower", "upper", "asis"], "upper"),
       keyCase: pick(s.keyCase, ["upper", "match"], "upper"),
       wait: wait >= 0 && wait <= 5000 ? wait : 0,
-      again: [0, 5, 10, 20].indexOf(parseInt(s.again, 10)) >= 0 ? parseInt(s.again, 10) : 5
+      again: [0, 5, 10, 20].indexOf(parseInt(s.again, 10)) >= 0 ? parseInt(s.again, 10) : 5,
+      row: [0, 6, 10, 15].indexOf(parseInt(s.row, 10)) >= 0 ? parseInt(s.row, 10) : 6
     };
     if (!out.keys) out.keys = "satpin";
     if (!out.words.length) out.words = ["cat", "dog", "sun"];
@@ -93,7 +94,7 @@
       return cleanSetup({
         mode: q.get("mode"), keys: q.get("keys"), words: q.get("words") || "",
         turns: q.has("n") ? q.get("n") : 10, order: q.get("order"), hint: q.get("hint"),
-        others: q.get("others"), letterCase: q.get("case"), keyCase: q.get("kcase"), wait: q.get("wait"), again: q.get("again")
+        others: q.get("others"), letterCase: q.get("case"), keyCase: q.get("kcase"), wait: q.get("wait"), again: q.get("again"), row: q.get("row")
       });
     } catch (e) { return null; }
   }
@@ -103,7 +104,7 @@
     if (s.mode === "letters") p += "&keys=" + encodeURIComponent(s.keys);
     else p += "&words=" + s.words.map(function (w) { return encodeURIComponent(w); }).join("|");
     p += "&n=" + s.turns + "&order=" + s.order + "&hint=" + s.hint + "&others=" + s.others +
-      "&case=" + s.letterCase + "&kcase=" + s.keyCase + "&wait=" + s.wait + "&again=" + s.again + (lock ? "&lock=1" : "");
+      "&case=" + s.letterCase + "&kcase=" + s.keyCase + "&wait=" + s.wait + "&again=" + s.again + "&row=" + s.row + (lock ? "&lock=1" : "");
     return base + p;
   }
   var locked = false;
@@ -143,6 +144,7 @@
     if (c === ".") return "dot";
     if (c === ",") return "comma";
     if (c === "a") return "ay";
+    if (c === "z") return "zed"; // Canadian: zed, not zee
     return c.toUpperCase();
   }
   // What a screen reader is given for a key.
@@ -152,6 +154,9 @@
     if (c === ",") return "comma";
     return c.toUpperCase();
   }
+  // What a screen reader hears for a key in a sentence: Z is "Zed" (Canadian).
+  // On-screen labels and lists keep the plain letter.
+  function named(c) { return c === "z" ? "Zed" : written(c); }
   function shown(c, word) {
     if (setup.letterCase === "upper") return c.toUpperCase();
     if (setup.letterCase === "asis" && word) return c;
@@ -422,6 +427,38 @@
   function sfxChomp() { tone(220, 0, 0.09, "square", 0.16, 110); tone(200, 0.13, 0.09, "square", 0.16, 100); }
   function sfxSoft() { tone(330, 0, 0.18, "sine", 0.12, 294); } // gentle, never a buzzer
   function sfxWord() { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.1, 0.4, "triangle", 0.22); }); }
+  // A cartoon burp: a low buzzy voice that wobbles and drops, made in the browser.
+  function sfxBurp() {
+    if (!sfxOk()) return;
+    try {
+      if (actx.state === "suspended" && actx.resume) actx.resume();
+      var t0 = actx.currentTime + 0.02, dur = 0.8;
+      var o = actx.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(90, t0);
+      o.frequency.linearRampToValueAtTime(125, t0 + 0.12);
+      o.frequency.exponentialRampToValueAtTime(58, t0 + dur);
+      var wob = actx.createOscillator(), wobAmt = actx.createGain();
+      wob.frequency.value = 24; wobAmt.gain.value = 16;
+      wob.connect(wobAmt); wobAmt.connect(o.frequency);
+      var f = actx.createBiquadFilter();
+      f.type = "lowpass"; f.Q.value = 5;
+      f.frequency.setValueAtTime(1100, t0);
+      f.frequency.exponentialRampToValueAtTime(320, t0 + dur);
+      var flutter = actx.createGain(), flut = actx.createOscillator(), flutAmt = actx.createGain();
+      flutter.gain.value = 0.7; flut.frequency.value = 13; flutAmt.gain.value = 0.3;
+      flut.connect(flutAmt); flutAmt.connect(flutter.gain);
+      var g = actx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(level(0.55), t0 + 0.05);
+      g.gain.setValueAtTime(level(0.55), t0 + dur * 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(f); f.connect(flutter); flutter.connect(g); g.connect(actx.destination);
+      [o, wob, flut].forEach(function (x) { x.start(t0); x.stop(t0 + dur + 0.05); });
+    } catch (e) { /* ignore */ }
+  }
+  function sfxGiggle() { [880, 800, 860, 760, 700].forEach(function (f, i) { tone(f, i * 0.12, 0.1, "sine", 0.2, f * 0.82); }); }
+  function sfxSigh() { tone(560, 0, 0.7, "sine", 0.18, 330); }
   function sfxFull() { [523, 659, 784, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.13, 0.45, "triangle", 0.24); }); }
 
   /* ---------- Announcements for screen readers ---------- */
@@ -462,6 +499,7 @@
     rows.forEach(function (r) {
       var row = document.createElement("div");
       row.className = "kb-row";
+      row.setAttribute("data-row", r.name);
       row.style.paddingLeft = "calc(var(--k) * " + r.at + ")";
       r.keys.split("").forEach(function (c) { row.appendChild(makeKey(c, inLesson[c])); });
       kbEl.appendChild(row);
@@ -510,7 +548,7 @@
       var fromLeft = k, fromRight = n - 1 - k;
       var pos = fromLeft <= fromRight ? (fromLeft === 0 ? "the first key on the left" : "the " + ORD[fromLeft] + " key from the left")
                                       : (fromRight === 0 ? "the last key on the right" : "the " + ORD[fromRight] + " key from the right");
-      var t = written(c) + " is in " + ROWS[i].name + ", " + pos + ".";
+      var t = named(c) + " is in " + ROWS[i].name + ", " + pos + ".";
       if (c === "f" || c === "j") t += " It has a little bump you can feel.";
       else if (i === 2 && k < 4) t += " It is near F, the key with the bump.";
       else if (i === 2 && k > 4) t += " It is near J, the key with the bump.";
@@ -563,6 +601,7 @@
   var practise = {};       // keys that took more than one try
   var lastPressAt = 0, lastItem = "";
   var finished = false;
+  var eaten = [];          // every key the monster ate this game (burped out at the end)
 
   function expected() { return item.charAt(pos).toLowerCase(); }
   function nextItems() {
@@ -589,6 +628,7 @@
     finished = false;
     busy = false;
     done = 0; lettersDone = 0; firstTry = 0; practise = {};
+    eaten = [];
     queue = [];
     lastItem = "";
     $("btn-setup").hidden = locked;
@@ -612,6 +652,7 @@
   }
   function startLetter() {
     wrongs = 0;
+    clearRowHint();
     helped = setup.hint === "always";
     lightTarget();
   }
@@ -626,26 +667,53 @@
 
   // Say the instruction again when nothing is pressed for a while (Teacher setup sets how long).
   // At most 3 times in a row, so it never nags.
-  var idleTimer = null, idleCount = 0;
+  // Row reminder: the first time nothing is pressed for a while (6 seconds by
+  // default), it lights up the keyboard row and says which row the key is in,
+  // in place of the plain repeat, so the two never talk over each other.
+  var idleTimer = null, idleCount = 0, rowHinted = false;
+  function rowOf(c) {
+    for (var i = 0; i < ROWS.length; i++) if (ROWS[i].keys.indexOf(c) >= 0) return ROWS[i];
+    return null;
+  }
+  function clearRowHint() {
+    rowHinted = false;
+    kbEl.querySelectorAll(".kb-row.is-row-hint").forEach(function (r) { r.classList.remove("is-row-hint"); });
+  }
+  function giveRowHint() {
+    var c = expected(), r = rowOf(c);
+    if (!r) return false;
+    var el = kbEl.querySelector('.kb-row[data-row="' + r.name + '"]');
+    if (!el) return false;
+    rowHinted = true;
+    el.classList.add("is-row-hint");
+    var where = "It is in " + r.name + ".";
+    speak(promptWords(false).concat([where]));
+    announce("Find " + named(c) + ". " + where + " That row is lit up.");
+    return true;
+  }
   function armIdle() {
     clearTimeout(idleTimer);
-    if (!setup.again || finished || busy || openPanel || speaking || idleCount >= 3) return;
+    if (finished || busy || openPanel || speaking) return;
+    var rowNext = setup.row && !rowHinted;
+    if (!rowNext && (!setup.again || idleCount >= 3)) return;
     idleTimer = setTimeout(function () {
       if (finished || busy || openPanel || speaking) return;
+      if (rowNext && giveRowHint()) return;
+      if (!setup.again || idleCount >= 3) return;
       idleCount++;
       var say;
       if (setup.mode === "words" && pos === 0) say = promptWords(true);
       else say = promptWords(false);
       speak(say);
       announce(srPrompt());
-    }, setup.again * 1000);
+    }, (rowNext ? setup.row : setup.again) * 1000);
   }
   function srPrompt() {
     var c = expected();
-    if (setup.mode === "letters") return "Find " + written(c) + ".";
+    if (setup.mode === "letters") return "Find " + named(c) + ".";
     var t = "Type " + item + ". ";
-    if (pos > 0) t += "Done: " + item.slice(0, pos).split("").map(written).join(" ") + ". ";
-    return t + "Next: " + written(c) + ".";
+    if (pos > 0) t += "Done: " + item.slice(0, pos).split("").map(named).join(" ") + ". ";
+    return t + "Next: " + named(c) + ".";
   }
 
   function renderTarget() {
@@ -733,7 +801,9 @@
     // Stop the old instruction now. Without this, the next letter waited for the
     // whole "Find S" to finish and then for the echo, about 2 seconds a key.
     hush();
+    clearRowHint();
     lettersDone++;
+    if (c !== " ") eaten.push(c);
     if (wrongs === 0) firstTry++;
     flyToMonster(c);
     chomp();
@@ -746,7 +816,7 @@
       // Word mode: the typed letter is not said back, just "Find" and the next letter.
       var echoed = settings.echo && setup.mode !== "words";
       speak((echoed ? [keyPart(c)] : []).concat(promptWords(false)));
-      announce(written(c) + ". " + srPrompt());
+      announce(named(c) + ". " + srPrompt());
       return;
     }
     // The letter or word is done.
@@ -764,7 +834,7 @@
     } else {
       msg = (settings.echo ? [keyPart(c)] : []).concat(yum ? [yum] : []);
     }
-    announce((setup.mode === "words" ? item + "." : (written(c) + ". " + yum).trim()));
+    announce((setup.mode === "words" ? item + "." : (named(c) + ". " + yum).trim()));
     // Move on once the voice has finished AND a short pause has passed.
     var left = 2, gid = gameId;
     var go = function () {
@@ -793,7 +863,7 @@
     if (wrongs >= 3 && wrongs % 3 === 0) help = " " + whereIs(expected());
     var echo = settings.echo && setup.mode !== "words";
     speak((echo ? [keyPart(c)] : []).concat([phrase("tryAgain")], promptWords(false), help ? [help] : []));
-    announce((settings.echo ? "That was " + written(c) + ". " : "") + "Try again. " + srPrompt() + help);
+    announce((settings.echo ? "That was " + named(c) + ". " : "") + "Try again. " + srPrompt() + help);
   }
   function showWhere() {
     if (finished) return;
@@ -861,10 +931,128 @@
     var keys = Object.keys(practise);
     $("done-practise").hidden = !keys.length;
     $("done-practise").textContent = keys.length ? "Keys to practise: " + keys.map(written).join(", ") : "";
-    $("win-monster").src = cfg.monster;
-    speak([phrase("full")]);
     showPanel("panel-done", null, $("done-title"));
     startConfetti();
+    celebrate();
+  }
+
+  /* ---------- The full monster's show ----------
+     1. The monster shows up with its mouth shut and a wobbly, too-full belly.
+     2. After "The monster is full!" it does a big BURP and every letter it
+        ate flies out of its mouth (or a happy sigh, with the burp setting off).
+     3. Then it does a happy dance. "Tickle the monster" (or tapping it) makes
+        it giggle again and again.
+     Sounds and screen reader messages happen with Movement effects off too;
+     only the moving parts are left out. */
+  var winToken = 0, lastTickle = 0, tickles = 0;
+  function winOpen(tok) { return tok === winToken && openPanel && openPanel.id === "panel-done"; }
+  function winSay(text) {
+    var l = $("win-live");
+    l.textContent = "";
+    setTimeout(function () { l.textContent = text; }, 80);
+  }
+  function bubble(text) {
+    var b = $("win-bubble");
+    b.textContent = text;
+    b.hidden = false;
+    b.classList.remove("is-pop"); void b.offsetWidth; b.classList.add("is-pop");
+  }
+  function monsterMove(cls, ms) {
+    var w = $("win-monster-wrap");
+    w.classList.remove("is-full", "is-dance", "is-giggle");
+    if (!cls) return;
+    void w.offsetWidth;
+    w.classList.add(cls);
+    if (ms) { var tok = winToken; setTimeout(function () { if (tok === winToken) w.classList.remove(cls); }, ms); }
+  }
+  function celebrate() {
+    var tok = ++winToken;
+    tickles = 0;
+    var img = $("win-monster");
+    img.src = cfg.monsterClosed;
+    $("win-bubble").hidden = true;
+    $("burp-layer").textContent = "";
+    monsterMove("is-full");
+    var went = false;
+    function burp() {
+      if (went || !winOpen(tok)) return;
+      went = true;
+      img.src = cfg.monster;
+      var n = eaten.length, what = n === 1 ? "letter" : "letters";
+      if (settings.burp) {
+        sfxBurp();
+        bubble("BURP!");
+        winSay("Burp! The monster burped out all " + n + " " + what + " it ate. Now it is doing a happy dance.");
+      } else {
+        sfxSigh();
+        bubble("Ahh!");
+        winSay("Ahh! The happy monster lets out all " + n + " " + what + " it ate. Now it is doing a happy dance.");
+      }
+      burstLetters(eaten, 14, 40);
+      monsterMove(null);
+      setTimeout(function () {
+        if (!winOpen(tok)) return;
+        monsterMove("is-dance", 2900);
+      }, 450);
+    }
+    speak([phrase("full")], function () { setTimeout(burp, 250); });
+    setTimeout(burp, 4500); // in case the voice never says it is done
+  }
+  var TICKLE_WORDS = ["Hee hee!", "Ha ha ha!", "Tee hee!", "Hee hee!", "That tickles!"];
+  function tickle() {
+    if (!openPanel || openPanel.id !== "panel-done") return;
+    var t = now();
+    if (t - lastTickle < 450) return; // shaky hands: one tickle at a time
+    lastTickle = t;
+    tickles++;
+    $("win-monster").src = cfg.monster;
+    var burpNow = settings.burp && tickles % 4 === 0;
+    var word = burpNow ? "BURP!" : TICKLE_WORDS[(tickles - 1) % TICKLE_WORDS.length];
+    if (burpNow) sfxBurp(); else sfxGiggle();
+    bubble(word);
+    monsterMove("is-giggle", 650);
+    burstLetters(eaten, 4, 6);
+    winSay(burpNow ? "Burp! Another one!" : word + " The monster giggles.");
+  }
+
+  // Letters fly out of the monster's mouth, tumble and fall. Not with Movement effects off.
+  function burstLetters(chars, least, most) {
+    if (!settings.animation) return;
+    var layer = $("burp-layer");
+    var m = $("win-monster").getBoundingClientRect(), L = layer.getBoundingClientRect();
+    if (!m.width || !L.width) return;
+    var list = chars.length ? chars.slice(-most) : "yum".split("");
+    var all = [];
+    while (all.length < least) all = all.concat(list);
+    if (all.length < list.length) all = list;
+    var mx = m.left - L.left + m.width * 0.52, my = m.top - L.top + m.height * 0.55;
+    var size = Math.max(28, Math.min(64, m.width * 0.24));
+    var H = L.height, bits = [];
+    all.forEach(function (c, i) {
+      var el = document.createElement("span");
+      el.className = "burp-letter";
+      el.textContent = shown(c, false);
+      el.style.color = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+      el.style.fontSize = (size * (0.75 + Math.random() * 0.5)) + "px";
+      layer.appendChild(el);
+      var ang = (-90 + (Math.random() - 0.5) * 140) * Math.PI / 180;
+      var sp = H * (0.012 + Math.random() * 0.012);
+      bits.push({ el: el, x: mx, y: my, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 0, vr: (Math.random() - 0.5) * 14, delay: i * 25 });
+    });
+    var g = H * 0.0007, start = performance.now(), last = start, life = 2300;
+    function frame(t) {
+      var dt = Math.min(3, (t - last) / 16.7), age = t - start;
+      last = t;
+      bits.forEach(function (b) {
+        if (age < b.delay) { b.el.style.opacity = "0"; return; }
+        b.vy += g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt;
+        b.el.style.opacity = age > life - 500 ? String(Math.max(0, (life - age) / 500)) : "1";
+        b.el.style.transform = "translate(" + b.x + "px," + b.y + "px) translate(-50%,-50%) rotate(" + b.r + "deg)";
+      });
+      if (age < life && openPanel && openPanel.id === "panel-done") requestAnimationFrame(frame);
+      else bits.forEach(function (b) { b.el.remove(); });
+    }
+    requestAnimationFrame(frame);
   }
 
   /* ---------- Confetti when the monster is full ----------
@@ -1036,6 +1224,7 @@
     $("set-hint").value = draft.hint;
     $("set-others").value = draft.others;
     $("set-again").value = String(draft.again);
+    $("set-row").value = String(draft.row);
     $("set-wait").value = String(draft.wait);
     if (!$("set-wait").value) $("set-wait").value = "0";
     $("set-lock").checked = false;
@@ -1092,6 +1281,7 @@
   $("set-hint").addEventListener("change", function (e) { draft.hint = e.target.value; updateLink(); });
   $("set-others").addEventListener("change", function (e) { draft.others = e.target.value; updateLink(); });
   $("set-again").addEventListener("change", function (e) { draft.again = Number(e.target.value); updateLink(); });
+  $("set-row").addEventListener("change", function (e) { draft.row = Number(e.target.value); updateLink(); });
   $("set-wait").addEventListener("change", function (e) { draft.wait = Number(e.target.value); updateLink(); });
   $("set-lock").addEventListener("change", updateLink);
   $("btn-setup-done").addEventListener("click", function () {
@@ -1152,6 +1342,9 @@
     $("btn-hear").addEventListener("click", sample);
     echo.addEventListener("change", function () { settings.echo = echo.checked; saveSettings(); });
     sounds.addEventListener("change", function () { settings.sounds = sounds.checked; saveSettings(); sfxChomp(); });
+    var burpBox = $("set-burp");
+    burpBox.checked = settings.burp !== false;
+    burpBox.addEventListener("change", function () { settings.burp = burpBox.checked; saveSettings(); if (burpBox.checked) sfxBurp(); else sfxSigh(); });
     vol.addEventListener("input", function () {
       settings.volume = Number(vol.value);
       vol.setAttribute("aria-valuetext", vol.value + " percent");
@@ -1250,7 +1443,9 @@
   $("btn-hint").addEventListener("click", showWhere);
   $("btn-settings").addEventListener("click", function (e) { showPanel("panel-settings", e.currentTarget); });
   $("btn-setup").addEventListener("click", openSetup);
-  $("btn-again").addEventListener("click", function () { hidePanel(); });
+  $("btn-again").addEventListener("click", function () { winToken++; hidePanel(); });
+  $("btn-tickle").addEventListener("click", tickle);
+  $("win-monster-wrap").addEventListener("click", tickle);
   // Tapping the big letter says it again.
   $("target-card").addEventListener("click", function () {
     if (finished || busy) return;
