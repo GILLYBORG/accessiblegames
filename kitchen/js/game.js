@@ -968,15 +968,20 @@
     i.src = src;
     ovenPics[src] = i;
   }
-  // Calls go() once the oven picture is ready (or after at most "wait" ms).
-  function whenOvenReady(src, wait, go) {
-    var i = ovenPics[src], called = false;
-    function once() { if (!called) { called = true; go(); } }
-    if (!i) { preloadOven(); i = ovenPics[src]; }
-    if (!i || (i.complete && i.naturalWidth)) { once(); return; }
-    i.addEventListener("load", once);
-    i.addEventListener("error", once);
-    setTimeout(once, wait);
+  // Calls go(true) when the img has loaded and decoded, go(false) on an error or after "wait" ms.
+  function pictureReady(img, wait, go) {
+    var called = false;
+    function once(ok) { if (!called) { called = true; go(ok); } }
+    function decoded() {
+      if (img.decode) img.decode().then(function () { once(true); }, function () { once(!!img.naturalWidth); });
+      else once(true);
+    }
+    if (img.complete && img.naturalWidth) { decoded(); }
+    else {
+      img.addEventListener("load", decoded);
+      img.addEventListener("error", function () { once(false); });
+    }
+    setTimeout(function () { once(!!(img.complete && img.naturalWidth)); }, wait);
   }
   function bake(done) {
     var oven = base.oven;
@@ -984,20 +989,16 @@
     baking = true;
     root.classList.add("is-baking");
     var name = base.name;
-    if (!settings.animation) {
-      tell("Into the oven! 3, 2, 1. Ding! Your " + name + " is baked!", "Baked!");
-      playSound("ding");
-      plate.classList.add("is-baked");
-      setTimeout(function () { baking = false; root.classList.remove("is-baking"); done(); }, 2500);
-      return;
-    }
+    // Calm mode (movement effects off, or the device's Reduce Motion) shows the oven too:
+    // the pizza appears in it without sliding (see .no-motion in style.css).
     var o = Object.assign({ x: 50, y: 64, w: 44 }, oven.opening || {});
     var stageEl = document.createElement("div");
     stageEl.className = "oven-stage";
     stageEl.setAttribute("aria-hidden", "true");
     var size = plate.offsetWidth;
     stageEl.style.width = stageEl.style.height = size + "px";
-    stageEl.innerHTML = '<img class="oven-img" src="' + esc(oven.picture) + '" alt="" draggable="false">' +
+    stageEl.innerHTML = '<span class="oven-fallback"></span>' +
+      '<img class="oven-img" src="' + esc(oven.picture) + '" alt="" draggable="false">' +
       '<span class="oven-glow" style="left:' + o.x + "%;top:" + o.y + "%;width:" + o.w + '%"></span>' +
       fireHtml(oven.fire, size) +
       '<span class="oven-count"></span>';
@@ -1021,11 +1022,16 @@
         plate.classList.remove("to-oven");
         baking = false;
         root.classList.remove("is-baking");
+        fit();
         done();
       }]
     ];
-    whenOvenReady(oven.picture, 4000, function () {
+    // Start only once the oven picture on the stage is really ready to show. If it
+    // can't load in time, a simple drawn oven is shown instead, so there is always an oven.
+    var ovenImg = stageEl.querySelector(".oven-img");
+    pictureReady(ovenImg, 5000, function (ok) {
       if (!baking) return;
+      if (!ok) stageEl.classList.add("no-pic");
       var t = 0;
       steps.forEach(function (st) { t += st[0]; setTimeout(function () { if (baking || st === steps[steps.length - 1]) st[1](); }, t); });
     });
@@ -1811,6 +1817,7 @@
     // The pizza or cake: a square, as big as fits.
     var aw = plateArea.clientWidth, ah = plateArea.clientHeight;
     var size = Math.max(60, Math.min(aw, ah) - 8);
+    if (baking) return; // keep the pizza lined up with the oven; fit again after baking
     plate.style.width = size + "px";
     plate.style.height = size + "px";
   }
