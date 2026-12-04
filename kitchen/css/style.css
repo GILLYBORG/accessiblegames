@@ -812,3 +812,43 @@ h1 {
 .plate.to-oven { z-index: 2; transition: transform 900ms cubic-bezier(.45, .05, .35, 1), opacity 500ms; }
 .plate.in-oven { opacity: 0.92; }
 .plate.is-baked { filter: sepia(0.3) saturate(1.25) brightness(0.96); }
+
+/* ---------- Phones (iPhone and other small screens) ----------
+   Small screens get a compact toolbar (icons only, names still read by VoiceOver),
+   a bigger pizza, and topping cards that scroll so each keeps its picture. */
+@media (max-width: 500px), (max-height: 500px) {
+  .app { gap: 6px; padding-block: max(6px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-bottom, 0px)); }
+  .bar-text { display: none; }
+  .bar { justify-content: center; }
+  .actions { flex-wrap: nowrap; gap: 6px; justify-content: center; width: 100%; }
+  .actions .btn { min-height: 46px; min-width: 46px; padding: 0 8px; flex: 1 1 0; max-width: 72px; }
+  .actions .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .prompt { font-size: 1rem; line-height: 22px; }
+  .stage, .make { gap: 6px; }
+  .play { gap: 8px; }
+  .board { gap: 6px; }
+  .board-actions, .move-tools { gap: 8px; }
+  .board-actions .btn, .move-tools .btn { min-height: 48px; font-size: 1rem; padding: 0 14px; }
+  .tray {
+    grid-template-rows: none;
+    grid-auto-rows: 88px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px 4px;
+    align-content: start;
+  }
+  .card { touch-action: pan-y; border-width: 3px; } /* a finger can scroll the cards; tap one, then tap the pizza */
+  .card-name { font-size: 0.8rem; }
+  .card-count { min-width: 26px; height: 26px; line-height: 26px; font-size: 0.95rem; top: -6px; right: -6px; }
+  .scan-hint { font-size: 0.85rem; }
+  /* Upright phone: the pizza gets most of the screen. */
+  .narrow .play { grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); }
+}
+/* Phone on its side: cards on the left, pizza in the middle, buttons down the right side. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .board { flex-direction: row; }
+  .board-actions { flex-direction: column; flex-wrap: nowrap; justify-content: center; }
+  .board-actions .btn { padding: 0 10px; }
+  .play { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+  .tray { grid-auto-rows: 80px; }
+}
