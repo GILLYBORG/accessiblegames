@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261128a">
+<link rel="stylesheet" href="css/style.css?v=20261204a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -92,15 +92,21 @@
   <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
   <div class="panel panel-win">
     <p class="sr-only" id="done-party">Confetti! Hooray!</p>
-    <img class="win-monster" id="win-monster" src="" alt="">
+    <p class="sr-only" id="win-live" aria-live="polite" aria-atomic="true"></p>
+    <div class="win-monster-wrap" id="win-monster-wrap">
+      <img class="win-monster" id="win-monster" src="" alt="">
+      <span class="win-bubble" id="win-bubble" aria-hidden="true" hidden></span>
+    </div>
     <h2 id="done-title" tabindex="-1">The monster is full!</h2>
     <p class="done-desc" id="done-desc"></p>
     <p class="done-first" id="done-first"></p>
     <p class="done-practise" id="done-practise" hidden></p>
     <div class="win-actions">
+      <button type="button" class="btn btn-big btn-tickle" id="btn-tickle">Tickle the monster</button>
       <button type="button" class="btn btn-primary btn-big" id="btn-again">Play again</button>
     </div>
   </div>
+  <div class="burp-layer" id="burp-layer" aria-hidden="true"></div>
 </div>
 
 <div class="overlay" id="panel-setup" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden>
@@ -206,6 +212,16 @@
         </div>
         <p class="help" id="again-desc">Repeats what to type (up to 3 times in a row). In word mode, the second time it also says the next letter.</p>
         <div class="field">
+          <label for="set-row">Row reminder when no key is pressed</label>
+          <select id="set-row" aria-describedby="row-desc">
+            <option value="6">After 6 seconds</option>
+            <option value="10">After 10 seconds</option>
+            <option value="15">After 15 seconds</option>
+            <option value="0">Never</option>
+          </select>
+        </div>
+        <p class="help" id="row-desc">Lights up the keyboard row the key is in and says which row, for example "Find T. It is in the top letter row." Once for each key.</p>
+        <div class="field">
           <label for="set-wait">Ignore extra presses</label>
           <select id="set-wait" aria-describedby="wait-desc">
             <option value="0">Off</option>
@@ -285,6 +301,12 @@
         <span class="toggle-track" aria-hidden="true"></span>
         <span class="toggle-text">Sounds</span>
       </label>
+      <label class="toggle" for="set-burp">
+        <input type="checkbox" id="set-burp" aria-describedby="burp-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Silly burp when the monster is full</span>
+      </label>
+      <p class="help" id="burp-desc">On: the full monster burps out the letters it ate. Off: it gives a happy sigh instead.</p>
       <div class="field">
         <label for="set-volume">Volume</label>
         <input type="range" id="set-volume" min="0" max="100" step="10">
@@ -330,7 +352,7 @@
 </div>
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
-<script src="js/config.js?v=20261128a"></script>
-<script src="js/game.js?v=20261128a"></script>
+<script src="js/config.js?v=20261204a"></script>
+<script src="js/game.js?v=20261204a"></script>
 </body>
 </html>
