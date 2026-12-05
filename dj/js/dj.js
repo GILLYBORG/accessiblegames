@@ -22,6 +22,10 @@
     tempo: 1, beatVol: 70, scratchVol: 90, spin: true,
     pattern: "baby", onBeat: true,
     recLen: 3, recQuiet: true, recCount: true, fsTipSeen: false,
+    sens: 1.6,           // scratch sensitivity: how much sound a small movement makes
+    target: "m",         // finger target on the record: off | s | m | l
+    spot: "right",       // where the target sits: right | left | top | bottom
+    targetOnly: false,   // only a finger that starts on the target scratches
     press: "tap" // a switch press: "tap" = scratch for me, "hold" = turns forward while held, back when let go
   };
   var saved = load(SKEY, {});
@@ -30,6 +34,10 @@
   function setSetting(key, value) { settings[key] = value; saved[key] = value; store(SKEY, saved); }
   // Teacher link (this visit only, not saved): ?press=tap|hold
   if (params.get("press") === "tap" || params.get("press") === "hold") settings.press = params.get("press");
+  // ?target=off|s|m|l &spot=right|left|top|bottom &only=1 (this visit only)
+  if (/^(off|s|m|l)$/.test(params.get("target") || "")) settings.target = params.get("target");
+  if (/^(right|left|top|bottom)$/.test(params.get("spot") || "")) settings.spot = params.get("spot");
+  if (params.get("only") === "1" || params.get("only") === "0") settings.targetOnly = params.get("only") === "1";
 
   /* ---------- Spoken updates for screen readers ---------- */
   var liveTimer = null;
@@ -66,7 +74,7 @@
     for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
     wakeAudio();
     if (ctx.audioWorklet && window.AudioWorkletNode) {
-      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205a").then(function () {
+      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205c").then(function () {
         deck = new AudioWorkletNode(ctx, "dj-deck", { numberOfInputs: 0, outputChannelCount: [1] });
         deck.connect(deckGain);
         engineReady = true;
@@ -284,46 +292,57 @@
   var held = false, heldBy = null, lastAngle = 0, lastMoveAt = 0, lastT = 0, vel = 0, moved = 0, downAt = 0, sentZero = true;
   var moves = null;                       // the "scratch for me" pattern playing now, in audio clock time
   function send(msg) { if (deck) deck.port.postMessage(msg); }
-  function centreAngle(e) {
-    var r = $("platter").getBoundingClientRect();
-    var x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
-    return { a: Math.atan2(y, x), d: Math.sqrt(x * x + y * y) / (r.width / 2) };
-  }
-  function wrapPi(a) { while (a > Math.PI) a -= TWO_PI; while (a < -Math.PI) a += TWO_PI; return a; }
 
   var platter = $("platter");
+  // Where a finger is, in the drawing's units (the record's middle is 200,200; its edge is 186 away).
+  var svgEl = document.querySelector(".tt-svg");
+  function svgPoint(e) {
+    var r = svgEl.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * 400, y: (e.clientY - r.top) / r.height * 400, scale: r.width / 400 };
+  }
+  // Scratching follows the finger's sideways movement round the record (in pixels), measured against
+  // a fixed circle, so it reacts the same anywhere on the record (even near the middle), and straight
+  // up-and-down swipes on the target scratch too.
+  var REF_R = 120; // drawing units
+  var lastPt = null;
   platter.addEventListener("pointerdown", function (e) {
     if (held || engineFailed) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault();
     wakeAudio();
+    var pt = svgPoint(e);
+    if (settings.targetOnly && settings.target !== "off" && !onTarget(pt)) return; // only the target scratches
     try { platter.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     held = true; heldBy = e.pointerId; moves = null;
-    var p = centreAngle(e);
-    lastAngle = p.a; lastT = e.timeStamp; lastMoveAt = now(); vel = 0; moved = 0; downAt = now();
+    lastPt = pt; lastT = e.timeStamp; lastMoveAt = now(); vel = 0; moved = 0; downAt = now();
     platter.classList.add("is-held");
-    send({ type: "touch", hold: true, rate: 0 }); sentZero = true;
+    showTargetActive(onTarget(pt));
+    send({ type: "touch", hold: true, rate: 0, follow: true });
   });
   platter.addEventListener("pointermove", function (e) {
     if (!held || e.pointerId !== heldBy) return;
     var evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+    var total = 0;
     for (var i = 0; i < evs.length; i++) {
-      var p = centreAngle(evs[i]), ts = evs[i].timeStamp || e.timeStamp;
-      var d = wrapPi(p.a - lastAngle);
-      lastAngle = p.a;
-      if (p.d < 0.12) { lastT = ts; continue; } // too near the middle to tell which way it turns
-      var dt = Math.max(0.004, (ts - lastT) / 1000);
+      var pt = svgPoint(evs[i]), ts = evs[i].timeStamp || e.timeStamp;
+      var x = pt.x - 200, y = pt.y - 200, r = Math.sqrt(x * x + y * y);
+      var dx = pt.x - lastPt.x, dy = pt.y - lastPt.y;
+      lastPt = pt;
+      // movement round the record (clockwise positive); right in the middle use the larger plain movement
+      var along = r > 8 ? (x * dy - y * dx) / r : (Math.abs(dx) > Math.abs(dy) ? dx : -dy);
+      var turn = along / REF_R; // radians of record turn
       lastT = ts;
-      vel = vel * 0.35 + (d / dt) * 0.65;
-      recordAngle += d; moved += Math.abs(d);
+      recordAngle += turn; moved += Math.abs(turn); total += turn;
     }
+    showTargetActive(onTarget(lastPt));
     lastMoveAt = now();
-    send({ type: "rate", rate: clamp(vel / OMEGA, -8, 8) }); sentZero = false;
+    if (ctx) send({ type: "nudge", d: total / TWO_PI * (TWO_PI / OMEGA) * ctx.sampleRate * settings.sens });
   });
   function release(e) {
     if (!held || (e && e.pointerId !== heldBy)) return;
     held = false; heldBy = null; vel = 0;
     platter.classList.remove("is-held");
+    showTargetActive(false);
     send({ type: "touch", hold: false, rate: 0 });
     // A tap (no turning) is "scratch for me": a student who can only tap still scratches.
     if (moved < 0.12 && now() - downAt < 450) autoScratch();
@@ -405,13 +424,34 @@
     $("auto-label").textContent = holdMode() ? "Hold to scratch" : "Scratch for me";
   }
 
+  /* ---------- Finger target (for OT: a spot to put a finger on) ---------- */
+  var TARGET_R = { s: 26, m: 38, l: 52 };
+  var SPOTS = { right: [330, 200], left: [70, 200], top: [200, 70], bottom: [200, 330] };
+  function targetCentre() { return SPOTS[settings.spot] || SPOTS.right; }
+  function onTarget(pt) {
+    if (settings.target === "off" || !pt) return false;
+    var c = targetCentre(), dx = pt.x - c[0], dy = pt.y - c[1];
+    return Math.sqrt(dx * dx + dy * dy) <= TARGET_R[settings.target] + 14; // a little forgiving
+  }
+  function drawTarget() {
+    var g = $("target"), off = settings.target === "off";
+    g.setAttribute("display", off ? "none" : "inline");
+    if (off) return;
+    var c = targetCentre(), r = TARGET_R[settings.target];
+    g.setAttribute("transform", "translate(" + c[0] + " " + c[1] + ")");
+    $("target-ring").setAttribute("r", r);
+    $("target-edge").setAttribute("r", r + 6);
+    $("target-dot").setAttribute("r", Math.max(7, r * 0.28));
+    $("platter").setAttribute("aria-label", "Record. Put a finger on the yellow target and move it up and down, or drag the record round, to scratch. Tap, or press Space, to scratch for me. Arrow keys turn it.");
+  }
+  function showTargetActive(on) { $("target").classList.toggle("is-on", !!on); }
+
   /* ---------- Drawing: the record turns ---------- */
   var recordEl = $("record"), lastFrame = now();
   function frame() {
     var t = now(), dt = Math.min(0.1, (t - lastFrame) / 1000);
     lastFrame = t;
     if (held) {
-      if (t - lastMoveAt > 45 && !sentZero) { vel = 0; send({ type: "rate", rate: 0 }); sentZero = true; }
       spinSpeed = 0;
     } else if (holding) {
       if (ctx.currentTime - holding.at > HOLD_MAX) holdEnd(); // never stuck on
@@ -735,6 +775,10 @@
   chk("set-rec-quiet", "recQuiet");
   chk("set-rec-count", "recCount");
   sel("set-press", "press", false, showPressMode);
+  sel("set-sens", "sens", true);
+  sel("set-target", "target", false, drawTarget);
+  sel("set-spot", "spot", false, drawTarget);
+  chk("set-target-only", "targetOnly");
 
   /* ---------- Full screen ---------- */
   function isStandalone() {
@@ -781,6 +825,7 @@
   /* ---------- Start ---------- */
   renderBeats();
   showPressMode();
+  drawTarget();
   putOnRecord(current);
   if (isStandalone()) { pseudoFs = true; updateFs(); }
 
