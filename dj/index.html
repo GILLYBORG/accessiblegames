@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261205a">
+<link rel="stylesheet" href="css/style.css?v=20261205b">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -85,7 +85,7 @@
       </div>
       <button type="button" class="btn btn-big btn-primary" id="btn-auto">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12c3-6 5-6 8 0s5 6 8 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-        <span>Scratch for me</span>
+        <span id="auto-label">Scratch for me</span>
       </button>
     </section>
 
@@ -171,6 +171,18 @@
         <p class="help" id="onbeat-desc">Waits for the next half beat, so every press sounds in time.</p>
       </section>
 
+      <section aria-labelledby="set-switch-title">
+        <h3 id="set-switch-title">Switch</h3>
+        <div class="field">
+          <label for="set-press">A switch press (or Space, Enter, or the big yellow button)</label>
+          <select id="set-press" aria-describedby="press-desc">
+            <option value="tap">Scratch for me: each press does one scratch</option>
+            <option value="hold">Hold to scratch: turns while held, turns back when let go</option>
+          </select>
+        </div>
+        <p class="help" id="press-desc">Plug in a switch interface that types Space or Enter (most do), or use the big yellow button as a touch switch. Hold to scratch plays the sound forward while the switch is held, then scratches it back when it is let go.</p>
+      </section>
+
       <section aria-labelledby="set-rec-title">
         <h3 id="set-rec-title">Recording</h3>
         <div class="field">
@@ -213,6 +225,6 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="js/sounds.js?v=20261205a"></script>
-<script src="js/dj.js?v=20261205c"></script>
+<script src="js/dj.js?v=20261205d"></script>
 </body>
 </html>

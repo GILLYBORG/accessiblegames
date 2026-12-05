@@ -4,6 +4,9 @@ Pick a looped beat, then scratch the record. Students can record a few seconds o
 
 - **Scratch by hand:** put a finger on the record and drag it round, either way. Fast = high, slow = low, backwards = backwards.
 - **Scratch for me:** tap the record, press the big yellow button, or press Space or Enter. Lines up with the beat (Settings).
+- **Switch:** any switch interface that types Space or Enter, or the big yellow button as a touch switch. Settings > Switch picks what a press does:
+  - *Scratch for me* (default): each press does one scratch, on the beat.
+  - *Hold to scratch*: the record plays forward while the switch is held and scratches back when it is let go. Link: `?press=hold`.
 - **Keyboard:** with the record focused, hold the arrow keys to turn it by hand.
 - **Record my voice:** tap once (the browser asks to use the microphone the first time), "3, 2, 1", then talk. Stops by itself (2 to 8 seconds, Settings) or with another tap. The quiet parts are cut off and it goes straight on the record.
 
