@@ -41,10 +41,16 @@
   var AC = window.AudioContext || window.webkitAudioContext;
   var ctx = null, master = null, beatBus = null, deckGain = null, deck = null, noiseBuf = null;
   var engineReady = false, engineFailed = false;
-  if (AC) {
+  // The engine starts on the first touch or key, not when the page loads: an iPhone or iPad only lets
+  // Web Audio through its silent switch when the page asks for "playback" before the engine is made.
+  var pendingScratch = null;
+  function initEngine() {
+    if (ctx || engineFailed) return;
+    if (navigator.audioSession) { try { navigator.audioSession.type = "playback"; } catch (e) { /* ignore */ } }
+    else unmuteOldIos();
+    if (!AC) { failEngine(); return; }
     try { ctx = new AC({ latencyHint: "interactive" }); } catch (e) { try { ctx = new AC(); } catch (e2) { ctx = null; } }
-  }
-  if (ctx) {
+    if (!ctx) { failEngine(); return; }
     var comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
     master = ctx.createGain(); master.gain.value = 0.9;
@@ -55,15 +61,39 @@
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     var nd = noiseBuf.getChannelData(0);
     for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
+    wakeAudio();
     if (ctx.audioWorklet && window.AudioWorkletNode) {
       ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205a").then(function () {
         deck = new AudioWorkletNode(ctx, "dj-deck", { numberOfInputs: 0, outputChannelCount: [1] });
         deck.connect(deckGain);
         engineReady = true;
         putOnRecord(current);
+        if (pendingScratch) { var k = pendingScratch; pendingScratch = null; autoScratch(k === true ? undefined : k); }
       }, failEngine);
     } else failEngine();
-  } else failEngine();
+  }
+  // Older iPhones and iPads (before iOS 17) have no audioSession: a silent looping media element
+  // makes the page count as media, so Web Audio is heard even with the silent switch on.
+  function unmuteOldIos() {
+    var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!ios) return;
+    try {
+      var sr = 8000, n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+      var str = function (o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+      str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+      v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr, true);
+      v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, "data"); v.setUint32(40, n, true);
+      for (var j = 0; j < n; j++) v.setUint8(44 + j, 128);
+      var el = document.createElement("audio");
+      el.setAttribute("x-webkit-airplay", "deny");
+      el.loop = true; el.preload = "auto";
+      el.src = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+      var p = el.play(); if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* ignore */ }
+  }
+  ["pointerdown", "touchstart", "mousedown", "keydown", "click"].forEach(function (type) {
+    document.addEventListener(type, initEngine, { capture: true, passive: true });
+  });
   function failEngine() {
     engineFailed = true;
     $("now-on").textContent = "Scratching needs a newer browser. Please update this device's software.";
@@ -192,6 +222,7 @@
     }
   }
   function startBeat(b) {
+    initEngine();
     if (!ctx) return;
     wakeAudio();
     beat = b; step = 0; tempo = settings.tempo;
@@ -313,7 +344,7 @@
     return [[h, 2], [h, -2], [h, 2], [h, -2]]; // baby scratch
   }
   function autoScratch(kind) {
-    if (!engineReady) return;
+    if (!engineReady) { initEngine(); if (ctx && !engineFailed) pendingScratch = kind || true; return; }
     wakeAudio();
     var e = beat ? stepDur() * 2 : 0.3;
     var t = ctx.currentTime + 0.03;
