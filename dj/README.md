@@ -1,0 +1,17 @@
+# DJ Booth
+
+Pick a looped beat, then scratch the record. Students can record a few seconds of their own voice and scratch that too.
+
+- **Scratch by hand:** put a finger on the record and drag it round, either way. Fast = high, slow = low, backwards = backwards.
+- **Scratch for me:** tap the record, press the big yellow button, or press Space or Enter. Lines up with the beat (Settings).
+- **Keyboard:** with the record focused, hold the arrow keys to turn it by hand.
+- **Record my voice:** tap once (the browser asks to use the microphone the first time), "3, 2, 1", then talk. Stops by itself (2 to 8 seconds, Settings) or with another tap. The quiet parts are cut off and it goes straight on the record.
+
+## Privacy
+
+Recordings are kept in the page's memory only. Nothing is uploaded or saved; they are gone after a refresh or when the page closes. The microphone turns off as soon as each recording ends. Only settings (speeds, volumes) are saved on the device.
+
+## Sounds
+
+Every beat and built-in sound is made by code in `js/sounds.js` (no sound files, nothing to license). The scratching runs in an AudioWorklet (`js/deck-worklet.js`), which needs iPadOS 14.5 or newer, or a current Chromebook.
+

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DJ Booth</title>
+<meta name="description" content="Play a looped beat, then scratch a record with your finger. Record your own voice and scratch that too.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
+<!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261205a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DJ Booth">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>DJ Booth</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- The turntable -->
+    <section class="deck" aria-label="Turntable">
+      <div class="turntable" id="turntable">
+        <svg class="tt-svg" viewBox="0 0 400 400" aria-hidden="true">
+          <defs>
+            <radialGradient id="vinyl" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#2b2b2b"/>
+              <stop offset="100%" stop-color="#0b0b0b"/>
+            </radialGradient>
+          </defs>
+          <circle cx="200" cy="200" r="196" fill="#3a4152"/>
+          <g id="record">
+            <circle cx="200" cy="200" r="186" fill="url(#vinyl)" stroke="#000" stroke-width="2"/>
+            <g fill="none" stroke="#3b3b3b" stroke-width="1.2">
+              <circle cx="200" cy="200" r="170"/><circle cx="200" cy="200" r="158"/><circle cx="200" cy="200" r="146"/>
+              <circle cx="200" cy="200" r="134"/><circle cx="200" cy="200" r="122"/><circle cx="200" cy="200" r="110"/><circle cx="200" cy="200" r="98"/>
+            </g>
+            <!-- two light streaks, so the spin is easy to see -->
+            <path d="M200 30 A170 170 0 0 1 300 62 L270 105 A118 118 0 0 0 200 82 Z" fill="#ffffff" opacity="0.13"/>
+            <path d="M200 370 A170 170 0 0 1 100 338 L130 295 A118 118 0 0 0 200 318 Z" fill="#ffffff" opacity="0.13"/>
+            <circle id="label" cx="200" cy="200" r="74" fill="#ff7ab8"/>
+            <circle cx="200" cy="200" r="74" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="3"/>
+            <!-- the cue mark: where the sound starts -->
+            <rect x="193" y="128" width="14" height="22" rx="4" fill="#000" opacity="0.75"/>
+            <text id="label-word" x="200" y="212" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="800" font-size="36" fill="#000">AHH</text>
+            <g id="label-mic" display="none" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round">
+              <rect x="187" y="156" width="26" height="44" rx="13" fill="#000" stroke="none"/>
+              <path d="M174 186a26 26 0 0 0 52 0M200 212v16M186 230h28"/>
+            </g>
+            <circle cx="200" cy="200" r="6" fill="#d8dde8"/>
+          </g>
+          <!-- tone arm -->
+          <g class="arm">
+            <circle cx="366" cy="40" r="20" fill="#8a94a8"/>
+            <path d="M366 40 L360 210 L322 262" fill="none" stroke="#d8dde8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="306" y="252" width="30" height="22" rx="5" fill="#d8dde8" transform="rotate(35 321 263)"/>
+          </g>
+        </svg>
+        <!-- The record itself is the control: drag to scratch, tap (or Space) to scratch for me. -->
+        <div class="platter" id="platter" role="button" tabindex="0"
+             aria-label="Record. Drag it around to scratch. Tap, or press Space, to scratch for me. Arrow keys turn it."
+             aria-describedby="now-on"></div>
+      </div>
+      <button type="button" class="btn btn-big btn-primary" id="btn-auto">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12c3-6 5-6 8 0s5 6 8 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <span>Scratch for me</span>
+      </button>
+    </section>
+
+    <!-- Beats and sounds -->
+    <section class="side">
+      <div class="group">
+        <h2 id="beats-title">Beat</h2>
+        <div class="tiles" id="beats" role="group" aria-labelledby="beats-title"></div>
+      </div>
+      <div class="group">
+        <h2 id="sounds-title">On the record</h2>
+        <p class="now" id="now-on">On the record: Ahh</p>
+        <div class="rec-row">
+          <button type="button" class="btn btn-big btn-rec" id="btn-rec">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8.5" y="3" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+            <span id="rec-label">Record my voice</span>
+            <span class="rec-time" id="rec-time" aria-hidden="true"><span id="rec-fill"></span></span>
+          </button>
+        </div>
+        <p class="help" id="rec-help">Your recordings stay on this page only. They are gone when you leave or refresh.</p>
+        <div class="chips" id="voices" role="group" aria-label="My voice recordings"></div>
+        <div class="chips" id="sounds" role="group" aria-labelledby="sounds-title"></div>
+      </div>
+    </section>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="set-beat-title">
+        <h3 id="set-beat-title">The beat</h3>
+        <div class="field">
+          <label for="set-tempo">Beat speed</label>
+          <select id="set-tempo">
+            <option value="0.8">Slower</option>
+            <option value="1">Normal</option>
+            <option value="1.15">Faster</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-beat-vol">Beat volume: <span id="beat-vol-out"></span></label>
+          <input type="range" id="set-beat-vol" min="0" max="100" step="10">
+        </div>
+        <label class="toggle" for="set-spin">
+          <input type="checkbox" id="set-spin">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">The record spins while the beat plays</span>
+        </label>
+      </section>
+
+      <section aria-labelledby="set-scratch-title">
+        <h3 id="set-scratch-title">Scratching</h3>
+        <div class="field">
+          <label for="set-scratch-vol">Scratch volume: <span id="scratch-vol-out"></span></label>
+          <input type="range" id="set-scratch-vol" min="10" max="100" step="10">
+        </div>
+        <div class="field">
+          <label for="set-pattern">"Scratch for me" does</label>
+          <select id="set-pattern">
+            <option value="baby">Baby scratch (back and forth twice)</option>
+            <option value="wicka">Wicka (four quick ones)</option>
+            <option value="long">Long scratch (slow forward, slow back)</option>
+            <option value="play">Play the sound forward</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-onbeat">
+          <input type="checkbox" id="set-onbeat" aria-describedby="onbeat-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Line up "Scratch for me" with the beat</span>
+        </label>
+        <p class="help" id="onbeat-desc">Waits for the next half beat, so every press sounds in time.</p>
+      </section>
+
+      <section aria-labelledby="set-rec-title">
+        <h3 id="set-rec-title">Recording</h3>
+        <div class="field">
+          <label for="set-rec-len">Longest recording</label>
+          <select id="set-rec-len">
+            <option value="2">2 seconds</option>
+            <option value="3">3 seconds</option>
+            <option value="5">5 seconds</option>
+            <option value="8">8 seconds</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-rec-quiet">
+          <input type="checkbox" id="set-rec-quiet">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Stop the beat while recording</span>
+        </label>
+        <label class="toggle" for="set-rec-count">
+          <input type="checkbox" id="set-rec-count">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Count "3, 2, 1" before recording</span>
+        </label>
+        <p class="help">Recordings are kept only while this page is open. Nothing is uploaded or saved.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add the page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="js/sounds.js?v=20261205a"></script>
+<script src="js/dj.js?v=20261205a"></script>
+</body>
+</html>

@@ -1,0 +1,693 @@
+/* DJ Booth: pick a looped beat, then scratch the record.
+   - Drag the record round (either way) to scratch the sound that is on it.
+   - Tap the record, press Space, or use "Scratch for me" for a scratch that lands on the beat.
+   - "Record my voice" puts a short recording of the student on the record.
+   All sounds are made by code (js/sounds.js) or recorded here. Recordings are kept in memory
+   only: nothing is uploaded or saved, and they are gone after a refresh (SG's privacy rule).
+   Settings (speeds, volumes) are saved on this device. */
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var params = new URLSearchParams(location.search);
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+  var TWO_PI = Math.PI * 2;
+
+  /* ---------- Settings (saved on this device) ---------- */
+  var SKEY = "dj-booth-settings";
+  function load(key, fallback) { try { var v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; } }
+  function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+  var defaults = {
+    tempo: 1, beatVol: 70, scratchVol: 90, spin: true,
+    pattern: "baby", onBeat: true,
+    recLen: 3, recQuiet: true, recCount: true, fsTipSeen: false
+  };
+  var saved = load(SKEY, {});
+  if (typeof saved !== "object" || !saved) saved = {};
+  var settings = Object.assign({}, defaults, saved);
+  function setSetting(key, value) { settings[key] = value; saved[key] = value; store(SKEY, saved); }
+
+  /* ---------- Spoken updates for screen readers ---------- */
+  var liveTimer = null;
+  function announce(text) {
+    var el = $("live");
+    el.textContent = "";
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(function () { el.textContent = text; }, 60);
+  }
+
+  /* ---------- Sound engine ---------- */
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ctx = null, master = null, beatBus = null, deckGain = null, deck = null, noiseBuf = null;
+  var engineReady = false, engineFailed = false;
+  if (AC) {
+    try { ctx = new AC({ latencyHint: "interactive" }); } catch (e) { try { ctx = new AC(); } catch (e2) { ctx = null; } }
+  }
+  if (ctx) {
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -10; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
+    master = ctx.createGain(); master.gain.value = 0.9;
+    master.connect(comp); comp.connect(ctx.destination);
+    beatBus = ctx.createGain(); beatBus.connect(master);
+    deckGain = ctx.createGain(); deckGain.connect(master);
+    applyVolumes();
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    var nd = noiseBuf.getChannelData(0);
+    for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
+    if (ctx.audioWorklet && window.AudioWorkletNode) {
+      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205a").then(function () {
+        deck = new AudioWorkletNode(ctx, "dj-deck", { numberOfInputs: 0, outputChannelCount: [1] });
+        deck.connect(deckGain);
+        engineReady = true;
+        putOnRecord(current);
+      }, failEngine);
+    } else failEngine();
+  } else failEngine();
+  function failEngine() {
+    engineFailed = true;
+    $("now-on").textContent = "Scratching needs a newer browser. Please update this device's software.";
+    $("btn-rec").disabled = true;
+  }
+  function applyVolumes() {
+    if (!ctx) return;
+    var t = ctx.currentTime;
+    beatBus.gain.setTargetAtTime(Math.pow(settings.beatVol / 100, 1.6) * 0.9, t, 0.03);
+    deckGain.gain.setTargetAtTime(Math.pow(settings.scratchVol / 100, 1.6) * 1.1, t, 0.03);
+  }
+  function wakeAudio() {
+    if (ctx && ctx.state !== "running") { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } }
+  }
+
+  /* ---------- Drums and synths for the beats ---------- */
+  var NOTE_INDEX = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  function noteFreq(name) {
+    var m = /^([A-G])(b|#)?(-?\d)$/.exec(name);
+    if (!m) return 110;
+    var n = NOTE_INDEX[m[1]] + (m[2] === "b" ? -1 : m[2] === "#" ? 1 : 0) + (Number(m[3]) + 1) * 12;
+    return 440 * Math.pow(2, (n - 69) / 12);
+  }
+  function env(g, t, peak, attack, decay) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+  }
+  function noise(t, dur) {
+    var s = ctx.createBufferSource();
+    s.buffer = noiseBuf;
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+    return s;
+  }
+  function kick(t) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.12);
+    env(g, t, 0.95, 0.003, 0.36);
+    o.connect(g); g.connect(beatBus); o.start(t); o.stop(t + 0.42);
+  }
+  function snare(t) {
+    var n = noise(t, 0.2), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+    hp.type = "highpass"; hp.frequency.value = 1100;
+    env(g, t, 0.5, 0.002, 0.17);
+    n.connect(hp); hp.connect(g); g.connect(beatBus);
+    var o = ctx.createOscillator(), g2 = ctx.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(190, t);
+    env(g2, t, 0.35, 0.002, 0.08);
+    o.connect(g2); g2.connect(beatBus); o.start(t); o.stop(t + 0.12);
+  }
+  function clap(t) {
+    var n = noise(t, 0.25), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    bp.type = "bandpass"; bp.frequency.value = 1500; bp.Q.value = 1.1;
+    g.gain.setValueAtTime(0.0001, t);
+    [0, 0.011, 0.022].forEach(function (d) {
+      g.gain.setValueAtTime(0.6, t + d); g.gain.exponentialRampToValueAtTime(0.08, t + d + 0.009);
+    });
+    g.gain.setValueAtTime(0.5, t + 0.033); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    n.connect(bp); bp.connect(g); g.connect(beatBus);
+  }
+  function hat(t, open) {
+    var n = noise(t, open ? 0.3 : 0.08), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+    hp.type = "highpass"; hp.frequency.value = 7200;
+    env(g, t, open ? 0.16 : 0.2, 0.001, open ? 0.24 : 0.045);
+    n.connect(hp); hp.connect(g); g.connect(beatBus);
+  }
+  function bass(t, note, dur, wave) {
+    var o = ctx.createOscillator(), g = ctx.createGain(), f = noteFreq(note);
+    o.type = wave; o.frequency.setValueAtTime(f, t);
+    var out = o;
+    if (wave !== "sine") {
+      var lp = ctx.createBiquadFilter();
+      lp.type = "lowpass"; lp.Q.value = 5;
+      lp.frequency.setValueAtTime(wave === "square" ? 1400 : 1100, t);
+      lp.frequency.exponentialRampToValueAtTime(260, t + Math.min(dur, 0.25));
+      o.connect(lp); out = lp;
+    }
+    var peak = wave === "sine" ? 0.55 : 0.3;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.006);
+    g.gain.setValueAtTime(peak, t + Math.max(0.01, dur - 0.04));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.03);
+    out.connect(g); g.connect(beatBus); o.start(t); o.stop(t + dur + 0.06);
+  }
+  function chord(t, notes, dur) {
+    var lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    lp.type = "lowpass"; lp.frequency.value = 1700;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.25);
+    lp.connect(g); g.connect(beatBus);
+    notes.forEach(function (n) {
+      var o = ctx.createOscillator();
+      o.type = "triangle"; o.frequency.value = noteFreq(n);
+      o.connect(lp); o.start(t); o.stop(t + dur + 0.3);
+    });
+  }
+
+  /* ---------- Beat player (a lookahead scheduler on the audio clock) ---------- */
+  var BEATS = window.DJ_BEATS || [];
+  var beat = null, step = 0, nextStepAt = 0, schedTimer = null, tempo = settings.tempo;
+  var anchor = { at: 0, step: 0 }; // an even step and when it plays: used to line scratches up with the beat
+  function stepDur() { return 60 / (beat.bpm * tempo) / 4; }
+  function hit(line, s) { return line && line.replace("|", "").charAt(s) === "x"; }
+  function scheduleStep(s, t) {
+    if (s % 2 === 0) {
+      if (tempo !== settings.tempo) tempo = settings.tempo;
+      anchor = { at: t, step: s };
+    }
+    var sd = stepDur(), tt = t + (s % 2 === 1 ? beat.swing * sd : 0);
+    if (hit(beat.kick, s)) kick(tt);
+    if (hit(beat.snare, s)) snare(tt);
+    if (hit(beat.clap, s)) clap(tt);
+    if (hit(beat.open, s)) hat(tt, true);
+    else if (hit(beat.hat, s)) hat(tt, false);
+    (beat.bass || []).forEach(function (b) { if (b[1] === s) bass(tt, b[0], b[2] * sd, beat.wave || "sine"); });
+    (beat.keys || []).forEach(function (k) { if (k[1] === s) chord(tt, k[0], k[2] * sd); });
+  }
+  function schedule() {
+    if (!beat) return;
+    if (ctx.currentTime > nextStepAt + 0.5) nextStepAt = ctx.currentTime + 0.05; // after a pause: do not catch up
+    while (nextStepAt < ctx.currentTime + 0.12) {
+      scheduleStep(step, nextStepAt);
+      nextStepAt += stepDur();
+      step = (step + 1) % 32;
+    }
+  }
+  function startBeat(b) {
+    if (!ctx) return;
+    wakeAudio();
+    beat = b; step = 0; tempo = settings.tempo;
+    nextStepAt = ctx.currentTime + 0.06;
+    clearInterval(schedTimer);
+    schedTimer = setInterval(schedule, 25);
+    schedule();
+    renderBeats();
+    announce(b.name + " beat playing.");
+  }
+  function stopBeat(quiet) {
+    clearInterval(schedTimer); schedTimer = null;
+    var was = beat;
+    beat = null;
+    renderBeats();
+    if (!quiet && was) announce("Beat stopped.");
+  }
+  // When does the next half beat (eighth note) play? Used to line "Scratch for me" up with the beat.
+  function nextEighth(from) {
+    if (!beat) return from;
+    var e = stepDur() * 2, k = Math.ceil((from - anchor.at) / e - 1e-6);
+    return anchor.at + Math.max(0, k) * e;
+  }
+
+  /* ---------- What is on the record ---------- */
+  var SOUNDS = (window.DJ_SOUNDS || []).map(function (s) { return Object.assign({ kind: "built" }, s); });
+  var soundCache = {};
+  var voices = [];            // { id, name, color, data, kind: "voice" } in memory only
+  var voiceCount = 0;
+  var VOICE_COLORS = ["#ff9f43", "#b48cff", "#6ee7ff", "#ff7ab8", "#9dff6e", "#ffd23f"];
+  var current = SOUNDS[0];
+  var PAD = 0.35;             // seconds of silence after the sound, so scratching past the end is quiet
+  function soundData(s) {
+    if (s.kind === "voice") return s.data;
+    if (!soundCache[s.id]) soundCache[s.id] = window.DJ_MAKE_SOUND(s.id, ctx.sampleRate);
+    return soundCache[s.id];
+  }
+  function putOnRecord(s) {
+    current = s;
+    $("label").setAttribute("fill", s.color);
+    $("label-word").textContent = s.word || "";
+    $("label-word").setAttribute("display", s.kind === "voice" ? "none" : "inline");
+    $("label-mic").setAttribute("display", s.kind === "voice" ? "inline" : "none");
+    if (!engineFailed) $("now-on").textContent = "On the record: " + s.name;
+    renderSounds();
+    if (!engineReady) return;
+    var d = soundData(s), padded = new Float32Array(d.length + Math.floor(PAD * ctx.sampleRate));
+    padded.set(d);
+    deck.port.postMessage({ type: "sound", data: padded }, [padded.buffer]);
+    recordAngle = 0; // the cue mark goes back to the top
+  }
+
+  /* ---------- Scratching ---------- */
+  var OMEGA = TWO_PI * (100 / 3) / 60;   // 33 1/3 turns a minute: normal speed
+  var recordAngle = 0, spinSpeed = 0;     // radians, radians per second (free spinning)
+  var held = false, heldBy = null, lastAngle = 0, lastMoveAt = 0, lastT = 0, vel = 0, moved = 0, downAt = 0, sentZero = true;
+  var moves = null;                       // the "scratch for me" pattern playing now, in audio clock time
+  function send(msg) { if (deck) deck.port.postMessage(msg); }
+  function centreAngle(e) {
+    var r = $("platter").getBoundingClientRect();
+    var x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+    return { a: Math.atan2(y, x), d: Math.sqrt(x * x + y * y) / (r.width / 2) };
+  }
+  function wrapPi(a) { while (a > Math.PI) a -= TWO_PI; while (a < -Math.PI) a += TWO_PI; return a; }
+
+  var platter = $("platter");
+  platter.addEventListener("pointerdown", function (e) {
+    if (held || engineFailed) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    wakeAudio();
+    try { platter.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    held = true; heldBy = e.pointerId; moves = null;
+    var p = centreAngle(e);
+    lastAngle = p.a; lastT = e.timeStamp; lastMoveAt = now(); vel = 0; moved = 0; downAt = now();
+    platter.classList.add("is-held");
+    send({ type: "touch", hold: true, rate: 0 }); sentZero = true;
+  });
+  platter.addEventListener("pointermove", function (e) {
+    if (!held || e.pointerId !== heldBy) return;
+    var evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+    for (var i = 0; i < evs.length; i++) {
+      var p = centreAngle(evs[i]), ts = evs[i].timeStamp || e.timeStamp;
+      var d = wrapPi(p.a - lastAngle);
+      lastAngle = p.a;
+      if (p.d < 0.12) { lastT = ts; continue; } // too near the middle to tell which way it turns
+      var dt = Math.max(0.004, (ts - lastT) / 1000);
+      lastT = ts;
+      vel = vel * 0.35 + (d / dt) * 0.65;
+      recordAngle += d; moved += Math.abs(d);
+    }
+    lastMoveAt = now();
+    send({ type: "rate", rate: clamp(vel / OMEGA, -8, 8) }); sentZero = false;
+  });
+  function release(e) {
+    if (!held || (e && e.pointerId !== heldBy)) return;
+    held = false; heldBy = null; vel = 0;
+    platter.classList.remove("is-held");
+    send({ type: "touch", hold: false, rate: 0 });
+    // A tap (no turning) is "scratch for me": a student who can only tap still scratches.
+    if (moved < 0.12 && now() - downAt < 450) autoScratch();
+  }
+  platter.addEventListener("pointerup", release);
+  platter.addEventListener("pointercancel", release);
+  platter.addEventListener("lostpointercapture", release);
+  platter.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  // VoiceOver / Switch Control "activate" sends a click without pointer events.
+  platter.addEventListener("click", function (e) { if (e.detail === 0) autoScratch(); });
+
+  // "Scratch for me": a short pattern of moves (rate = speed and way round), timed on the audio clock.
+  function patternMoves(kind, e) {
+    var h = e / 2;
+    if (kind === "wicka") return [[h / 2, 3], [h / 2, -3], [h / 2, 3], [h / 2, -3], [h / 2, 3], [h / 2, -3], [h / 2, 3], [h / 2, -3]];
+    if (kind === "long") return [[e, 1.3], [e, -1.3]];
+    if (kind === "play") {
+      var len = soundData(current).length / ctx.sampleRate;
+      return [[Math.min(len, 4), 1]];
+    }
+    return [[h, 2], [h, -2], [h, 2], [h, -2]]; // baby scratch
+  }
+  function autoScratch(kind) {
+    if (!engineReady) return;
+    wakeAudio();
+    var e = beat ? stepDur() * 2 : 0.3;
+    var t = ctx.currentTime + 0.03;
+    if (beat && settings.onBeat) t = nextEighth(t);
+    var list = [], at = t;
+    patternMoves(kind || settings.pattern, e).forEach(function (m) {
+      list.push({ at: at, end: at + m[0], rate: m[1] }); at += m[0];
+    });
+    moves = list;
+    send({ type: "moves", moves: list, cue: true });
+    recordAngleCue = true;
+  }
+  var recordAngleCue = false;
+
+  // Keyboard on the record: Space / Enter = scratch for me; arrows (held) turn it by hand.
+  var keyTurn = 0;
+  function keyHold(dir) {
+    if (keyTurn === dir || engineFailed) return;
+    keyTurn = dir; moves = null; wakeAudio();
+    send({ type: "touch", hold: true, rate: dir * 1.6 });
+  }
+  function keyRelease() {
+    if (!keyTurn) return;
+    keyTurn = 0;
+    send({ type: "touch", hold: false, rate: 0 });
+  }
+
+  /* ---------- Drawing: the record turns ---------- */
+  var recordEl = $("record"), lastFrame = now();
+  function frame() {
+    var t = now(), dt = Math.min(0.1, (t - lastFrame) / 1000);
+    lastFrame = t;
+    if (held) {
+      if (t - lastMoveAt > 45 && !sentZero) { vel = 0; send({ type: "rate", rate: 0 }); sentZero = true; }
+      spinSpeed = 0;
+    } else if (keyTurn) {
+      recordAngle += keyTurn * 1.6 * OMEGA * dt; spinSpeed = 0;
+    } else if (moves && ctx) {
+      var ct = ctx.currentTime, r = 0;
+      if (recordAngleCue && ct >= moves[0].at) { recordAngle = 0; recordAngleCue = false; }
+      for (var i = 0; i < moves.length; i++) if (ct >= moves[i].at && ct < moves[i].end) { r = moves[i].rate; break; }
+      recordAngle += r * OMEGA * dt;
+      if (ct >= moves[moves.length - 1].end) moves = null;
+      spinSpeed = 0;
+    } else {
+      var want = (beat && settings.spin) ? OMEGA : 0;
+      spinSpeed += (want - spinSpeed) * Math.min(1, dt * 4); // starts and stops smoothly
+      recordAngle += spinSpeed * dt;
+    }
+    recordEl.setAttribute("transform", "rotate(" + (recordAngle * 180 / Math.PI).toFixed(2) + " 200 200)");
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------- Buttons: beats and sounds ---------- */
+  var NOTE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="3" fill="currentColor"/><circle cx="17.5" cy="16" r="3" fill="currentColor"/></svg>';
+  var STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>';
+  var MIC_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="3" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  function renderBeats() {
+    var box = $("beats");
+    if (!box.children.length) {
+      BEATS.forEach(function (b) {
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.className = "tile"; btn.dataset.beat = b.id;
+        btn.innerHTML = '<span class="swatch" style="background:' + b.color + '">' + NOTE_ICON + '</span><span>' + b.name + '</span>';
+        btn.addEventListener("click", function () { if (beat && beat.id === b.id) stopBeat(); else startBeat(b); });
+        box.appendChild(btn);
+      });
+      var stop = document.createElement("button");
+      stop.type = "button"; stop.className = "tile"; stop.dataset.beat = "none";
+      stop.innerHTML = '<span class="swatch" style="background:#d8dde8">' + STOP_ICON + '</span><span>No beat</span>';
+      stop.addEventListener("click", function () { stopBeat(); });
+      box.appendChild(stop);
+    }
+    Array.prototype.forEach.call(box.children, function (btn) {
+      var on = btn.dataset.beat === "none" ? !beat : !!(beat && beat.id === btn.dataset.beat);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  function chip(s) {
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "chip";
+    btn.setAttribute("aria-pressed", s === current ? "true" : "false");
+    btn.innerHTML = '<span class="dot" style="background:' + s.color + '">' + (s.kind === "voice" ? MIC_ICON : "") + '</span><span></span>';
+    btn.lastChild.textContent = s.name;
+    btn.addEventListener("click", function () {
+      wakeAudio();
+      putOnRecord(s);
+      autoScratch("play"); // hear what it is
+      announce(s.name + " is on the record.");
+    });
+    return btn;
+  }
+  function renderSounds() {
+    var a = $("sounds"), b = $("voices"), focusName = document.activeElement && document.activeElement.classList.contains("chip") ? document.activeElement.textContent : null;
+    a.textContent = ""; b.textContent = "";
+    SOUNDS.forEach(function (s) { a.appendChild(chip(s)); });
+    voices.forEach(function (s) { b.appendChild(chip(s)); });
+    if (voices.length) {
+      var clr = document.createElement("button");
+      clr.type = "button"; clr.className = "chip chip-clear";
+      clr.innerHTML = '<span class="dot" style="background:#d8dde8"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></span><span>Clear my recordings</span>';
+      clr.addEventListener("click", clearVoices);
+      b.appendChild(clr);
+    }
+    if (focusName) {
+      var again = Array.prototype.filter.call(document.querySelectorAll(".chip"), function (c) { return c.textContent === focusName; })[0];
+      if (again) again.focus();
+    }
+  }
+  function clearVoices() {
+    voices.forEach(function (v) { v.data = null; });
+    voices = [];
+    if (current.kind === "voice") putOnRecord(SOUNDS[0]); else renderSounds();
+    announce("Your recordings are cleared.");
+    $("btn-rec").focus();
+  }
+
+  /* ---------- Record my voice (memory only) ---------- */
+  var rec = null; // { stream, src, node, sink, chunks, timer, startAt, beatWas }
+  var recBtn = $("btn-rec");
+  function recLabel(text) { $("rec-label").textContent = text; }
+  recBtn.addEventListener("click", function () {
+    if (rec) { if (rec.phase === "recording") stopRecording(); else cancelRecording("Recording cancelled."); return; }
+    startRecording();
+  });
+  function startRecording() {
+    if (!engineReady) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      announceRec("This browser cannot use the microphone here.");
+      return;
+    }
+    wakeAudio();
+    rec = { phase: "asking", chunks: [], beatWas: beat };
+    recBtn.classList.add("is-recording");
+    recLabel("Waiting for the microphone");
+    // Ask straight away, inside the tap (iPad Safari needs that).
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
+      if (!rec || rec.phase !== "asking") { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      rec.stream = stream;
+      if (settings.recQuiet && beat) stopBeat(true);
+      if (settings.recCount) countdown(3); else beginCapture();
+    }, function (err) {
+      cancelRecording();
+      announceRec(err && err.name === "NotAllowedError"
+        ? "The microphone is turned off for this page. An adult can allow it in the browser's settings."
+        : "No microphone was found.");
+    });
+  }
+  function beep(f, len) {
+    var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + 0.01;
+    o.frequency.value = f; env(g, t, 0.25, 0.005, len);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + len + 0.05);
+  }
+  function countdown(n) {
+    if (!rec) return;
+    rec.phase = "counting";
+    recLabel(String(n) + "…");
+    announce(String(n));
+    beep(n > 1 ? 660 : 880, 0.12);
+    rec.timer = setTimeout(function () { if (n > 1) countdown(n - 1); else beginCapture(); }, 800);
+  }
+  function beginCapture() {
+    if (!rec) return;
+    try {
+      rec.src = ctx.createMediaStreamSource(rec.stream);
+      rec.node = new AudioWorkletNode(ctx, "dj-mic", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      rec.sink = ctx.createGain(); rec.sink.gain.value = 0;
+      rec.src.connect(rec.node); rec.node.connect(rec.sink); rec.sink.connect(ctx.destination);
+    } catch (e) { cancelRecording(); announceRec("The microphone could not start."); return; }
+    rec.node.port.onmessage = function (e) { if (rec) rec.chunks.push(e.data); };
+    rec.phase = "recording";
+    rec.startAt = now();
+    recLabel("Recording… tap to stop");
+    announce("Recording. Say something!");
+    var max = settings.recLen * 1000;
+    (function tick() {
+      if (!rec || rec.phase !== "recording") return;
+      var u = (now() - rec.startAt) / max;
+      $("rec-fill").style.width = Math.min(100, u * 100) + "%";
+      if (u >= 1) { stopRecording(); return; }
+      rec.raf = requestAnimationFrame(tick);
+    })();
+  }
+  function closeMic(r) {
+    clearTimeout(r.timer); cancelAnimationFrame(r.raf);
+    if (r.node) { try { r.node.port.postMessage("stop"); r.src.disconnect(); r.node.disconnect(); r.sink.disconnect(); } catch (e) { /* ignore */ } }
+    if (r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); }); // the microphone light goes off
+    recBtn.classList.remove("is-recording");
+    $("rec-fill").style.width = "0";
+    recLabel("Record my voice");
+    if (settings.recQuiet && r.beatWas && !beat) startBeat(r.beatWas);
+  }
+  function cancelRecording(msg) {
+    var r = rec; rec = null;
+    if (r) closeMic(r);
+    if (msg) announce(msg);
+  }
+  function stopRecording() {
+    var r = rec; rec = null;
+    if (!r) return;
+    var chunks = r.chunks;
+    closeMic(r);
+    var total = 0;
+    chunks.forEach(function (c) { total += c.length; });
+    var raw = new Float32Array(total), o = 0;
+    chunks.forEach(function (c) { raw.set(c, o); o += c.length; });
+    var clip = tidy(raw, ctx.sampleRate);
+    if (!clip) { announceRec("I could not hear anything. Try again, a bit closer to the microphone."); return; }
+    voiceCount++;
+    var v = { id: "voice" + voiceCount, name: "My voice " + voiceCount, kind: "voice", data: clip, color: VOICE_COLORS[(voiceCount - 1) % VOICE_COLORS.length] };
+    voices.push(v);
+    if (voices.length > 6) { voices.shift().data = null; }
+    putOnRecord(v);
+    autoScratch("play");
+    announce(v.name + " is on the record. Scratch it!");
+  }
+  var recHelpText = $("rec-help").textContent;
+  function announceRec(text) {
+    $("rec-help").textContent = text;
+    announce(text);
+    setTimeout(function () { $("rec-help").textContent = recHelpText; }, 6000);
+  }
+  // Cut the quiet parts off both ends, fade the edges, and make it loud enough.
+  function tidy(raw, sr) {
+    var peak = 0, i;
+    for (i = 0; i < raw.length; i++) { var a = Math.abs(raw[i]); if (a > peak) peak = a; }
+    if (peak < 0.02) return null;
+    var th = Math.max(0.012, peak * 0.1), start = 0, end = raw.length - 1;
+    while (start < raw.length && Math.abs(raw[start]) < th) start++;
+    while (end > start && Math.abs(raw[end]) < th) end--;
+    start = Math.max(0, start - Math.floor(0.02 * sr));
+    end = Math.min(raw.length, end + Math.floor(0.1 * sr));
+    if (end - start < 0.08 * sr) return null;
+    var out = raw.slice(start, end), fade = Math.floor(0.006 * sr), g = 0.9 / peak;
+    for (i = 0; i < out.length; i++) {
+      var f = Math.min(1, i / fade, (out.length - 1 - i) / fade);
+      out[i] *= g * f;
+    }
+    return out;
+  }
+
+  /* ---------- Keys and switches ---------- */
+  document.addEventListener("keydown", function (e) {
+    if (openPanel) {
+      if (e.key === "Escape") { e.preventDefault(); hidePanel(); }
+      else if (e.key === "Tab") trapTab(e);
+      return;
+    }
+    if (e.key === "Escape") { if (pseudoFs) toggleFullscreen(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target, onRecord = t === platter, onNothing = !t || t === document.body || t === document.documentElement;
+    if (!onRecord && !onNothing) return; // Space on a button does that button's job
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      if (!e.repeat) autoScratch();
+    } else if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); keyHold(1); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); keyHold(-1); }
+  });
+  document.addEventListener("keyup", function (e) {
+    if (/^Arrow/.test(e.key)) keyRelease();
+  });
+  window.addEventListener("blur", keyRelease);
+  $("btn-auto").addEventListener("click", function () { autoScratch(); });
+
+  /* ---------- Panels ---------- */
+  var openPanel = null, returnFocus = null;
+  function showPanel(id, opener) {
+    openPanel = $(id); returnFocus = opener || document.activeElement;
+    openPanel.hidden = false;
+    $("app").setAttribute("aria-hidden", "true");
+    setTimeout(function () { openPanel.querySelector("h2").focus(); }, 30);
+  }
+  function hidePanel() {
+    if (!openPanel) return;
+    openPanel.hidden = true; openPanel = null;
+    $("app").removeAttribute("aria-hidden");
+    if (returnFocus && returnFocus.focus && !returnFocus.closest("[hidden]")) returnFocus.focus();
+  }
+  function trapTab(e) {
+    var f = Array.prototype.filter.call(openPanel.querySelectorAll("button, input, select, a[href], [tabindex='-1'][id$='-title']"),
+      function (el) { return !el.disabled && !el.closest("[hidden]"); });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+  document.querySelectorAll(".overlay").forEach(function (ov) {
+    ov.addEventListener("click", function (e) { if (e.target.closest("[data-close]") || e.target === ov) hidePanel(); });
+  });
+  $("btn-settings").addEventListener("click", function (e) {
+    if (rec) cancelRecording();
+    showPanel("panel-settings", e.currentTarget);
+  });
+
+  /* ---------- Settings controls ---------- */
+  function sel(id, key, num, after) {
+    var el = $(id);
+    el.value = String(settings[key]);
+    el.addEventListener("change", function () { setSetting(key, num ? Number(el.value) : el.value); if (after) after(); });
+  }
+  function chk(id, key, after) {
+    var el = $(id);
+    el.checked = !!settings[key];
+    el.addEventListener("change", function () { setSetting(key, el.checked); if (after) after(); });
+  }
+  function range(id, key, outId) {
+    var el = $(id);
+    el.value = settings[key]; $(outId).textContent = settings[key] + "%";
+    el.addEventListener("input", function () { setSetting(key, Number(el.value)); $(outId).textContent = el.value + "%"; applyVolumes(); });
+  }
+  sel("set-tempo", "tempo", true);
+  range("set-beat-vol", "beatVol", "beat-vol-out");
+  range("set-scratch-vol", "scratchVol", "scratch-vol-out");
+  chk("set-spin", "spin");
+  sel("set-pattern", "pattern", false);
+  chk("set-onbeat", "onBeat");
+  sel("set-rec-len", "recLen", true);
+  chk("set-rec-quiet", "recQuiet");
+  chk("set-rec-count", "recCount");
+
+  /* ---------- Full screen ---------- */
+  function isStandalone() {
+    return window.navigator.standalone === true ||
+      (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches));
+  }
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    return !!((root.requestFullscreen || root.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+  }
+  var pseudoFs = false;
+  function fallbackFullscreen() {
+    pseudoFs = true; updateFs();
+    if (!settings.fsTipSeen && !isStandalone()) { setSetting("fsTipSeen", true); showPanel("panel-fullscreen", $("btn-exit-fs")); }
+  }
+  function updateFs() {
+    var on = !!fsElement() || pseudoFs, was = root.classList.contains("is-fullscreen");
+    root.classList.toggle("is-fullscreen", on);
+    $("btn-exit-fs").hidden = !on;
+    $("fullscreen-label").textContent = on ? "Exit full screen" : "Full screen";
+    if (on && !was) announce("Full screen. To leave, use the Exit full screen button in the top corner.");
+    else if (!on && was) $("btn-fullscreen").focus();
+  }
+  function toggleFullscreen() {
+    if (pseudoFs) { pseudoFs = false; updateFs(); return; }
+    if (fsElement()) { var ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) { var r0 = ex.call(document); if (r0 && r0.catch) r0.catch(function () {}); } return; }
+    if (!fsSupported() || isStandalone()) { fallbackFullscreen(); return; }
+    try { var r = root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen(); if (r && r.catch) r.catch(fallbackFullscreen); }
+    catch (err) { fallbackFullscreen(); }
+  }
+  document.addEventListener("fullscreenchange", updateFs);
+  document.addEventListener("webkitfullscreenchange", updateFs);
+  $("btn-fullscreen").addEventListener("click", toggleFullscreen);
+  $("btn-exit-fs").addEventListener("click", toggleFullscreen);
+
+  // Quiet when the page is hidden (another tab, the iPad going to sleep). The microphone always stops.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) return;
+    if (rec) cancelRecording();
+    if (beat) stopBeat(true);
+    keyRelease();
+  });
+
+  /* ---------- Start ---------- */
+  renderBeats();
+  putOnRecord(current);
+  if (isStandalone()) { pseudoFs = true; updateFs(); }
+
+  window.DJBooth = {
+    _debug: function () { return { ctx: ctx, deckGain: deckGain, beatBus: beatBus }; },
+    state: function () {
+      return { beat: beat && beat.id, current: current && current.id, voices: voices.length, engineReady: engineReady, engineFailed: engineFailed,
+        held: held, recording: rec ? rec.phase : null, angle: recordAngle, ctxState: ctx && ctx.state, settings: settings };
+    },
+    autoScratch: autoScratch, startBeat: function (id) { startBeat(BEATS.filter(function (b) { return b.id === id; })[0]); }, stopBeat: stopBeat
+  };
+})();
