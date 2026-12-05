@@ -25,6 +25,8 @@ Play for (2 seconds to 2 minutes, or until the video ends), wait after the press
 
 Any key or switch, a tap anywhere on the video, Switch Control and VoiceOver (the video is one big button). The press area covers YouTube's own buttons and links, so students cannot wander off to other videos. Full screen hides everything except an Exit full screen button.
 
-Some iPads only let a video start with sound after one tap on the video itself. If a press does not start it within 2.5 seconds, a note asks the adult to tap the video once; after that the switch works.
+Browsers only let a video start with sound after a real tap, click or key press on the page. A face or sound switch press is not a real one, so with nobody touching the screen the video would not start. Now, if a press can't start it with sound within about a second, it plays without sound (every browser allows that) and a note says so; the first real tap or click anywhere on the page turns the sound back on. With the face or sound switch on, an adult's tap during setup also starts the video for a moment, quietly and under the dark cover, so Safari lets later switch presses play it with sound. The page makes YouTube's frame itself with allow="autoplay", so a tap anywhere on the page counts, not only on the video. On a Mac in Safari, Settings for this website > Auto-Play > Allow All Auto-Play makes sound work with no tap at all.
+
+Last resort (some iPads): if even without sound it does not start, a note asks the adult to tap the video once; after that the switch works.
 
 Uses youtube-nocookie.com. Nothing is uploaded. When you change css or js files, change the `?v=` number in index.html.
