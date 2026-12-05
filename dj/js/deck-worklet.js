@@ -1,0 +1,87 @@
+/* DJ Booth sound engine, running on the audio thread (AudioWorklet).
+
+   "dj-deck" plays the sound that is on the record. The page tells it how fast
+   the record is turning (rate: 1 = normal speed forward, -1 = backwards,
+   0 = stopped) and it reads the sound at that speed, so dragging the record
+   back and forth makes the scratch. "Scratch for me" sends a short list of
+   moves (a pattern) with exact start times, so it lands on the beat.
+
+   "dj-mic" passes the microphone through in small chunks while recording.
+   The page keeps the recording in memory only. */
+class DeckProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.data = null;      // Float32Array: the sound, followed by a little silence
+    this.pos = 0;          // where we are in the sound (in samples)
+    this.rate = 0;         // smoothed speed
+    this.target = 0;       // speed the page asked for
+    this.hold = false;     // a finger (or a key) is on the record
+    this.gain = 0;
+    this.moves = null;     // "scratch for me" pattern: [{at, end, rate}] in seconds (audio clock)
+    this.idleSince = 0;
+    this.port.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "sound") { this.data = m.data; this.pos = 0; this.moves = null; }
+      else if (m.type === "touch") { this.hold = !!m.hold; this.target = m.rate || 0; if (m.hold) this.moves = null; }
+      else if (m.type === "rate") { this.target = m.rate; }
+      else if (m.type === "moves") { this.moves = m.moves; if (m.cue) this.cuePending = true; }
+      else if (m.type === "cue") { this.pos = 0; }
+    };
+  }
+  process(inputs, outputs) {
+    const out = outputs[0][0];
+    if (!out) return true;
+    const d = this.data, n = out.length;
+    if (!d || !d.length) { out.fill(0); return true; }
+    const len = d.length, sr = sampleRate;
+    const smooth = 1 - Math.exp(-1 / (0.006 * sr)); // about 6 ms
+    const gSmooth = 1 - Math.exp(-1 / (0.004 * sr));
+    let t = currentTime;
+    for (let i = 0; i < n; i++, t += 1 / sr) {
+      let wantRate = this.target, on = this.hold;
+      if (this.moves) {
+        on = false; wantRate = 0;
+        const mv = this.moves;
+        if (t >= mv[0].at && this.cuePending) { this.pos = 0; this.cuePending = false; }
+        for (let k = 0; k < mv.length; k++) {
+          if (t >= mv[k].at && t < mv[k].end) { on = true; wantRate = mv[k].rate; break; }
+        }
+        if (t >= mv[mv.length - 1].end) { this.moves = null; }
+      }
+      this.rate += (wantRate - this.rate) * smooth;
+      const speed = Math.abs(this.rate);
+      const g = on ? Math.min(1, speed * 2.2) : 0;
+      this.gain += (g - this.gain) * gSmooth;
+      if (on) this.idleSince = t;
+      else if (t - this.idleSince > 1.2 && this.gain < 0.001) this.pos = 0; // back to the start of the sound
+      // read with linear interpolation, wrapping round
+      let p = this.pos;
+      const i0 = Math.floor(p), f = p - i0;
+      const a = d[((i0 % len) + len) % len], b = d[(((i0 + 1) % len) + len) % len];
+      out[i] = (a + (b - a) * f) * this.gain;
+      if (on || this.gain > 0.0005) {
+        p += this.rate;
+        if (p >= len) p -= len; else if (p < 0) p += len;
+        this.pos = p;
+      }
+    }
+    for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out);
+    return true;
+  }
+}
+registerProcessor("dj-deck", DeckProcessor);
+
+class MicProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.on = true;
+    this.port.onmessage = (e) => { if (e.data === "stop") this.on = false; };
+  }
+  process(inputs) {
+    if (!this.on) return false;
+    const ch = inputs[0] && inputs[0][0];
+    if (ch && ch.length) this.port.postMessage(ch.slice(0));
+    return true;
+  }
+}
+registerProcessor("dj-mic", MicProcessor);
