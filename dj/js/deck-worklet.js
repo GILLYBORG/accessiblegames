@@ -20,15 +20,16 @@ class DeckProcessor extends AudioWorkletProcessor {
     this.moves = null;     // "scratch for me" pattern: [{at, end, rate}] in seconds (audio clock)
     this.idleSince = 0;
     this.follow = false;   // a finger is moving the record: follow it
+    this.vff = 0; this.vAt = 0; this.pred = 0; // pred: how far we guessed the finger went since its last report // the finger's speed (as a rate) and when it was last told
     this.lag = 0;          // how far (in samples) the sound still has to travel to catch up with the finger
     this.port.onmessage = (e) => {
       const m = e.data;
       if (m.type === "sound") { this.data = m.data; this.pos = 0; this.moves = null; }
       else if (m.type === "touch") {
-        this.hold = !!m.hold; this.target = m.rate || 0; this.follow = !!(m.hold && m.follow); this.lag = 0;
+        this.hold = !!m.hold; this.target = m.rate || 0; this.follow = !!(m.hold && m.follow); this.lag = 0; this.pred = 0; this.vff = 0;
         if (m.hold) this.moves = null;
       }
-      else if (m.type === "nudge") { if (this.follow) this.lag += m.d; }
+      else if (m.type === "nudge") { if (this.follow) { this.lag += m.d - this.pred; this.pred = 0; this.vff = m.v || 0; this.vAt = currentTime; } }
       else if (m.type === "rate") { this.target = m.rate; }
       else if (m.type === "moves") { this.moves = m.moves; if (m.cue) this.cuePending = true; }
       else if (m.type === "cue") { this.pos = 0; }
@@ -42,8 +43,8 @@ class DeckProcessor extends AudioWorkletProcessor {
     const len = d.length, sr = sampleRate;
     const smooth = 1 - Math.exp(-1 / (0.006 * sr)); // about 6 ms
     const gSmooth = 1 - Math.exp(-1 / (0.004 * sr));
-    const follow = 1 / (0.012 * sr); // the sound catches up with the finger in about 12 ms
-    const fSmooth = 1 - Math.exp(-1 / (0.003 * sr));
+    const follow = 1 / (0.02 * sr); // any gap to the finger closes in about 20 ms
+    const fSmooth = 1 - Math.exp(-1 / (0.005 * sr));
     let t = currentTime;
     for (let i = 0; i < n; i++, t += 1 / sr) {
       let wantRate = this.target, on = this.hold;
@@ -59,7 +60,12 @@ class DeckProcessor extends AudioWorkletProcessor {
       if (this.follow && this.hold) {
         // Follow the finger's position (not its speed), so a slow finger, or a phone that reports
         // the finger only now and then, still makes smooth sound, and a still finger is silent.
-        wantRate = Math.max(-12, Math.min(12, this.lag * follow));
+        // Run at the finger's speed between its reports (no 60-a-second wobble in pitch), and close any gap.
+        const age = t - this.vAt;
+        const v = age < 0.04 ? this.vff : this.vff * Math.exp(-(age - 0.04) / 0.015);
+        // between reports, guess that the finger keeps going at the same speed
+        this.lag += v; this.pred += v;
+        wantRate = Math.max(-12, Math.min(12, v + this.lag * follow));
         this.rate += (wantRate - this.rate) * fSmooth;
         this.lag -= this.rate;
       } else this.rate += (wantRate - this.rate) * smooth;

@@ -74,7 +74,7 @@
     for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
     wakeAudio();
     if (ctx.audioWorklet && window.AudioWorkletNode) {
-      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205c").then(function () {
+      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205d").then(function () {
         deck = new AudioWorkletNode(ctx, "dj-deck", { numberOfInputs: 0, outputChannelCount: [1] });
         deck.connect(deckGain);
         engineReady = true;
@@ -304,6 +304,7 @@
   // a fixed circle, so it reacts the same anywhere on the record (even near the middle), and straight
   // up-and-down swipes on the target scratch too.
   var REF_R = 120; // drawing units
+  var lastEvT = 0;
   var lastPt = null;
   platter.addEventListener("pointerdown", function (e) {
     if (held || engineFailed) return;
@@ -314,7 +315,7 @@
     if (settings.targetOnly && settings.target !== "off" && !onTarget(pt)) return; // only the target scratches
     try { platter.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     held = true; heldBy = e.pointerId; moves = null;
-    lastPt = pt; lastT = e.timeStamp; lastMoveAt = now(); vel = 0; moved = 0; downAt = now();
+    lastPt = pt; lastT = e.timeStamp; lastEvT = e.timeStamp; lastMoveAt = now(); vel = 0; moved = 0; downAt = now();
     platter.classList.add("is-held");
     showTargetActive(onTarget(pt));
     send({ type: "touch", hold: true, rate: 0, follow: true });
@@ -336,7 +337,11 @@
     }
     showTargetActive(onTarget(lastPt));
     lastMoveAt = now();
-    if (ctx) send({ type: "nudge", d: total / TWO_PI * (TWO_PI / OMEGA) * ctx.sampleRate * settings.sens });
+    // speed of the finger (record rate), smoothed a little over the last few reports
+    var dtm = Math.max(0.008, (e.timeStamp - lastEvT) / 1000);
+    lastEvT = e.timeStamp;
+    vel = vel * 0.2 + (total / OMEGA / dtm) * 0.8;
+    if (ctx) send({ type: "nudge", d: total / OMEGA * ctx.sampleRate * settings.sens, v: clamp(vel * settings.sens, -12, 12) });
   });
   function release(e) {
     if (!held || (e && e.pointerId !== heldBy)) return;
