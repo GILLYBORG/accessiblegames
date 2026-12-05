@@ -517,17 +517,26 @@
     rec = { phase: "asking", chunks: [], beatWas: beat };
     recBtn.classList.add("is-recording");
     recLabel("Waiting for the microphone");
-    // Ask straight away, inside the tap (iPad Safari needs that).
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
+    // iPhone/iPad: the page asks for "playback" so sound works on silent, but "playback" cannot use the
+    // microphone (Safari then says there is none). Switch to "play-and-record" for the recording only.
+    setSession("play-and-record");
+    // Ask straight away, inside the tap (iPad Safari needs that). If the fancy request fails, try a plain one.
+    var gum = function (c) { return navigator.mediaDevices.getUserMedia(c); };
+    gum({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })["catch"](function (err) {
+      if (err && err.name === "NotAllowedError") throw err;
+      return gum({ audio: true });
+    }).then(function (stream) {
       if (!rec || rec.phase !== "asking") { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       rec.stream = stream;
       if (settings.recQuiet && beat) stopBeat(true);
       if (settings.recCount) countdown(3); else beginCapture();
     }, function (err) {
       cancelRecording();
-      announceRec(err && err.name === "NotAllowedError"
-        ? "The microphone is turned off for this page. An adult can allow it in the browser's settings."
-        : "No microphone was found.");
+      var name = (err && err.name) || "Error";
+      announceRec(name === "NotAllowedError"
+        ? "The microphone is turned off for this page. An adult can allow it in Settings > Apps > Safari > Microphone, or with the aA button in the address bar."
+        : name === "NotFoundError" ? "No microphone was found. (" + name + ")"
+        : "The microphone could not start. (" + name + ")");
     });
   }
   function beep(f, len) {
@@ -565,7 +574,11 @@
       rec.raf = requestAnimationFrame(tick);
     })();
   }
+  function setSession(type) {
+    try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* ignore */ }
+  }
   function closeMic(r) {
+    setSession("playback");
     clearTimeout(r.timer); cancelAnimationFrame(r.raf);
     if (r.node) { try { r.node.port.postMessage("stop"); r.src.disconnect(); r.node.disconnect(); r.sink.disconnect(); } catch (e) { /* ignore */ } }
     if (r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); }); // the microphone light goes off
