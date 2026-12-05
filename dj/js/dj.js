@@ -74,7 +74,7 @@
     for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
     wakeAudio();
     if (ctx.audioWorklet && window.AudioWorkletNode) {
-      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205e").then(function () {
+      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205f").then(function () {
         deck = new AudioWorkletNode(ctx, "dj-deck", { numberOfInputs: 0, outputChannelCount: [1] });
         deck.connect(deckGain);
         engineReady = true;
@@ -300,10 +300,12 @@
     var r = svgEl.getBoundingClientRect();
     return { x: (e.clientX - r.left) / r.width * 400, y: (e.clientY - r.top) / r.height * 400, scale: r.width / 400 };
   }
-  // Hand scratching works like the first version (SG: "much more realistic"): the sound's speed
-  // follows how fast the record is turned round its middle, and stops when the finger stops.
   function angleOf(pt) { return Math.atan2(pt.y - 200, pt.x - 200); }
   function wrapPi(a) { while (a > Math.PI) a -= TWO_PI; while (a < -Math.PI) a += TWO_PI; return a; }
+  // The record turns exactly with the finger (so the sticker stays under it). The sound follows the
+  // record's position, and between the screen's touch reports it keeps the finger's speed, so it is
+  // smooth (no wobble) and stops when the finger stops.
+  var lastEvT = 0;
   platter.addEventListener("pointerdown", function (e) {
     if (held || engineFailed) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -313,29 +315,28 @@
     if (settings.targetOnly && settings.target !== "off" && !onTarget(pt)) return; // only the target scratches
     try { platter.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     held = true; heldBy = e.pointerId; moves = null;
-    lastAngle = angleOf(pt); lastT = e.timeStamp; lastMoveAt = now(); vel = 0; moved = 0; downAt = now();
+    lastAngle = angleOf(pt); lastEvT = e.timeStamp; lastMoveAt = now(); vel = 0; moved = 0; downAt = now();
     platter.classList.add("is-held");
     showTargetActive(onTarget(pt));
-    send({ type: "touch", hold: true, rate: 0 }); sentZero = true;
+    send({ type: "touch", hold: true, rate: 0, follow: true });
   });
   platter.addEventListener("pointermove", function (e) {
     if (!held || e.pointerId !== heldBy) return;
     var evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
-    var pt;
+    var pt, total = 0;
     for (var i = 0; i < evs.length; i++) {
       pt = svgPoint(evs[i]);
-      var ts = evs[i].timeStamp || e.timeStamp, a = angleOf(pt);
-      var d = wrapPi(a - lastAngle), x = pt.x - 200, y = pt.y - 200;
+      var a = angleOf(pt), d = wrapPi(a - lastAngle), x = pt.x - 200, y = pt.y - 200;
       lastAngle = a;
-      if (Math.sqrt(x * x + y * y) < 22) { lastT = ts; continue; } // too near the middle to tell which way it turns
-      var dt = Math.max(0.004, (ts - lastT) / 1000);
-      lastT = ts;
-      vel = vel * 0.35 + (d / dt) * 0.65;
-      recordAngle += d; moved += Math.abs(d);
+      if (Math.sqrt(x * x + y * y) < 22) continue; // too near the middle to tell which way it turns
+      recordAngle += d; moved += Math.abs(d); total += d;
     }
     showTargetActive(onTarget(pt));
     lastMoveAt = now();
-    send({ type: "rate", rate: clamp(vel / OMEGA * settings.sens, -8, 8) }); sentZero = false;
+    var dtm = Math.max(0.008, (e.timeStamp - lastEvT) / 1000);
+    lastEvT = e.timeStamp;
+    vel = vel * 0.2 + (total / OMEGA / dtm) * 0.8; // record speed (1 = normal)
+    if (ctx) send({ type: "nudge", d: total / OMEGA * ctx.sampleRate * settings.sens, v: clamp(vel * settings.sens, -12, 12) });
   });
   function release(e) {
     if (!held || (e && e.pointerId !== heldBy)) return;
@@ -454,7 +455,6 @@
     var t = now(), dt = Math.min(0.1, (t - lastFrame) / 1000);
     lastFrame = t;
     if (held) {
-      if (t - lastMoveAt > 45 && !sentZero) { vel = 0; send({ type: "rate", rate: 0 }); sentZero = true; }
       spinSpeed = 0;
     } else if (holding) {
       if (ctx.currentTime - holding.at > HOLD_MAX) holdEnd(); // never stuck on
