@@ -3,7 +3,7 @@
 Pick a looped beat, then scratch the record. Students can record a few seconds of their own voice and scratch that too.
 
 - **Scratch by hand:** put a finger on the record and drag it round, either way. Fast = high, slow = low, backwards = backwards.
-- **Finger target:** a yellow circle that stays still on the record (for OT). Put a finger on it and move up and down. It fills in while a finger is on it. Settings: size (or none), side, "only scratch from the target", and how much a small movement scratches. Links: `?target=off|s|m|l&spot=right|left|top|bottom&only=1`.
+- **Finger target:** a yellow sticker on the record (for OT) that turns with the record and the finger. It fills in while a finger is on it. Settings: size (or none), side, "only scratch from the target", and how much a small movement scratches. Links: `?target=off|s|m|l&spot=right|left|top|bottom&only=1`.
 - **Scratch for me:** tap the record, press the big yellow button, or press Space or Enter. Lines up with the beat (Settings).
 - **Switch:** any switch interface that types Space or Enter, or the big yellow button as a touch switch. Settings > Switch picks what a press does:
   - *Scratch for me* (default): each press does one scratch, on the beat.
