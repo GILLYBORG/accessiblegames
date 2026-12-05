@@ -22,7 +22,7 @@
     tempo: 1, beatVol: 70, scratchVol: 90, spin: true,
     pattern: "baby", onBeat: true,
     recLen: 3, recQuiet: true, recCount: true, fsTipSeen: false,
-    sens: 1.6,           // scratch sensitivity: how much sound a small movement makes
+    sens: 1,             // scratch sensitivity: how much sound a small movement makes
     target: "m",         // finger target on the record: off | s | m | l
     spot: "right",       // where the target sits: right | left | top | bottom
     targetOnly: false,   // only a finger that starts on the target scratches
@@ -74,7 +74,7 @@
     for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
     wakeAudio();
     if (ctx.audioWorklet && window.AudioWorkletNode) {
-      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205c").then(function () {
+      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205e").then(function () {
         deck = new AudioWorkletNode(ctx, "dj-deck", { numberOfInputs: 0, outputChannelCount: [1] });
         deck.connect(deckGain);
         engineReady = true;
@@ -300,11 +300,10 @@
     var r = svgEl.getBoundingClientRect();
     return { x: (e.clientX - r.left) / r.width * 400, y: (e.clientY - r.top) / r.height * 400, scale: r.width / 400 };
   }
-  // Scratching follows the finger's sideways movement round the record (in pixels), measured against
-  // a fixed circle, so it reacts the same anywhere on the record (even near the middle), and straight
-  // up-and-down swipes on the target scratch too.
-  var REF_R = 120; // drawing units
-  var lastPt = null;
+  // Hand scratching works like the first version (SG: "much more realistic"): the sound's speed
+  // follows how fast the record is turned round its middle, and stops when the finger stops.
+  function angleOf(pt) { return Math.atan2(pt.y - 200, pt.x - 200); }
+  function wrapPi(a) { while (a > Math.PI) a -= TWO_PI; while (a < -Math.PI) a += TWO_PI; return a; }
   platter.addEventListener("pointerdown", function (e) {
     if (held || engineFailed) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -314,29 +313,29 @@
     if (settings.targetOnly && settings.target !== "off" && !onTarget(pt)) return; // only the target scratches
     try { platter.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     held = true; heldBy = e.pointerId; moves = null;
-    lastPt = pt; lastT = e.timeStamp; lastMoveAt = now(); vel = 0; moved = 0; downAt = now();
+    lastAngle = angleOf(pt); lastT = e.timeStamp; lastMoveAt = now(); vel = 0; moved = 0; downAt = now();
     platter.classList.add("is-held");
     showTargetActive(onTarget(pt));
-    send({ type: "touch", hold: true, rate: 0, follow: true });
+    send({ type: "touch", hold: true, rate: 0 }); sentZero = true;
   });
   platter.addEventListener("pointermove", function (e) {
     if (!held || e.pointerId !== heldBy) return;
     var evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
-    var total = 0;
+    var pt;
     for (var i = 0; i < evs.length; i++) {
-      var pt = svgPoint(evs[i]), ts = evs[i].timeStamp || e.timeStamp;
-      var x = pt.x - 200, y = pt.y - 200, r = Math.sqrt(x * x + y * y);
-      var dx = pt.x - lastPt.x, dy = pt.y - lastPt.y;
-      lastPt = pt;
-      // movement round the record (clockwise positive); right in the middle use the larger plain movement
-      var along = r > 8 ? (x * dy - y * dx) / r : (Math.abs(dx) > Math.abs(dy) ? dx : -dy);
-      var turn = along / REF_R; // radians of record turn
+      pt = svgPoint(evs[i]);
+      var ts = evs[i].timeStamp || e.timeStamp, a = angleOf(pt);
+      var d = wrapPi(a - lastAngle), x = pt.x - 200, y = pt.y - 200;
+      lastAngle = a;
+      if (Math.sqrt(x * x + y * y) < 22) { lastT = ts; continue; } // too near the middle to tell which way it turns
+      var dt = Math.max(0.004, (ts - lastT) / 1000);
       lastT = ts;
-      recordAngle += turn; moved += Math.abs(turn); total += turn;
+      vel = vel * 0.35 + (d / dt) * 0.65;
+      recordAngle += d; moved += Math.abs(d);
     }
-    showTargetActive(onTarget(lastPt));
+    showTargetActive(onTarget(pt));
     lastMoveAt = now();
-    if (ctx) send({ type: "nudge", d: total / TWO_PI * (TWO_PI / OMEGA) * ctx.sampleRate * settings.sens });
+    send({ type: "rate", rate: clamp(vel / OMEGA * settings.sens, -8, 8) }); sentZero = false;
   });
   function release(e) {
     if (!held || (e && e.pointerId !== heldBy)) return;
@@ -430,7 +429,10 @@
   function targetCentre() { return SPOTS[settings.spot] || SPOTS.right; }
   function onTarget(pt) {
     if (settings.target === "off" || !pt) return false;
-    var c = targetCentre(), dx = pt.x - c[0], dy = pt.y - c[1];
+    // the target turns with the record: turn the finger's spot back to the record's own position
+    var x = pt.x - 200, y = pt.y - 200, ca = Math.cos(recordAngle), sa = Math.sin(recordAngle);
+    var rx = x * ca + y * sa + 200, ry = -x * sa + y * ca + 200;
+    var c = targetCentre(), dx = rx - c[0], dy = ry - c[1];
     return Math.sqrt(dx * dx + dy * dy) <= TARGET_R[settings.target] + 14; // a little forgiving
   }
   function drawTarget() {
@@ -442,7 +444,7 @@
     $("target-ring").setAttribute("r", r);
     $("target-edge").setAttribute("r", r + 6);
     $("target-dot").setAttribute("r", Math.max(7, r * 0.28));
-    $("platter").setAttribute("aria-label", "Record. Put a finger on the yellow target and move it up and down, or drag the record round, to scratch. Tap, or press Space, to scratch for me. Arrow keys turn it.");
+    $("platter").setAttribute("aria-label", "Record. Put a finger on the yellow sticker and move it round, back and forth, to scratch. Tap, or press Space, to scratch for me. Arrow keys turn it.");
   }
   function showTargetActive(on) { $("target").classList.toggle("is-on", !!on); }
 
@@ -452,6 +454,7 @@
     var t = now(), dt = Math.min(0.1, (t - lastFrame) / 1000);
     lastFrame = t;
     if (held) {
+      if (t - lastMoveAt > 45 && !sentZero) { vel = 0; send({ type: "rate", rate: 0 }); sentZero = true; }
       spinSpeed = 0;
     } else if (holding) {
       if (ctx.currentTime - holding.at > HOLD_MAX) holdEnd(); // never stuck on
