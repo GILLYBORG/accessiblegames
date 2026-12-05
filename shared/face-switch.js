@@ -449,6 +449,15 @@
     if (d.hold) d.hold.style.width = Math.round(st.hold * 100) + "%";
     if (d.primary || d.mic) paintStatus();
   }
+  // Browsers keep a page's sound off until a real tap, click or key. A face or sound switch is not a
+  // real one, so until an adult taps once, game sounds (and videos with sound) stay quiet.
+  function soundsAsleep() {
+    var w = window.AudioWake, list = w && w.contexts;
+    if (!list || !list.length) return false;
+    if (navigator.userActivation && navigator.userActivation.hasBeenActive) return false;
+    for (var i = 0; i < list.length; i++) if (list[i].state === "suspended") return true;
+    return false;
+  }
   function paintStatus() {
     var main = dets.filter(function (d) { return d.primary || (d.mic && !dets.some(function (x) { return x.primary; })); })[0] || dets[0];
     if (!main || !main.st) return;
@@ -462,6 +471,7 @@
       : many ? (performance.now() - lastActAt < 1200 ? ROLE_NAMES[lastAct] + "!" : "Watching")
       : info(main).watch;
     if (mic && actx && actx.state !== "running") text = "Tap the screen once to start listening";
+    else if (soundsAsleep() && st.phase !== "holding" && st.phase !== "yes" && st.phase !== "blocked" && !(many && performance.now() - lastActAt < 1200)) text = "Tap the screen once to turn the sound on";
     if (clashText && performance.now() - clashAt < 4000) text = clashText;
     setStatus(text);
     root.classList.toggle("is-on", st.phase !== "off" && st.phase !== "loading");
