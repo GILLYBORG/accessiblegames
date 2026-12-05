@@ -21,12 +21,15 @@
   var defaults = {
     tempo: 1, beatVol: 70, scratchVol: 90, spin: true,
     pattern: "baby", onBeat: true,
-    recLen: 3, recQuiet: true, recCount: true, fsTipSeen: false
+    recLen: 3, recQuiet: true, recCount: true, fsTipSeen: false,
+    press: "tap" // a switch press: "tap" = scratch for me, "hold" = turns forward while held, back when let go
   };
   var saved = load(SKEY, {});
   if (typeof saved !== "object" || !saved) saved = {};
   var settings = Object.assign({}, defaults, saved);
   function setSetting(key, value) { settings[key] = value; saved[key] = value; store(SKEY, saved); }
+  // Teacher link (this visit only, not saved): ?press=tap|hold
+  if (params.get("press") === "tap" || params.get("press") === "hold") settings.press = params.get("press");
 
   /* ---------- Spoken updates for screen readers ---------- */
   var liveTimer = null;
@@ -372,6 +375,36 @@
     send({ type: "touch", hold: false, rate: 0 });
   }
 
+  // Hold to scratch (switch option): while the switch is held the record turns forward from the
+  // start of the sound; when it is let go the record turns back the same way, then stops.
+  var HOLD_FWD = 1, HOLD_BACK = -1.6, HOLD_MAX = 4;
+  var holding = null; // { at: audio time the turn started, via: "key" | pointer id }
+  function holdStart(via) {
+    initEngine();
+    if (holding || !engineReady || keyTurn) return;
+    wakeAudio();
+    moves = null;
+    holding = { at: ctx.currentTime, via: via };
+    send({ type: "cue" });
+    send({ type: "touch", hold: true, rate: HOLD_FWD });
+    recordAngle = 0;
+    $("btn-auto").classList.add("is-down");
+  }
+  function holdEnd(via) {
+    if (!holding || (via !== undefined && holding.via !== via)) return;
+    var fwd = clamp(ctx.currentTime - holding.at, 0.12, HOLD_MAX), back = fwd * HOLD_FWD / -HOLD_BACK;
+    holding = null;
+    $("btn-auto").classList.remove("is-down");
+    send({ type: "touch", hold: false, rate: 0 });
+    var t = ctx.currentTime + 0.01;
+    moves = [{ at: t, end: t + back, rate: HOLD_BACK }];
+    send({ type: "moves", moves: moves });
+  }
+  function holdMode() { return settings.press === "hold"; }
+  function showPressMode() {
+    $("auto-label").textContent = holdMode() ? "Hold to scratch" : "Scratch for me";
+  }
+
   /* ---------- Drawing: the record turns ---------- */
   var recordEl = $("record"), lastFrame = now();
   function frame() {
@@ -380,6 +413,9 @@
     if (held) {
       if (t - lastMoveAt > 45 && !sentZero) { vel = 0; send({ type: "rate", rate: 0 }); sentZero = true; }
       spinSpeed = 0;
+    } else if (holding) {
+      if (ctx.currentTime - holding.at > HOLD_MAX) holdEnd(); // never stuck on
+      recordAngle += HOLD_FWD * OMEGA * dt; spinSpeed = 0;
     } else if (keyTurn) {
       recordAngle += keyTurn * 1.6 * OMEGA * dt; spinSpeed = 0;
     } else if (moves && ctx) {
@@ -596,19 +632,39 @@
     }
     if (e.key === "Escape") { if (pseudoFs) toggleFullscreen(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    var t = e.target, onRecord = t === platter, onNothing = !t || t === document.body || t === document.documentElement;
+    var t = e.target, onRecord = t === platter || t === $("btn-auto"), onNothing = !t || t === document.body || t === document.documentElement;
     if (!onRecord && !onNothing) return; // Space on a button does that button's job
     if (e.key === " " || e.key === "Enter") {
+      // A switch (it types Space or Enter) or a key: scratch for me, or hold to scratch.
       e.preventDefault();
-      if (!e.repeat) autoScratch();
+      if (e.repeat) return;
+      if (holdMode()) holdStart("key"); else autoScratch();
     } else if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); keyHold(1); }
     else if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); keyHold(-1); }
   });
   document.addEventListener("keyup", function (e) {
     if (/^Arrow/.test(e.key)) keyRelease();
+    if (e.key === " " || e.key === "Enter") { if (holding && holding.via === "key") { e.preventDefault(); holdEnd("key"); } }
   });
-  window.addEventListener("blur", keyRelease);
-  $("btn-auto").addEventListener("click", function () { autoScratch(); });
+  window.addEventListener("blur", function () { keyRelease(); holdEnd(); });
+  // The big button: a press scratches for me, or (hold mode) holding it turns the record.
+  var autoBtn = $("btn-auto");
+  autoBtn.addEventListener("pointerdown", function (e) {
+    if (!holdMode() || (e.pointerType === "mouse" && e.button !== 0)) return;
+    e.preventDefault();
+    try { autoBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    holdStart(e.pointerId);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (ev) {
+    autoBtn.addEventListener(ev, function (e) { holdEnd(e.pointerId); });
+  });
+  autoBtn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  autoBtn.addEventListener("click", function (e) {
+    // Hold mode: pointer presses are handled above. A click with no pointer (VoiceOver, Switch Control)
+    // cannot be held, so it does a short turn forward and back.
+    if (holdMode()) { if (e.detail === 0 && !holding) { holdStart("click"); setTimeout(function () { holdEnd("click"); }, 450); } return; }
+    autoScratch();
+  });
 
   /* ---------- Panels ---------- */
   var openPanel = null, returnFocus = null;
@@ -665,6 +721,7 @@
   sel("set-rec-len", "recLen", true);
   chk("set-rec-quiet", "recQuiet");
   chk("set-rec-count", "recCount");
+  sel("set-press", "press", false, showPressMode);
 
   /* ---------- Full screen ---------- */
   function isStandalone() {
@@ -705,11 +762,12 @@
     if (!document.hidden) return;
     if (rec) cancelRecording();
     if (beat) stopBeat(true);
-    keyRelease();
+    keyRelease(); holdEnd();
   });
 
   /* ---------- Start ---------- */
   renderBeats();
+  showPressMode();
   putOnRecord(current);
   if (isStandalone()) { pseudoFs = true; updateFs(); }
 
