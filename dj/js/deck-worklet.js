@@ -19,10 +19,16 @@ class DeckProcessor extends AudioWorkletProcessor {
     this.gain = 0;
     this.moves = null;     // "scratch for me" pattern: [{at, end, rate}] in seconds (audio clock)
     this.idleSince = 0;
+    this.follow = false;   // a finger is moving the record: follow it
+    this.lag = 0;          // how far (in samples) the sound still has to travel to catch up with the finger
     this.port.onmessage = (e) => {
       const m = e.data;
       if (m.type === "sound") { this.data = m.data; this.pos = 0; this.moves = null; }
-      else if (m.type === "touch") { this.hold = !!m.hold; this.target = m.rate || 0; if (m.hold) this.moves = null; }
+      else if (m.type === "touch") {
+        this.hold = !!m.hold; this.target = m.rate || 0; this.follow = !!(m.hold && m.follow); this.lag = 0;
+        if (m.hold) this.moves = null;
+      }
+      else if (m.type === "nudge") { if (this.follow) this.lag += m.d; }
       else if (m.type === "rate") { this.target = m.rate; }
       else if (m.type === "moves") { this.moves = m.moves; if (m.cue) this.cuePending = true; }
       else if (m.type === "cue") { this.pos = 0; }
@@ -36,6 +42,8 @@ class DeckProcessor extends AudioWorkletProcessor {
     const len = d.length, sr = sampleRate;
     const smooth = 1 - Math.exp(-1 / (0.006 * sr)); // about 6 ms
     const gSmooth = 1 - Math.exp(-1 / (0.004 * sr));
+    const follow = 1 / (0.012 * sr); // the sound catches up with the finger in about 12 ms
+    const fSmooth = 1 - Math.exp(-1 / (0.003 * sr));
     let t = currentTime;
     for (let i = 0; i < n; i++, t += 1 / sr) {
       let wantRate = this.target, on = this.hold;
@@ -48,9 +56,15 @@ class DeckProcessor extends AudioWorkletProcessor {
         }
         if (t >= mv[mv.length - 1].end) { this.moves = null; }
       }
-      this.rate += (wantRate - this.rate) * smooth;
+      if (this.follow && this.hold) {
+        // Follow the finger's position (not its speed), so a slow finger, or a phone that reports
+        // the finger only now and then, still makes smooth sound, and a still finger is silent.
+        wantRate = Math.max(-12, Math.min(12, this.lag * follow));
+        this.rate += (wantRate - this.rate) * fSmooth;
+        this.lag -= this.rate;
+      } else this.rate += (wantRate - this.rate) * smooth;
       const speed = Math.abs(this.rate);
-      const g = on ? Math.min(1, speed * 2.2) : 0;
+      const g = on ? Math.min(1, speed * 4) : 0;
       this.gain += (g - this.gain) * gSmooth;
       if (on) this.idleSince = t;
       else if (t - this.idleSince > 1.2 && this.gain < 0.001) this.pos = 0; // back to the start of the sound

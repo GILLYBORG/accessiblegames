@@ -214,3 +214,7 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 }
 #btn-auto { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #btn-auto.is-down { background: #ffffff; border-color: var(--focus); box-shadow: inset 0 0 0 4px var(--focus); }
+/* Finger target: no animation, just fills in while a finger is on it. */
+.target { pointer-events: none; }
+.target.is-on .target-ring { fill: #ffe14d; stroke: #ffffff; }
+.target.is-on .target-dot { fill: #000; stroke: #ffe14d; }

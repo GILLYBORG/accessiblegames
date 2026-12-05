@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261205b">
+<link rel="stylesheet" href="css/style.css?v=20261205c">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -76,6 +76,12 @@
             <circle cx="366" cy="40" r="20" fill="#8a94a8"/>
             <path d="M366 40 L360 210 L322 262" fill="none" stroke="#d8dde8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
             <rect x="306" y="252" width="30" height="22" rx="5" fill="#d8dde8" transform="rotate(35 321 263)"/>
+          </g>
+          <!-- finger target: stays still, drawn over the record and the arm -->
+          <g id="target" class="target" display="none">
+            <circle id="target-edge" r="44" fill="none" stroke="#000" stroke-width="6"/>
+            <circle id="target-ring" class="target-ring" r="38" fill="rgba(255,225,77,0.22)" stroke="#ffe14d" stroke-width="7"/>
+            <circle id="target-dot" class="target-dot" r="11" fill="#ffe14d" stroke="#000" stroke-width="3"/>
           </g>
         </svg>
         <!-- The record itself is the control: drag to scratch, tap (or Space) to scratch for me. -->
@@ -151,6 +157,38 @@
       <section aria-labelledby="set-scratch-title">
         <h3 id="set-scratch-title">Scratching</h3>
         <div class="field">
+          <label for="set-sens">How much a small movement scratches</label>
+          <select id="set-sens">
+            <option value="1">A little (like a real record)</option>
+            <option value="1.6">More</option>
+            <option value="2.5">Lots (tiny movements make big scratches)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-target">Finger target on the record</label>
+          <select id="set-target" aria-describedby="target-desc">
+            <option value="off">No target</option>
+            <option value="s">Small</option>
+            <option value="m">Medium</option>
+            <option value="l">Large</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-spot">Where the target is</label>
+          <select id="set-spot">
+            <option value="right">Right side</option>
+            <option value="left">Left side</option>
+            <option value="top">Top</option>
+            <option value="bottom">Bottom</option>
+          </select>
+        </div>
+        <p class="help" id="target-desc">A yellow circle that stays still, for the student to put a finger on and move up and down. It fills in while a finger is on it.</p>
+        <label class="toggle" for="set-target-only">
+          <input type="checkbox" id="set-target-only">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Only scratch from the target (touches elsewhere on the record do nothing)</span>
+        </label>
+        <div class="field">
           <label for="set-scratch-vol">Scratch volume: <span id="scratch-vol-out"></span></label>
           <input type="range" id="set-scratch-vol" min="10" max="100" step="10">
         </div>
@@ -225,6 +263,6 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="js/sounds.js?v=20261205a"></script>
-<script src="js/dj.js?v=20261205e"></script>
+<script src="js/dj.js?v=20261205f"></script>
 </body>
 </html>
