@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261205c">
+<link rel="stylesheet" href="css/style.css?v=20261206a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -30,7 +30,7 @@
       </a>
       <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
-        <span>Settings</span>
+        <span id="settings-label">Settings</span>
       </button>
       <button type="button" class="btn" id="btn-fullscreen">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -89,10 +89,25 @@
              aria-label="Record. Drag it around to scratch. Tap, or press Space, to scratch for me. Arrow keys turn it."
              aria-describedby="now-on"></div>
       </div>
-      <button type="button" class="btn btn-big btn-primary" id="btn-auto">
+      <button type="button" class="btn btn-big btn-primary scratch-btn" id="btn-auto">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12c3-6 5-6 8 0s5 6 8 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
         <span id="auto-label">Scratch for me</span>
       </button>
+      <!-- Simple screen (default): just three buttons next to the record -->
+      <div class="kid-row" id="kid-row" role="group" aria-label="DJ buttons">
+        <button type="button" class="kid kid-beat" id="kid-beat" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path class="ic-play" d="M8 5.5v13l11-6.5z" fill="currentColor"/><rect class="ic-stop" x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></svg>
+          <span id="kid-beat-label">Beat</span>
+        </button>
+        <button type="button" class="kid kid-scratch scratch-btn" id="kid-scratch">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12c3-6 5-6 9 0s6 6 9 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+          <span id="kid-scratch-label">Scratch</span>
+        </button>
+        <button type="button" class="kid kid-mic" id="kid-mic">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8.5" y="3" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span id="kid-mic-label">My voice</span>
+        </button>
+      </div>
     </section>
 
     <!-- Beats and sounds -->
@@ -133,6 +148,19 @@
       <button type="button" class="btn btn-primary" data-close>Done</button>
     </div>
     <div class="panel-body">
+      <section aria-labelledby="set-layout-title">
+        <h3 id="set-layout-title">Student screen</h3>
+        <div class="field">
+          <label for="set-layout">What students see</label>
+          <select id="set-layout" aria-describedby="layout-desc">
+            <option value="simple">Simple: the record and three buttons</option>
+            <option value="full">Full: every beat and sound on screen</option>
+          </select>
+        </div>
+        <p class="help" id="layout-desc">Simple shows Beat, Scratch and My voice. Pick the beat and the sound on the record below. Link for one visit: ?layout=full or ?layout=simple</p>
+        <div class="panel-side" id="panel-side"></div>
+      </section>
+
       <section aria-labelledby="set-beat-title">
         <h3 id="set-beat-title">The beat</h3>
         <div class="field">
@@ -263,6 +291,6 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="js/sounds.js?v=20261205a"></script>
-<script src="js/dj.js?v=20261205j"></script>
+<script src="js/dj.js?v=20261206a"></script>
 </body>
 </html>

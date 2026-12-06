@@ -26,6 +26,8 @@
     target: "m",         // finger target on the record: off | s | m | l
     spot: "right",       // where the target sits: right | left | top | bottom
     targetOnly: false,   // only a finger that starts on the target scratches
+    layout: "simple",    // student screen: "simple" (record + 3 buttons) or "full"
+    beatId: "boom",      // the beat the simple screen's Beat button plays (the last one picked)
     press: "tap" // a switch press: "tap" = scratch for me, "hold" = turns forward while held, back when let go
   };
   var saved = load(SKEY, {});
@@ -34,6 +36,7 @@
   function setSetting(key, value) { settings[key] = value; saved[key] = value; store(SKEY, saved); }
   // Teacher link (this visit only, not saved): ?press=tap|hold
   if (params.get("press") === "tap" || params.get("press") === "hold") settings.press = params.get("press");
+  if (params.get("layout") === "simple" || params.get("layout") === "full") settings.layout = params.get("layout");
   // ?target=off|s|m|l &spot=right|left|top|bottom &only=1 (this visit only)
   if (/^(off|s|m|l)$/.test(params.get("target") || "")) settings.target = params.get("target");
   if (/^(right|left|top|bottom)$/.test(params.get("spot") || "")) settings.spot = params.get("spot");
@@ -237,6 +240,7 @@
     if (!ctx) return;
     wakeAudio();
     beat = b; step = 0; tempo = settings.tempo;
+    if (settings.beatId !== b.id) setSetting("beatId", b.id);
     nextStepAt = ctx.currentTime + 0.06;
     clearInterval(schedTimer);
     schedTimer = setInterval(schedule, 25);
@@ -407,21 +411,23 @@
     send({ type: "cue" });
     send({ type: "touch", hold: true, rate: HOLD_FWD });
     recordAngle = 0;
-    $("btn-auto").classList.add("is-down");
+    setDown(true);
   }
   function holdEnd(via) {
     if (!holding || (via !== undefined && holding.via !== via)) return;
     var fwd = clamp(ctx.currentTime - holding.at, 0.12, HOLD_MAX), back = fwd * HOLD_FWD / -HOLD_BACK;
     holding = null;
-    $("btn-auto").classList.remove("is-down");
+    setDown(false);
     send({ type: "touch", hold: false, rate: 0 });
     var t = ctx.currentTime + 0.01;
     moves = [{ at: t, end: t + back, rate: HOLD_BACK }];
     send({ type: "moves", moves: moves });
   }
+  function setDown(on) { Array.prototype.forEach.call(document.querySelectorAll(".scratch-btn"), function (b) { b.classList.toggle("is-down", on); }); }
   function holdMode() { return settings.press === "hold"; }
   function showPressMode() {
     $("auto-label").textContent = holdMode() ? "Hold to scratch" : "Scratch for me";
+    $("kid-scratch-label").textContent = holdMode() ? "Hold" : "Scratch";
   }
 
   /* ---------- Finger target (for OT: a spot to put a finger on) ---------- */
@@ -498,6 +504,9 @@
       stop.addEventListener("click", function () { stopBeat(); });
       box.appendChild(stop);
     }
+    var kb = $("kid-beat");
+    kb.setAttribute("aria-pressed", beat ? "true" : "false");
+    $("kid-beat-label").textContent = beat ? "Stop" : "Beat";
     Array.prototype.forEach.call(box.children, function (btn) {
       var on = btn.dataset.beat === "none" ? !beat : !!(beat && beat.id === btn.dataset.beat);
       btn.setAttribute("aria-pressed", on ? "true" : "false");
@@ -545,11 +554,17 @@
   /* ---------- Record my voice (memory only) ---------- */
   var rec = null; // { stream, src, node, sink, chunks, timer, startAt, beatWas }
   var recBtn = $("btn-rec");
-  function recLabel(text) { $("rec-label").textContent = text; }
-  recBtn.addEventListener("click", function () {
+  function recLabel(text) {
+    $("rec-label").textContent = text;
+    // the simple screen's round button has room for one short word
+    $("kid-mic-label").textContent = text === "Record my voice" ? "My voice" : /^\d/.test(text) ? text.replace("…", "") : rec && rec.phase === "recording" ? "Stop" : "Wait";
+  }
+  function recClick() {
     if (rec) { if (rec.phase === "recording") stopRecording(); else cancelRecording("Recording cancelled."); return; }
     startRecording();
-  });
+  }
+  recBtn.addEventListener("click", recClick);
+  $("kid-mic").addEventListener("click", recClick);
   function startRecording() {
     if (!engineReady) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -558,7 +573,7 @@
     }
     wakeAudio();
     rec = { phase: "asking", chunks: [], beatWas: beat };
-    recBtn.classList.add("is-recording");
+    recBtn.classList.add("is-recording"); $("kid-mic").classList.add("is-recording");
     recLabel("Waiting for the microphone");
     // iPhone/iPad: the page asks for "playback" so sound works on silent, but "playback" cannot use the
     // microphone (Safari then says there is none). Switch to "play-and-record" for the recording only.
@@ -625,7 +640,7 @@
     clearTimeout(r.timer); cancelAnimationFrame(r.raf);
     if (r.node) { try { r.node.port.postMessage("stop"); r.src.disconnect(); r.node.disconnect(); r.sink.disconnect(); } catch (e) { /* ignore */ } }
     if (r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); }); // the microphone light goes off
-    recBtn.classList.remove("is-recording");
+    recBtn.classList.remove("is-recording"); $("kid-mic").classList.remove("is-recording");
     $("rec-fill").style.width = "0";
     recLabel("Record my voice");
     if (settings.recQuiet && r.beatWas && !beat) startBeat(r.beatWas);
@@ -688,7 +703,7 @@
     }
     if (e.key === "Escape") { if (pseudoFs) toggleFullscreen(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    var t = e.target, onRecord = t === platter || t === $("btn-auto"), onNothing = !t || t === document.body || t === document.documentElement;
+    var t = e.target, onRecord = t === platter || (t && t.classList && t.classList.contains("scratch-btn")), onNothing = !t || t === document.body || t === document.documentElement;
     if (!onRecord && !onNothing) return; // Space on a button does that button's job
     if (e.key === " " || e.key === "Enter") {
       // A switch (it types Space or Enter) or a key: scratch for me, or hold to scratch.
@@ -703,24 +718,44 @@
     if (e.key === " " || e.key === "Enter") { if (holding && holding.via === "key") { e.preventDefault(); holdEnd("key"); } }
   });
   window.addEventListener("blur", function () { keyRelease(); holdEnd(); });
-  // The big button: a press scratches for me, or (hold mode) holding it turns the record.
-  var autoBtn = $("btn-auto");
-  autoBtn.addEventListener("pointerdown", function (e) {
-    if (!holdMode() || (e.pointerType === "mouse" && e.button !== 0)) return;
-    e.preventDefault();
-    try { autoBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    holdStart(e.pointerId);
+  // The big button (and the simple screen's Scratch): a press scratches for me, or (hold mode) holding it turns the record.
+  Array.prototype.forEach.call(document.querySelectorAll(".scratch-btn"), function (btn) {
+    btn.addEventListener("pointerdown", function (e) {
+      if (!holdMode() || (e.pointerType === "mouse" && e.button !== 0)) return;
+      e.preventDefault();
+      try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      holdStart(e.pointerId);
+    });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (ev) {
+      btn.addEventListener(ev, function (e) { holdEnd(e.pointerId); });
+    });
+    btn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    btn.addEventListener("click", function (e) {
+      // Hold mode: pointer presses are handled above. A click with no pointer (VoiceOver, Switch Control)
+      // cannot be held, so it does a short turn forward and back.
+      if (holdMode()) { if (e.detail === 0 && !holding) { holdStart("click"); setTimeout(function () { holdEnd("click"); }, 450); } return; }
+      autoScratch();
+    });
   });
-  ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (ev) {
-    autoBtn.addEventListener(ev, function (e) { holdEnd(e.pointerId); });
+  // The simple screen's Beat button: plays the last beat picked (Teacher panel), or stops it.
+  $("kid-beat").addEventListener("click", function () {
+    if (beat) { stopBeat(); return; }
+    var b = BEATS.filter(function (x) { return x.id === settings.beatId; })[0] || BEATS[0];
+    startBeat(b);
   });
-  autoBtn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
-  autoBtn.addEventListener("click", function (e) {
-    // Hold mode: pointer presses are handled above. A click with no pointer (VoiceOver, Switch Control)
-    // cannot be held, so it does a short turn forward and back.
-    if (holdMode()) { if (e.detail === 0 && !holding) { holdStart("click"); setTimeout(function () { holdEnd("click"); }, 450); } return; }
-    autoScratch();
-  });
+
+  /* ---------- Simple or full student screen ---------- */
+  var sideEl = document.querySelector(".side");
+  function applyLayout() {
+    var simple = settings.layout !== "full";
+    root.classList.toggle("is-simple", simple);
+    var groups = document.querySelectorAll(".side > .group, .panel-side > .group");
+    var into = simple ? $("panel-side") : sideEl;
+    Array.prototype.forEach.call(groups, function (g) { into.appendChild(g); });
+    sideEl.hidden = simple;
+    $("settings-label").textContent = simple ? "Teacher" : "Settings";
+    $("settings-title").textContent = simple ? "Teacher" : "Settings";
+  }
 
   /* ---------- Panels ---------- */
   var openPanel = null, returnFocus = null;
@@ -778,6 +813,7 @@
   chk("set-rec-quiet", "recQuiet");
   chk("set-rec-count", "recCount");
   sel("set-press", "press", false, showPressMode);
+  sel("set-layout", "layout", false, applyLayout);
   sel("set-sens", "sens", true);
   sel("set-target", "target", false, drawTarget);
   sel("set-spot", "spot", false, drawTarget);
@@ -826,6 +862,7 @@
   });
 
   /* ---------- Start ---------- */
+  applyLayout();
   renderBeats();
   showPressMode();
   drawTarget();
