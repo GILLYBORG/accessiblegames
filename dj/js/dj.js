@@ -27,7 +27,8 @@
     spot: "right",       // where the target sits: right | left | top | bottom
     targetOnly: false,   // only a finger that starts on the target scratches
     layout: "simple",    // student screen: "simple" (record + 3 buttons) or "full"
-    beatId: "boom",      // the beat the simple screen's Beat button plays (the last one picked)
+    beatId: "boom",
+    holds: "sound",      // what the record holds: "sound" (a sound to scratch over the beat) or "beat" (the beat itself)      // the beat the simple screen's Beat button plays (the last one picked)
     press: "tap" // a switch press: "tap" = scratch for me, "hold" = turns forward while held, back when let go
   };
   var saved = load(SKEY, {});
@@ -36,6 +37,7 @@
   function setSetting(key, value) { settings[key] = value; saved[key] = value; store(SKEY, saved); }
   // Teacher link (this visit only, not saved): ?press=tap|hold
   if (params.get("press") === "tap" || params.get("press") === "hold") settings.press = params.get("press");
+  if (params.get("record") === "beat" || params.get("record") === "sound") settings.holds = params.get("record");
   if (params.get("layout") === "simple" || params.get("layout") === "full") settings.layout = params.get("layout");
   // ?target=off|s|m|l &spot=right|left|top|bottom &only=1 (this visit only)
   if (/^(off|s|m|l)$/.test(params.get("target") || "")) settings.target = params.get("target");
@@ -77,7 +79,7 @@
     for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
     wakeAudio();
     if (ctx.audioWorklet && window.AudioWorkletNode) {
-      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261205f").then(function () {
+      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261206a").then(function () {
         deck = new AudioWorkletNode(ctx, "dj-deck", { numberOfInputs: 0, outputChannelCount: [1] });
         deck.connect(deckGain);
         engineReady = true;
@@ -241,6 +243,7 @@
     wakeAudio();
     beat = b; step = 0; tempo = settings.tempo;
     if (settings.beatId !== b.id) setSetting("beatId", b.id);
+    if (beatOnRecord()) { loadDeck(); renderBeats(); announce(b.name + " beat playing. Touch the record to scratch it."); return; }
     nextStepAt = ctx.currentTime + 0.06;
     clearInterval(schedTimer);
     schedTimer = setInterval(schedule, 25);
@@ -252,6 +255,7 @@
     clearInterval(schedTimer); schedTimer = null;
     var was = beat;
     beat = null;
+    if (beatOnRecord()) send({ type: "motor", on: false }); // the record winds down
     renderBeats();
     if (!quiet && was) announce("Beat stopped.");
   }
@@ -260,6 +264,54 @@
     if (!beat) return from;
     var e = stepDur() * 2, k = Math.ceil((from - anchor.at) / e - 1e-6);
     return anchor.at + Math.max(0, k) * e;
+  }
+
+  /* ---------- "The record is the beat" (try-out: ?record=beat) ----------
+     The beat is made once into a 2-bar loop (with the student's voice on beat 1, if they recorded one).
+     The record plays it all the time; a finger slows, stops and scratches it; let go and it carries on. */
+  function beatOnRecord() { return settings.holds === "beat"; }
+  var loopToken = 0;
+  function renderLoop(b, voice) {
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var sr = ctx.sampleRate, sd = 60 / (b.bpm * settings.tempo) / 4, L = Math.round(32 * sd * sr), tail = Math.round(1.2 * sr);
+    var off = new OAC(1, L + tail, sr);
+    var keep = { ctx: ctx, beatBus: beatBus, beat: beat, tempo: tempo };
+    var bus = off.createGain(); bus.gain.value = 0.85; bus.connect(off.destination);
+    ctx = off; beatBus = bus; beat = b; tempo = settings.tempo;
+    try { for (var s = 0; s < 32; s++) scheduleStep(s, 0.002 + s * sd); }
+    finally { ctx = keep.ctx; beatBus = keep.beatBus; beat = keep.beat; tempo = keep.tempo; }
+    var p = off.startRendering();
+    var done = function (buf) {
+      var r = buf.getChannelData(0), out = new Float32Array(L), i;
+      out.set(r.subarray(0, L));
+      for (i = 0; i < tail; i++) out[i] += r[L + i]; // ring-outs from the end of the loop carry over to its start
+      if (voice) for (i = 0; i < voice.length && i < L; i++) out[i] += voice[i] * 0.95;
+      var peak = 0;
+      for (i = 0; i < L; i++) { var a = Math.abs(out[i]); if (a > peak) peak = a; }
+      if (peak > 0.95) { var g = 0.95 / peak; for (i = 0; i < L; i++) out[i] *= g; }
+      return out;
+    };
+    if (p && p.then) return p.then(done);
+    return new Promise(function (res) { off.oncomplete = function (e) { res(done(e.renderedBuffer)); }; });
+  }
+  // Put the right thing on the record: the beat loop (beat mode, beat playing) or the plain sound.
+  function loadDeck() {
+    if (!engineReady) return;
+    var my = ++loopToken;
+    if (beatOnRecord() && beat) {
+      var b = beat, voice = current && current.kind === "voice" ? current.data : null;
+      renderLoop(b, voice).then(function (data) {
+        if (my !== loopToken || beat !== b) return;
+        send({ type: "loop", on: true, motor: true });
+        deck.port.postMessage({ type: "sound", data: data, keep: true }, [data.buffer]);
+      }, function () { /* ignore */ });
+      return;
+    }
+    send({ type: "loop", on: false, motor: false });
+    var d = soundData(current), padded = new Float32Array(d.length + Math.floor(PAD * ctx.sampleRate));
+    padded.set(d);
+    deck.port.postMessage({ type: "sound", data: padded }, [padded.buffer]);
+    recordAngle = 0; // the cue mark goes back to the top
   }
 
   /* ---------- What is on the record ---------- */
@@ -284,10 +336,8 @@
     if (!engineFailed) $("now-on").textContent = "On the record: " + s.name;
     renderSounds();
     if (!engineReady) return;
-    var d = soundData(s), padded = new Float32Array(d.length + Math.floor(PAD * ctx.sampleRate));
-    padded.set(d);
-    deck.port.postMessage({ type: "sound", data: padded }, [padded.buffer]);
-    recordAngle = 0; // the cue mark goes back to the top
+    if (beatOnRecord() && beat && s.kind !== "voice") return; // beat mode: the beat stays on the record
+    loadDeck();
   }
 
   /* ---------- Scratching ---------- */
@@ -374,14 +424,15 @@
     wakeAudio();
     var e = beat ? stepDur() * 2 : 0.3;
     var t = ctx.currentTime + 0.03;
-    if (beat && settings.onBeat) t = nextEighth(t);
+    var loopNow = beatOnRecord() && beat;
+    if (beat && settings.onBeat && !loopNow) t = nextEighth(t);
     var list = [], at = t;
     patternMoves(kind || settings.pattern, e).forEach(function (m) {
       list.push({ at: at, end: at + m[0], rate: m[1] }); at += m[0];
     });
     moves = list;
-    send({ type: "moves", moves: list, cue: true });
-    recordAngleCue = true;
+    send({ type: "moves", moves: list, cue: !loopNow });
+    recordAngleCue = !loopNow;
   }
   var recordAngleCue = false;
 
@@ -475,8 +526,9 @@
       if (ct >= moves[moves.length - 1].end) moves = null;
       spinSpeed = 0;
     } else {
-      var want = (beat && settings.spin) ? OMEGA : 0;
-      spinSpeed += (want - spinSpeed) * Math.min(1, dt * 4); // starts and stops smoothly
+      var want = (beat && (settings.spin || beatOnRecord())) ? OMEGA : 0;
+      var k = beatOnRecord() ? (want ? 8 : 3) : 4; // beat mode: matches the sound speeding up / winding down
+      spinSpeed += (want - spinSpeed) * Math.min(1, dt * k); // starts and stops smoothly
       recordAngle += spinSpeed * dt;
     }
     recordEl.setAttribute("transform", "rotate(" + (recordAngle * 180 / Math.PI).toFixed(2) + " 200 200)");
@@ -803,7 +855,8 @@
     el.value = settings[key]; $(outId).textContent = settings[key] + "%";
     el.addEventListener("input", function () { setSetting(key, Number(el.value)); $(outId).textContent = el.value + "%"; applyVolumes(); });
   }
-  sel("set-tempo", "tempo", true);
+  sel("set-tempo", "tempo", true, function () { if (beatOnRecord() && beat) loadDeck(); });
+  sel("set-holds", "holds", false, function () { var b = beat; if (b) { stopBeat(true); startBeat(b); } else loadDeck(); });
   range("set-beat-vol", "beatVol", "beat-vol-out");
   range("set-scratch-vol", "scratchVol", "scratch-vol-out");
   chk("set-spin", "spin");
