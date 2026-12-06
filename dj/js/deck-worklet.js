@@ -25,8 +25,17 @@ class DeckProcessor extends AudioWorkletProcessor {
     this.loop = false;     // "the record is the beat": it plays all the time, a touch scratches it
     this.motor = false;    // the turntable's motor is on (the record turns at normal speed by itself)
     this.lag = 0;          // how far (in samples) the sound still has to travel to catch up with the finger
+    // Beat on the record, nobody touching it: once it runs at exactly normal speed the page plays the
+    // same loop with the browser's own player (cleaner on iPhone) and this one goes quiet but keeps its place.
+    this.steadyFor = 0;    // samples it has run at normal speed
+    this.told = false;     // the page was told where we are
+    this.handAt = -1;      // the page's player takes over at this time (audio clock)
+    this.own = 1;          // 1 = we are heard, 0 = the page's player is heard
     this.port.onmessage = (e) => {
       const m = e.data;
+      if (m.type === "handoff") { this.handAt = m.at; return; }
+      // anything else (a touch, a pattern, the motor, a new sound): we play again, right away
+      this.steadyFor = 0; this.told = false; this.handAt = -1; // fade back in as the page's player fades out
       if (m.type === "sound") {
         this.data = m.data; this.moves = null;
         this.pos = m.keep && this.data.length ? this.pos % this.data.length : 0;
@@ -55,6 +64,7 @@ class DeckProcessor extends AudioWorkletProcessor {
     const fSmooth = 1 - Math.exp(-1 / (0.005 * sr));
     const spinUp = 1 - Math.exp(-1 / (0.12 * sr));  // let go: back up to speed in about a tenth of a second
     const brake = 1 - Math.exp(-1 / (0.35 * sr));   // motor off: winds down like a real turntable
+    const xfade = 1 / (0.01 * sr);                  // 10 ms hand-over to the page's player
     let t = currentTime;
     for (let i = 0; i < n; i++, t += 1 / sr) {
       let wantRate = this.target, on = this.hold, sm = smooth;
@@ -83,6 +93,15 @@ class DeckProcessor extends AudioWorkletProcessor {
         this.rate += (wantRate - this.rate) * fSmooth;
         this.lag -= this.rate;
       } else this.rate += (wantRate - this.rate) * sm;
+      if (this.loop && this.motor && !this.hold && !this.moves) {
+        if (Math.abs(this.rate - 1) < 1e-3) { this.rate = 1; this.steadyFor++; }
+        if (this.steadyFor > 0.05 * sr && !this.told) {
+          this.told = true;
+          this.port.postMessage({ type: "steady", pos: this.pos, at: t, len });
+        }
+        if (this.handAt >= 0 && t >= this.handAt && this.own > 0) this.own = Math.max(0, this.own - xfade);
+      }
+      if (this.handAt < 0 && this.own < 1) this.own = Math.min(1, this.own + 1 / (0.006 * sr));
       const speed = Math.abs(this.rate);
       const g = on ? Math.min(1, speed * 3) : 0;
       this.gain += (g - this.gain) * gSmooth;
@@ -92,7 +111,7 @@ class DeckProcessor extends AudioWorkletProcessor {
       let p = this.pos;
       const i0 = Math.floor(p), f = p - i0;
       const a = d[((i0 % len) + len) % len], b = d[(((i0 + 1) % len) + len) % len];
-      out[i] = (a + (b - a) * f) * this.gain;
+      out[i] = (a + (b - a) * f) * this.gain * this.own;
       if (on || this.gain > 0.0005) {
         p += this.rate;
         if (p >= len) p -= len; else if (p < 0) p += len;
