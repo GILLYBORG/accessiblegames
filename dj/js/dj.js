@@ -55,6 +55,7 @@
 
   /* ---------- Sound engine ---------- */
   var AC = window.AudioContext || window.webkitAudioContext;
+  var smallSpeaker = false;
   var ctx = null, master = null, beatBus = null, deckGain = null, deck = null, noiseBuf = null;
   var engineReady = false, engineFailed = false;
   // The engine starts on the first touch or key, not when the page loads: an iPhone or iPad only lets
@@ -65,12 +66,19 @@
     if (navigator.audioSession) { try { navigator.audioSession.type = "playback"; } catch (e) { /* ignore */ } }
     else unmuteOldIos();
     if (!AC) { failEngine(); return; }
-    try { ctx = new AC({ latencyHint: "interactive" }); } catch (e) { try { ctx = new AC(); } catch (e2) { ctx = null; } }
+    // iPhone/iPad: a slightly bigger sound buffer, so the sound does not crackle when the phone is busy
+    var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    // A phone speaker cannot play deep bass: it only buzzes and crackles. On phones the bass goes up an octave.
+    smallSpeaker = ios && Math.min(screen.width, screen.height) < 500;
+    try { ctx = new AC({ latencyHint: ios ? "balanced" : "interactive" }); } catch (e) { try { ctx = new AC(); } catch (e2) { ctx = null; } }
     if (!ctx) { failEngine(); return; }
     var comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -10; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
-    master = ctx.createGain(); master.gain.value = 0.9;
-    master.connect(comp); comp.connect(ctx.destination);
+    // Plenty of headroom and a gentle limiter (a hard one made the beat sound crunchy on iPhone),
+    // and no deep rumble that a phone speaker cannot play (it only distorts).
+    comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.25;
+    var lowCut = ctx.createBiquadFilter(); lowCut.type = "highpass"; lowCut.frequency.value = smallSpeaker ? 90 : 45; lowCut.Q.value = 0.7;
+    master = ctx.createGain(); master.gain.value = 0.7;
+    master.connect(lowCut); lowCut.connect(comp); comp.connect(ctx.destination);
     beatBus = ctx.createGain(); beatBus.connect(master);
     deckGain = ctx.createGain(); deckGain.connect(master);
     applyVolumes();
@@ -118,8 +126,8 @@
   function applyVolumes() {
     if (!ctx) return;
     var t = ctx.currentTime;
-    beatBus.gain.setTargetAtTime(Math.pow(settings.beatVol / 100, 1.6) * 0.9, t, 0.03);
-    deckGain.gain.setTargetAtTime(Math.pow(settings.scratchVol / 100, 1.6) * 1.1, t, 0.03);
+    beatBus.gain.setTargetAtTime(Math.pow(settings.beatVol / 100, 1.6) * 0.55, t, 0.03);
+    deckGain.gain.setTargetAtTime(Math.pow(settings.scratchVol / 100, 1.6) * 0.8, t, 0.03);
   }
   function wakeAudio() {
     if (ctx && ctx.state !== "running") { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } }
@@ -146,8 +154,8 @@
   }
   function kick(t) {
     var o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.12);
-    env(g, t, 0.95, 0.003, 0.36);
+    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(smallSpeaker ? 85 : 55, t + 0.12);
+    env(g, t, 0.8, 0.003, 0.3);
     o.connect(g); g.connect(beatBus); o.start(t); o.stop(t + 0.42);
   }
   function snare(t) {
@@ -177,7 +185,7 @@
     n.connect(hp); hp.connect(g); g.connect(beatBus);
   }
   function bass(t, note, dur, wave) {
-    var o = ctx.createOscillator(), g = ctx.createGain(), f = noteFreq(note);
+    var o = ctx.createOscillator(), g = ctx.createGain(), f = noteFreq(note) * (smallSpeaker ? 2 : 1);
     o.type = wave; o.frequency.setValueAtTime(f, t);
     var out = o;
     if (wave !== "sine") {
@@ -187,7 +195,7 @@
       lp.frequency.exponentialRampToValueAtTime(260, t + Math.min(dur, 0.25));
       o.connect(lp); out = lp;
     }
-    var peak = wave === "sine" ? 0.55 : 0.3;
+    var peak = wave === "sine" ? 0.42 : 0.24;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(peak, t + 0.006);
     g.gain.setValueAtTime(peak, t + Math.max(0.01, dur - 0.04));
@@ -507,7 +515,7 @@
   function showTargetActive(on) { $("target").classList.toggle("is-on", !!on); }
 
   /* ---------- Drawing: the record turns ---------- */
-  var recordEl = $("record"), lastFrame = now();
+  var recordEl = $("record-svg"), lastFrame = now();
   function frame() {
     var t = now(), dt = Math.min(0.1, (t - lastFrame) / 1000);
     lastFrame = t;
@@ -531,7 +539,7 @@
       spinSpeed += (want - spinSpeed) * Math.min(1, dt * k); // starts and stops smoothly
       recordAngle += spinSpeed * dt;
     }
-    recordEl.setAttribute("transform", "rotate(" + (recordAngle * 180 / Math.PI).toFixed(2) + " 200 200)");
+    recordEl.style.transform = "rotate(" + (recordAngle * 180 / Math.PI).toFixed(2) + "deg)";
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -923,7 +931,7 @@
   if (isStandalone()) { pseudoFs = true; updateFs(); }
 
   window.DJBooth = {
-    _debug: function () { return { ctx: ctx, deckGain: deckGain, beatBus: beatBus }; },
+    _debug: function () { return { ctx: ctx, deckGain: deckGain, beatBus: beatBus, master: master }; },
     state: function () {
       return { beat: beat && beat.id, current: current && current.id, voices: voices.length, engineReady: engineReady, engineFailed: engineFailed,
         held: held, recording: rec ? rec.phase : null, angle: recordAngle, ctxState: ctx && ctx.state, settings: settings };
