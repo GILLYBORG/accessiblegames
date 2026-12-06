@@ -22,17 +22,24 @@ class DeckProcessor extends AudioWorkletProcessor {
     this.follow = false;   // a finger is moving the record: follow it
     this.vff = 0; this.vAt = 0; // the finger's speed (as a rate) and when it was last told
     this.pred = 0;         // how far we guessed the finger went since its last report
+    this.loop = false;     // "the record is the beat": it plays all the time, a touch scratches it
+    this.motor = false;    // the turntable's motor is on (the record turns at normal speed by itself)
     this.lag = 0;          // how far (in samples) the sound still has to travel to catch up with the finger
     this.port.onmessage = (e) => {
       const m = e.data;
-      if (m.type === "sound") { this.data = m.data; this.pos = 0; this.moves = null; }
+      if (m.type === "sound") {
+        this.data = m.data; this.moves = null;
+        this.pos = m.keep && this.data.length ? this.pos % this.data.length : 0;
+      }
+      else if (m.type === "loop") { this.loop = !!m.on; this.motor = !!m.motor; }
+      else if (m.type === "motor") { this.motor = !!m.on; }
       else if (m.type === "touch") {
         this.hold = !!m.hold; this.target = m.rate || 0; this.follow = !!(m.hold && m.follow); this.lag = 0; this.pred = 0; this.vff = 0;
         if (m.hold) this.moves = null;
       }
       else if (m.type === "nudge") { if (this.follow) { this.lag += m.d - this.pred; this.pred = 0; this.vff = m.v || 0; this.vAt = currentTime; } }
       else if (m.type === "rate") { this.target = m.rate; }
-      else if (m.type === "moves") { this.moves = m.moves; if (m.cue) this.cuePending = true; }
+      else if (m.type === "moves") { this.moves = m.moves; if (m.cue && !this.loop) this.cuePending = true; }
       else if (m.type === "cue") { this.pos = 0; }
     };
   }
@@ -46,9 +53,14 @@ class DeckProcessor extends AudioWorkletProcessor {
     const gSmooth = 1 - Math.exp(-1 / (0.004 * sr));
     const follow = 1 / (0.02 * sr); // any gap to the finger closes in about 20 ms
     const fSmooth = 1 - Math.exp(-1 / (0.005 * sr));
+    const spinUp = 1 - Math.exp(-1 / (0.12 * sr));  // let go: back up to speed in about a tenth of a second
+    const brake = 1 - Math.exp(-1 / (0.35 * sr));   // motor off: winds down like a real turntable
     let t = currentTime;
     for (let i = 0; i < n; i++, t += 1 / sr) {
-      let wantRate = this.target, on = this.hold;
+      let wantRate = this.target, on = this.hold, sm = smooth;
+      if (!this.moves && !this.hold && this.loop) {
+        on = true; wantRate = this.motor ? 1 : 0; sm = this.motor ? spinUp : brake;
+      }
       if (this.moves) {
         on = false; wantRate = 0;
         const mv = this.moves;
@@ -57,6 +69,7 @@ class DeckProcessor extends AudioWorkletProcessor {
           if (t >= mv[k].at && t < mv[k].end) { on = true; wantRate = mv[k].rate; break; }
         }
         if (t >= mv[mv.length - 1].end) { this.moves = null; }
+        if (this.loop) on = true;
       }
       if (this.follow && this.hold) {
         // Follow the finger's position (not its speed), so a slow finger, or a phone that reports
@@ -69,12 +82,12 @@ class DeckProcessor extends AudioWorkletProcessor {
         wantRate = Math.max(-12, Math.min(12, v + this.lag * follow));
         this.rate += (wantRate - this.rate) * fSmooth;
         this.lag -= this.rate;
-      } else this.rate += (wantRate - this.rate) * smooth;
+      } else this.rate += (wantRate - this.rate) * sm;
       const speed = Math.abs(this.rate);
       const g = on ? Math.min(1, speed * 3) : 0;
       this.gain += (g - this.gain) * gSmooth;
       if (on) this.idleSince = t;
-      else if (t - this.idleSince > 1.2 && this.gain < 0.001) this.pos = 0; // back to the start of the sound
+      else if (!this.loop && t - this.idleSince > 1.2 && this.gain < 0.001) this.pos = 0; // back to the start of the sound
       // read with linear interpolation, wrapping round
       let p = this.pos;
       const i0 = Math.floor(p), f = p - i0;

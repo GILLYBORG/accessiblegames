@@ -185,6 +185,14 @@
       <section aria-labelledby="set-scratch-title">
         <h3 id="set-scratch-title">Scratching</h3>
         <div class="field">
+          <label for="set-holds">The record holds</label>
+          <select id="set-holds" aria-describedby="holds-desc">
+            <option value="sound">A sound to scratch over the beat</option>
+            <option value="beat">The beat itself (try-out)</option>
+          </select>
+        </div>
+        <p class="help" id="holds-desc">"The beat itself": the record plays the beat like a real record. Touch it to slow, stop and scratch the music; let go and it carries on. A voice recording goes into the beat on the first count. Link: ?record=beat</p>
+        <div class="field">
           <label for="set-sens">How much a small movement scratches</label>
           <select id="set-sens">
             <option value="1">Like a real record</option>
@@ -291,6 +299,6 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="js/sounds.js?v=20261205a"></script>
-<script src="js/dj.js?v=20261206a"></script>
+<script src="js/dj.js?v=20261206b"></script>
 </body>
 </html>
