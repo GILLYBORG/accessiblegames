@@ -1,0 +1,284 @@
+/* Freeze Dance. Dance while the music plays; FREEZE when it stops.
+   Layout: toolbar, then the stage (the dancer on one side, the big word and button on the other). */
+:root {
+  --bg: #12082e;
+  --surface: #12161f;
+  --surface-2: #1d2433;
+  --fg: #ffffff;
+  --muted: #cfd6e4;
+  --edge: #5a6680;
+  --focus: #ffe14d;
+  --focus-inner: #000000;
+  --scene: #000000;
+  --overlay: rgba(0, 0, 0, 0.82);
+  --font: "Atkinson Hyperlegible", Verdana, "Segoe UI", system-ui, sans-serif;
+  --round: Nunito, "Atkinson Hyperlegible", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 18px;
+  line-height: 1.35;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+:focus { outline: none; }
+:focus-visible { outline: 6px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 3px var(--focus-inner); }
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px))
+           max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+}
+
+/* ---------- Toolbar ---------- */
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; min-width: 52px; padding: 0 16px;
+  border: 3px solid var(--edge); border-radius: 12px;
+  background: var(--surface); color: var(--fg);
+  font: inherit; font-weight: 700; font-size: 1rem;
+  cursor: pointer; touch-action: manipulation;
+}
+.btn svg { width: 24px; height: 24px; flex: none; }
+.btn-primary { background: var(--focus); border-color: var(--focus); color: #000; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ---------- Stage ---------- */
+.stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+
+/* ---------- Full screen: only the game and one transparent exit button ---------- */
+.is-fullscreen .bar { display: none; }
+.is-fullscreen .app { padding: 0; }
+.fs-exit {
+  position: fixed; z-index: 15;
+  top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px));
+  background: transparent; color: #ffffff; border-color: #ffffff;
+  text-shadow: 0 0 2px #000, 0 0 4px #000, 0 0 6px #000;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(0, 0, 0, 0.75);
+}
+.fs-exit svg { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 3px #000); }
+.fs-exit:focus-visible { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(0, 0, 0, 0.75), 0 0 0 11px var(--focus-inner); }
+
+/* ---------- Panels ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+  background: var(--overlay);
+}
+.panel {
+  width: min(620px, 100%); max-height: 100%; overflow: auto; -webkit-overflow-scrolling: touch;
+  background: var(--surface); color: var(--fg); border: 3px solid var(--edge); border-radius: 18px;
+}
+.panel-head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 18px; background: var(--surface); border-bottom: 2px solid var(--edge);
+}
+.panel-head h2 { margin: 0; font-size: 1.5rem; }
+.panel-body { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.panel-body section { display: flex; flex-direction: column; gap: 10px; }
+.panel-body section + section { border-top: 2px solid var(--edge); padding-top: 16px; }
+.panel-body h3 { margin: 0; font-size: 1.25rem; }
+.prose p { margin: 0; }
+.help { margin: -4px 0 0; color: var(--muted); font-size: 0.95rem; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 700; }
+.field select {
+  min-height: 54px; padding: 0 12px; font: inherit; color: var(--fg); background: #000;
+  border: 3px solid var(--edge); border-radius: 12px;
+}
+.field input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--focus); }
+.toggle { display: flex; align-items: center; gap: 14px; min-height: 56px; cursor: pointer; font-weight: 700; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.toggle-track { position: relative; flex: none; width: 64px; height: 36px; border-radius: 18px; border: 3px solid var(--fg); background: #000; }
+.toggle-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--fg); transition: left 150ms; }
+.toggle input:checked + .toggle-track { background: var(--focus); border-color: var(--focus); }
+.toggle input:checked + .toggle-track::after { left: 31px; background: #000; }
+.toggle input:focus-visible + .toggle-track { outline: 5px solid var(--focus); outline-offset: 3px; }
+
+
+/* ---------- Scene colours ----------
+   Ready: dark navy. Dance: deep purple, yellow words. Freeze: ice white, navy words.
+   The change from dark to light is big on purpose, for students who see big changes best. */
+:root { --scene-bg: #12082e; --word: #ffffff; --sub: #e6e0ff; transition: background-color 120ms; }
+body { background: var(--scene-bg); transition: background-color 150ms; }
+.is-dance { --scene-bg: #2a1060; --word: #ffe14d; --sub: #ffffff; }
+.is-freeze { --scene-bg: #e4f6ff; --word: #062a6b; --sub: #062a6b; --fg: #062a6b; --edge: #062a6b; --surface: #ffffff; color-scheme: light; }
+.is-calm.is-dance { --scene-bg: #123c44; --word: #fff3b0; }
+.is-calm.is-freeze { --scene-bg: #cfe9f5; }
+.is-calm body { transition: background-color 700ms; }
+.is-freeze .bar .btn { background: #ffffff; color: #062a6b; border-color: #062a6b; }
+.is-freeze .fs-exit { color: #062a6b; border-color: #062a6b; text-shadow: none; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff; }
+.is-freeze .fs-exit svg { filter: none; }
+
+.stage { overflow: hidden; border-radius: 18px; }
+.is-fullscreen .stage { border-radius: 0; }
+.scene {
+  position: relative; z-index: 1; flex: 1 1 auto; min-width: 0; min-height: 0;
+  display: flex; align-items: center; justify-content: center; gap: clamp(12px, 4vw, 56px);
+  padding: 12px;
+}
+.dancer-box { flex: 0 1 auto; height: 100%; max-height: min(78vh, 640px); aspect-ratio: 200 / 316; display: flex; align-items: center; justify-content: center; }
+.dancer { width: 100%; height: 100%; overflow: visible; }
+.words { flex: 0 1 560px; display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 2.5vmin, 24px); text-align: center; }
+.word { margin: 0; font: 900 clamp(3rem, 13vmin, 9rem)/0.95 var(--round); color: var(--word); letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.is-ready .word { font-size: clamp(2.4rem, 9vmin, 6rem); }
+.sub { margin: 0; min-height: 1.3em; font: 800 clamp(1.3rem, 5vmin, 3rem)/1.15 var(--round); color: var(--sub); }
+.is-ready .sub { font: 700 clamp(1.1rem, 3.2vmin, 1.8rem)/1.3 var(--font); max-width: 26ch; }
+
+/* The big button: start, or (be the DJ) freeze / dance */
+.big {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4em;
+  min-height: clamp(84px, 18vmin, 170px); width: min(100%, 520px); padding: 0 0.8em;
+  border: 5px solid #000; border-radius: 28px;
+  background: #ffe14d; color: #000;
+  font: 900 clamp(1.6rem, 6.5vmin, 3.6rem)/1 var(--round);
+  cursor: pointer; touch-action: manipulation; box-shadow: 0 8px 0 rgba(0, 0, 0, 0.45);
+}
+.big:active { transform: translateY(4px); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45); }
+.big svg { width: 1em; height: 1em; flex: none; }
+.big .ic-flake { display: none; }
+.big-freeze { background: #9fe3ff; color: #062a6b; border-color: #062a6b; }
+.big-freeze .ic-play { display: none; }
+.big-freeze .ic-flake { display: block; }
+.is-dj.is-dance .big, .is-dj.is-freeze .big { min-height: clamp(110px, 26vmin, 240px); font-size: clamp(2rem, 9vmin, 5rem); }
+.big:focus-visible { outline: 8px solid #ffe14d; outline-offset: 5px; box-shadow: 0 0 0 5px #000; }
+.is-freeze .big:focus-visible { outline-color: #062a6b; box-shadow: 0 0 0 5px #fff; }
+
+/* Timed freeze: a bar that empties, then the music comes back */
+.thaw { width: min(100%, 420px); height: 22px; border: 4px solid #062a6b; border-radius: 12px; overflow: hidden; background: #ffffff; }
+.thaw span { display: block; height: 100%; background: #3aa8e8; transform-origin: left center; }
+
+/* ---------- The dancer ---------- */
+.dancer .limb { fill: none; stroke: #ff7ab8; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+.dancer .hand { fill: #ff7ab8; }
+.dancer .torso { fill: #ff7ab8; stroke: #ffffff; stroke-width: 5; }
+.dancer .face { fill: #ffd8a8; stroke: #ffffff; stroke-width: 5; }
+.dancer .eye { fill: #000; }
+.dancer .mouth { fill: none; stroke: #000; stroke-width: 5; stroke-linecap: round; }
+.is-calm .dancer .limb, .is-calm .dancer .hand, .is-calm .dancer .torso { stroke-opacity: 1; }
+.is-freeze .dancer .torso, .is-freeze .dancer .face { stroke: #062a6b; }
+.dancer .ice { opacity: 0; transition: opacity 120ms; }
+.is-freeze .dancer .ice { opacity: 1; }
+.is-calm .dancer .ice { transition-duration: 600ms; }
+.ice-block { fill: rgba(140, 215, 255, 0.45); stroke: #062a6b; stroke-width: 6; }
+.ice-shine { fill: none; stroke: #ffffff; stroke-width: 7; stroke-linecap: round; }
+
+/* Moves. Every part turns round its own joint (the joint is at 0,0 of its group). */
+.d-all { transform-origin: 100px 250px; }
+.d-body, .arm-l, .arm-r, .leg-l, .leg-r, .head { transform-box: view-box; }
+.dancer.move-bop .d-all { animation: bop 0.5s ease-in-out infinite alternate; }
+.move-wiggle .d-all { animation: wiggle 0.48s ease-in-out infinite alternate; }
+.move-wiggle .arm-l { animation: arm-low-l 0.48s ease-in-out infinite alternate; }
+.move-wiggle .arm-r { animation: arm-low-r 0.48s ease-in-out infinite alternate-reverse; }
+.move-arms .arm-l { animation: arms-up-l 0.6s ease-in-out infinite alternate; }
+.move-arms .arm-r { animation: arms-up-r 0.6s ease-in-out infinite alternate; }
+.move-arms .d-all { animation: bop 0.6s ease-in-out infinite alternate; }
+.move-wave .arm-r { animation: wave 0.35s ease-in-out infinite alternate; }
+.move-wave .arm-l { animation: wave-l 0.35s ease-in-out infinite alternate; }
+.move-clap .arm-l { animation: clap-l 0.32s ease-in-out infinite alternate; }
+.move-clap .arm-r { animation: clap-r 0.32s ease-in-out infinite alternate; }
+.move-nod .head { animation: nod 0.4s ease-in-out infinite alternate; }
+.move-nod .d-all { animation: bop 0.4s ease-in-out infinite alternate; }
+.move-jump .d-all { animation: jump 0.55s cubic-bezier(.3,0,.5,1) infinite alternate; }
+.move-jump .arm-l { animation: arms-up-l 0.55s ease-in-out infinite alternate; }
+.move-jump .arm-r { animation: arms-up-r 0.55s ease-in-out infinite alternate; }
+.move-stomp .leg-l { animation: stomp-l 0.5s ease-in-out infinite; }
+.move-stomp .leg-r { animation: stomp-r 0.5s ease-in-out infinite; }
+.move-stomp .arm-l { animation: arm-low-l 0.5s ease-in-out infinite alternate; }
+.move-stomp .arm-r { animation: arm-low-r 0.5s ease-in-out infinite alternate-reverse; }
+.move-spin .d-all { animation: spin 1.4s linear infinite; transform-origin: 100px 160px; }
+.move-spin .arm-l { transform: rotate(60deg); }
+.move-spin .arm-r { transform: rotate(-60deg); }
+
+@keyframes bop { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+@keyframes wiggle { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+@keyframes arm-low-l { from { transform: rotate(-10deg); } to { transform: rotate(35deg); } }
+@keyframes arm-low-r { from { transform: rotate(10deg); } to { transform: rotate(-35deg); } }
+@keyframes arms-up-l { from { transform: rotate(40deg); } to { transform: rotate(125deg); } }
+@keyframes arms-up-r { from { transform: rotate(-40deg); } to { transform: rotate(-125deg); } }
+@keyframes wave { from { transform: rotate(-120deg); } to { transform: rotate(-165deg); } }
+@keyframes wave-l { from { transform: rotate(0deg); } to { transform: rotate(8deg); } }
+@keyframes clap-l { from { transform: rotate(-30deg); } to { transform: rotate(-68deg); } }
+@keyframes clap-r { from { transform: rotate(30deg); } to { transform: rotate(68deg); } }
+@keyframes nod { from { transform: rotate(-4deg) translateY(0); } to { transform: rotate(4deg) translateY(10px); } }
+@keyframes jump { from { transform: translateY(0) scaleY(0.96); } to { transform: translateY(-34px) scaleY(1.02); } }
+@keyframes stomp-l { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(28deg) translateY(-14px); } 50% { transform: rotate(0deg); } }
+@keyframes stomp-r { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(0deg); } 75% { transform: rotate(-28deg) translateY(-14px); } }
+@keyframes spin { from { transform: scaleX(1); } 25% { transform: scaleX(0.15); } 50% { transform: scaleX(-1); } 75% { transform: scaleX(0.15); } to { transform: scaleX(1); } }
+
+/* Frozen: every move stops exactly where it is. Ready: just a gentle bop. */
+.is-freeze .dancer * { animation-play-state: paused !important; }
+.is-ready .dancer * { animation-duration: 1.2s; }
+.is-calm .dancer * { animation-duration: 1.1s !important; }
+.is-calm .move-spin .d-all { animation-duration: 2.4s !important; }
+
+/* ---------- Floating shapes (dance) and snowflakes (freeze) ---------- */
+.shapes, .flakes { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.shapes i { position: absolute; display: block; width: 14vmin; height: 14vmin; border-radius: 50%; opacity: 0; transition: opacity 200ms; }
+.is-dance .shapes i { opacity: 0.55; animation: float 9s ease-in-out infinite alternate; }
+.shapes i:nth-child(1) { left: 4%; top: 10%; background: #ff7ab8; }
+.shapes i:nth-child(2) { left: 80%; top: 6%; background: #6ee7ff; border-radius: 22%; animation-delay: -2s !important; }
+.shapes i:nth-child(3) { left: 62%; top: 70%; background: #9dff6e; animation-delay: -4s !important; }
+.shapes i:nth-child(4) { left: 12%; top: 72%; background: #ff9f43; border-radius: 22%; animation-delay: -6s !important; }
+.shapes i:nth-child(5) { left: 40%; top: 2%; background: #c08bff; animation-delay: -3s !important; width: 9vmin; height: 9vmin; }
+.shapes i:nth-child(6) { left: 90%; top: 46%; background: #ffe14d; animation-delay: -5s !important; width: 9vmin; height: 9vmin; }
+.shapes i:nth-child(7) { left: 30%; top: 86%; background: #6ee7ff; animation-delay: -7s !important; width: 8vmin; height: 8vmin; }
+@keyframes float { from { transform: translate(0, 0) rotate(0deg); } to { transform: translate(5vmin, -6vmin) rotate(90deg); } }
+.is-calm .shapes { display: none; }
+
+.flakes svg { position: absolute; width: 9vmin; height: 9vmin; color: #3aa8e8; opacity: 0; transition: opacity 200ms; }
+.is-freeze .flakes svg { opacity: 0.9; }
+.flakes svg:nth-child(1) { left: 5%; top: 8%; }
+.flakes svg:nth-child(2) { left: 86%; top: 12%; width: 6vmin; }
+.flakes svg:nth-child(3) { left: 46%; top: 4%; width: 5vmin; }
+.flakes svg:nth-child(4) { left: 8%; top: 80%; width: 6vmin; }
+.flakes svg:nth-child(5) { left: 90%; top: 78%; }
+.flakes svg:nth-child(6) { left: 56%; top: 88%; width: 5vmin; }
+
+/* ---------- Narrow or tall screens (phones, iPad upright): dancer above the words ---------- */
+@media (max-aspect-ratio: 1/1) {
+  .scene { flex-direction: column; gap: 10px; }
+  .dancer-box { height: auto; width: auto; flex: 1 1 auto; min-height: 120px; max-height: 50vh; }
+  .words { flex: 0 0 auto; width: 100%; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .word { font-size: clamp(2.2rem, 15vmin, 5rem); }
+  .big, .is-dj.is-dance .big, .is-dj.is-freeze .big { min-height: 70px; font-size: 1.8rem; }
+  .bar h1 { display: none; }
+}
+@media (max-width: 560px) {
+  .bar h1 { display: none; }
+  .btn span { display: none; }
+  .actions { width: 100%; justify-content: space-between; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shapes { display: none; }
+  .dancer * { animation-duration: 1.2s !important; }
+  body, .dancer .ice { transition: none; }
+}
+@media (forced-colors: active) {
+  .big { border: 4px solid ButtonText; }
+}
+.panel-body .field select, .panel-body .toggle { color: var(--fg); }
