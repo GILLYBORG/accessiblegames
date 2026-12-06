@@ -218,3 +218,41 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .target { pointer-events: none; }
 .target.is-on .target-ring { fill: #ffe14d; stroke: #ffffff; }
 .target.is-on .target-dot { fill: #000; stroke: #ffe14d; }
+
+/* ---------- Simple student screen (default): the record is the star, three small round buttons ---------- */
+.kid-row { display: none; }
+.is-simple #btn-auto { display: none; }
+.is-simple .stage { justify-content: center; }
+.is-simple .deck { flex: 1 1 auto; flex-direction: row; gap: clamp(14px, 3vw, 36px); }
+.is-simple .turntable { width: min(calc(100vw - 190px), calc(100dvh - 96px), 980px); }
+.is-simple.is-fullscreen .turntable { width: min(calc(100vw - 190px), calc(100dvh - 24px), 1100px); }
+.is-simple .kid-row { display: flex; flex-direction: column; gap: 16px; }
+.kid {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 92px; height: 92px; padding: 0; border-radius: 50%; border: 4px solid #ffffff;
+  font: 800 1rem/1 var(--round); color: #000; cursor: pointer; touch-action: manipulation;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.kid svg { width: 40%; height: 40%; }
+.kid-beat { background: #6ee7ff; }
+.kid-beat .ic-stop { display: none; }
+.kid-beat[aria-pressed="true"] { background: #ffffff; box-shadow: 0 0 0 4px #6ee7ff; }
+.kid-beat[aria-pressed="true"] .ic-play { display: none; }
+.kid-beat[aria-pressed="true"] .ic-stop { display: inline; }
+.kid-scratch { background: var(--focus); touch-action: none; }
+.kid-scratch.is-down { background: #ffffff; box-shadow: 0 0 0 4px var(--focus); }
+.kid-mic { background: #ff5d7f; color: #fff; }
+.kid-mic.is-recording { background: #ffffff; color: #b3123a; box-shadow: 0 0 0 4px #ff5d7f; }
+.panel-side { display: flex; flex-direction: column; gap: 14px; }
+.panel-side:empty { display: none; }
+.panel-side h2 { margin: 6px 0 0; font: 800 1.2rem/1.1 var(--round); }
+/* tall or narrow screens: buttons in a row under the record */
+@media (max-aspect-ratio: 1/1) {
+  .is-simple .deck { flex-direction: column; }
+  .is-simple .turntable { width: min(calc(100vw - 28px), calc(100dvh - 210px), 980px); }
+  .is-simple.is-fullscreen .turntable { width: min(calc(100vw - 28px), calc(100dvh - 130px), 1100px); }
+  .is-simple .kid-row { flex-direction: row; gap: 22px; }
+}
+@supports not (height: 100dvh) {
+  .is-simple .turntable { width: min(calc(100vw - 190px), calc(100vh - 96px), 980px); }
+}
