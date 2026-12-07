@@ -55,7 +55,7 @@
 
   /* ---------- Sound engine ---------- */
   var AC = window.AudioContext || window.webkitAudioContext;
-  var smallSpeaker = false;
+  var smallSpeaker = false, liveGate = null, loopNorm = 1, loopVoice = null, liveOffUntil = 0;
   var ctx = null, master = null, beatBus = null, deckGain = null, deck = null, noiseBuf = null;
   var engineReady = false, engineFailed = false;
   // The engine starts on the first touch or key, not when the page loads: an iPhone or iPad only lets
@@ -79,7 +79,7 @@
     var lowCut = ctx.createBiquadFilter(); lowCut.type = "highpass"; lowCut.frequency.value = smallSpeaker ? 90 : 45; lowCut.Q.value = 0.7;
     master = ctx.createGain(); master.gain.value = 0.7;
     master.connect(lowCut); lowCut.connect(comp); comp.connect(ctx.destination);
-    beatBus = ctx.createGain(); beatBus.connect(master);
+    beatBus = ctx.createGain(); liveGate = ctx.createGain(); beatBus.connect(liveGate); liveGate.connect(master);
     deckGain = ctx.createGain(); deckGain.connect(master);
     applyVolumes();
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -87,7 +87,7 @@
     for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
     wakeAudio();
     if (ctx.audioWorklet && window.AudioWorkletNode) {
-      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261206b").then(function () {
+      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261207a").then(function () {
         deck = new AudioWorkletNode(ctx, "dj-deck", { numberOfInputs: 0, outputChannelCount: [1] });
         deck.port.onmessage = onDeckMessage;
         deck.connect(deckGain);
@@ -127,8 +127,11 @@
   function applyVolumes() {
     if (!ctx) return;
     var t = ctx.currentTime;
-    beatBus.gain.setTargetAtTime(Math.pow(settings.beatVol / 100, 1.6) * 0.55, t, 0.03);
-    deckGain.gain.setTargetAtTime(Math.pow(settings.scratchVol / 100, 1.6) * 0.8, t, 0.03);
+    var deckLevel = Math.pow(settings.scratchVol / 100, 1.6) * 0.8;
+    // beat on the record: the live beat plays exactly as loud as the record's copy of it
+    var beatLevel = beatOnRecord() ? deckLevel * 0.85 * loopNorm : Math.pow(settings.beatVol / 100, 1.6) * 0.55;
+    beatBus.gain.setTargetAtTime(beatLevel, t, 0.03);
+    deckGain.gain.setTargetAtTime(deckLevel, t, 0.03);
   }
   function wakeAudio() {
     if (ctx && ctx.state !== "running") { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } }
@@ -236,6 +239,13 @@
     else if (hit(beat.hat, s)) hat(tt, false);
     (beat.bass || []).forEach(function (b) { if (b[1] === s) bass(tt, b[0], b[2] * sd, beat.wave || "sine"); });
     (beat.keys || []).forEach(function (k) { if (k[1] === s) chord(tt, k[0], k[2] * sd); });
+    if (s === 0 && live && loopVoice) playVoice(t - 0.002);
+  }
+  function playVoice(t) {
+    var buf = ctx.createBuffer(1, loopVoice.length, ctx.sampleRate), src = ctx.createBufferSource(), g = ctx.createGain();
+    buf.getChannelData(0).set(loopVoice);
+    src.buffer = buf; g.gain.value = 0.95 / 0.85; // as loud as in the record's copy
+    src.connect(g); g.connect(beatBus); src.start(Math.max(t, ctx.currentTime));
   }
   function schedule() {
     if (!beat) return;
@@ -253,6 +263,7 @@
     beat = b; step = 0; tempo = settings.tempo;
     if (settings.beatId !== b.id) setSetting("beatId", b.id);
     if (beatOnRecord()) { loadDeck(); renderBeats(); announce(b.name + " beat playing. Touch the record to scratch it."); return; }
+    liveOff(); openGate(); applyVolumes();
     nextStepAt = ctx.currentTime + 0.06;
     clearInterval(schedTimer);
     schedTimer = setInterval(schedule, 25);
@@ -261,6 +272,7 @@
     announce(b.name + " beat playing.");
   }
   function stopBeat(quiet) {
+    liveOff();
     clearInterval(schedTimer); schedTimer = null;
     var was = beat;
     beat = null;
@@ -281,27 +293,28 @@
   function beatOnRecord() { return settings.holds === "beat"; }
   var loopToken = 0;
   function renderLoop(b, voice) {
-    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     var sr = ctx.sampleRate, sd = 60 / (b.bpm * settings.tempo) / 4, L = Math.round(32 * sd * sr), tail = Math.round(1.2 * sr);
-    var off = new OAC(1, L + tail, sr);
-    var keep = { ctx: ctx, beatBus: beatBus, beat: beat, tempo: tempo };
+    // Made by our own small renderer (mini-render.js): the browser's offline renderer gave a hiss on iPhone.
+    var off = new window.DJ_MiniContext(sr, L + tail);
+    var keep = { ctx: ctx, beatBus: beatBus, beat: beat, tempo: tempo, live: live, anchor: anchor };
     var bus = off.createGain(); bus.gain.value = 0.85; bus.connect(off.destination);
-    ctx = off; beatBus = bus; beat = b; tempo = settings.tempo;
+    ctx = off; beatBus = bus; beat = b; tempo = settings.tempo; live = false;
     try { for (var s = 0; s < 32; s++) scheduleStep(s, 0.002 + s * sd); }
-    finally { ctx = keep.ctx; beatBus = keep.beatBus; beat = keep.beat; tempo = keep.tempo; }
-    var p = off.startRendering();
-    var done = function (buf) {
-      var r = buf.getChannelData(0), out = new Float32Array(L), i;
+    finally { ctx = keep.ctx; beatBus = keep.beatBus; beat = keep.beat; tempo = keep.tempo; live = keep.live; anchor = keep.anchor; }
+    var done = function (r) {
+      var out = new Float32Array(L), i;
       out.set(r.subarray(0, L));
       for (i = 0; i < tail; i++) out[i] += r[L + i]; // ring-outs from the end of the loop carry over to its start
       if (voice) for (i = 0; i < voice.length && i < L; i++) out[i] += voice[i] * 0.95;
       var peak = 0;
       for (i = 0; i < L; i++) { var a = Math.abs(out[i]); if (a > peak) peak = a; }
-      if (peak > 0.95) { var g = 0.95 / peak; for (i = 0; i < L; i++) out[i] *= g; }
-      return out;
+      var g = peak > 0.95 ? 0.95 / peak : 1;
+      if (g < 1) for (i = 0; i < L; i++) out[i] *= g;
+      return { data: out, norm: g };
     };
-    if (p && p.then) return p.then(done);
-    return new Promise(function (res) { off.oncomplete = function (e) { res(done(e.renderedBuffer)); }; });
+    return new Promise(function (res, rej) {
+      setTimeout(function () { try { res(done(off.render())); } catch (err) { rej(err); } }, 0);
+    });
   }
   // Put the right thing on the record: the beat loop (beat mode, beat playing) or the plain sound.
   function loadDeck() {
@@ -309,17 +322,19 @@
     var my = ++loopToken;
     if (beatOnRecord() && beat) {
       var b = beat, voice = current && current.kind === "voice" ? current.data : null;
-      renderLoop(b, voice).then(function (data) {
+      renderLoop(b, voice).then(function (r) {
         if (my !== loopToken || beat !== b) return;
-        nativeOff();
-        loopBuf = ctx.createBuffer(1, data.length, ctx.sampleRate);
-        loopBuf.getChannelData(0).set(data);
+        var data = r.data;
+        loopNorm = r.norm; loopVoice = voice; loopLen = data.length;
+        applyVolumes();
         send({ type: "loop", on: true, motor: true });
-        deck.port.postMessage({ type: "sound", data: data, keep: true }, [data.buffer]);
+        // the record's copy waits quietly; the beat itself is played live (see onDeckMessage)
+        deck.port.postMessage({ type: "sound", data: data, keep: true, quiet: true }, [data.buffer]);
       }, function () { /* ignore */ });
       return;
     }
-    nativeOff(); loopBuf = null;
+    liveOff(); loopVoice = null; applyVolumes();
+    openGate();
     send({ type: "loop", on: false, motor: false });
     var d = soundData(current), padded = new Float32Array(d.length + Math.floor(PAD * ctx.sampleRate));
     padded.set(d);
@@ -358,30 +373,37 @@
   var recordAngle = 0, spinSpeed = 0;     // radians, radians per second (free spinning)
   var held = false, heldBy = null, lastAngle = 0, lastMoveAt = 0, lastT = 0, vel = 0, moved = 0, downAt = 0, sentZero = true;
   var moves = null;                       // the "scratch for me" pattern playing now, in audio clock time
-  function send(msg) { if (!deck) return; if (msg.type !== "nudge") nativeOff(); deck.port.postMessage(msg); }
-  /* Beat on the record and nobody touching it: the browser's own looping player plays it (clean sound,
-     the iPhone made the worklet's copy crunchy). The record engine keeps its place, and takes over again
-     the moment a finger, a pattern or Stop needs it. */
-  var loopBuf = null, native = null;
+  function send(msg) { if (!deck) return; if (msg.type !== "nudge") liveOff(); deck.port.postMessage(msg); }
+  /* Beat on the record and nobody touching it: the beat is played live, note by note, the same way as
+     when the record holds a sound (the made-ahead copy sounded crunchy on iPhone). The record engine keeps
+     its place in its copy, quietly, and takes over the moment a finger, a pattern or Stop needs it. */
+  var live = false, loopLen = 0;
   function onDeckMessage(e) {
     var m = e.data;
-    if (!m || m.type !== "steady" || !loopBuf || !beatOnRecord() || !beat || native) return;
+    if (!m || m.type !== "steady" || !beatOnRecord() || !beat || live) return;
     var sr = ctx.sampleRate, q = 128 / sr;
-    var at = Math.ceil((ctx.currentTime + 0.06) / q) * q; // on a block edge, a little ahead
-    var off = ((m.pos + (at - m.at) * sr) % m.len + m.len) % m.len;
-    var src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = loopBuf; src.loop = true;
-    g.gain.value = 0; g.gain.setValueAtTime(0, ctx.currentTime); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(1, at + 0.01);
-    src.connect(g); g.connect(deckGain);
-    try { src.start(at, off / sr); } catch (err) { return; }
-    native = { src: src, g: g };
+    var at = Math.ceil(Math.max(ctx.currentTime + 0.06, liveOffUntil) / q) * q; // on a block edge, a little ahead
+    var p = (((m.pos + (at - m.at) * sr) % m.len) + m.len) % m.len / sr; // where the record's copy will be then
+    var sd = stepDur(), k = Math.ceil((p - 0.002) / sd - 1e-6);
+    if (k < 0) k = 0;
+    live = true;
+    step = k % 32; nextStepAt = at + (0.002 + k * sd - p);
+    clearInterval(schedTimer); schedTimer = setInterval(schedule, 25); schedule();
+    var g = liveGate.gain;
+    g.cancelScheduledValues(ctx.currentTime); g.setValueAtTime(0, ctx.currentTime);
+    g.setValueAtTime(0, at); g.linearRampToValueAtTime(1, at + 0.01);
     deck.port.postMessage({ type: "handoff", at: at });
   }
-  function nativeOff() {
-    if (!native) return;
-    var n = native, t = ctx.currentTime;
-    native = null;
-    try { n.g.gain.cancelScheduledValues(t); n.g.gain.setValueAtTime(n.g.gain.value, t); n.g.gain.linearRampToValueAtTime(0, t + 0.006); n.src.stop(t + 0.03); } catch (err) { /* ignore */ }
+  function openGate() { // the beat is heard as usual (the record holds a sound)
+    liveGate.gain.cancelScheduledValues(ctx.currentTime); liveGate.gain.setValueAtTime(1, ctx.currentTime);
+  }
+  function liveOff() {
+    if (!live || !ctx) return;
+    live = false;
+    clearInterval(schedTimer); schedTimer = null;
+    var t = ctx.currentTime, g = liveGate.gain;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.006);
+    liveOffUntil = t + 0.15; // notes already lined up stay silent
   }
 
   var platter = $("platter");
@@ -960,7 +982,7 @@
   if (isStandalone()) { pseudoFs = true; updateFs(); }
 
   window.DJBooth = {
-    _debug: function () { return { ctx: ctx, deckGain: deckGain, beatBus: beatBus, master: master, native: !!native, loopBuf: loopBuf }; },
+    _debug: function () { return { ctx: ctx, deckGain: deckGain, beatBus: beatBus, master: master, live: live, render: renderLoop }; },
     state: function () {
       return { beat: beat && beat.id, current: current && current.id, voices: voices.length, engineReady: engineReady, engineFailed: engineFailed,
         held: held, recording: rec ? rec.phase : null, angle: recordAngle, ctxState: ctx && ctx.state, settings: settings };

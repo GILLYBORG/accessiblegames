@@ -26,7 +26,7 @@ class DeckProcessor extends AudioWorkletProcessor {
     this.motor = false;    // the turntable's motor is on (the record turns at normal speed by itself)
     this.lag = 0;          // how far (in samples) the sound still has to travel to catch up with the finger
     // Beat on the record, nobody touching it: once it runs at exactly normal speed the page plays the
-    // same loop with the browser's own player (cleaner on iPhone) and this one goes quiet but keeps its place.
+    // beat itself, live (clean on iPhone), and this one goes quiet but keeps its place in the loop.
     this.steadyFor = 0;    // samples it has run at normal speed
     this.told = false;     // the page was told where we are
     this.handAt = -1;      // the page's player takes over at this time (audio clock)
@@ -39,6 +39,8 @@ class DeckProcessor extends AudioWorkletProcessor {
       if (m.type === "sound") {
         this.data = m.data; this.moves = null;
         this.pos = m.keep && this.data.length ? this.pos % this.data.length : 0;
+        // the page plays the beat itself from the start: run at normal speed, quietly, and say where we are
+        if (m.quiet) { this.rate = 1; this.own = 0; this.handAt = 0; }
       }
       else if (m.type === "loop") { this.loop = !!m.on; this.motor = !!m.motor; }
       else if (m.type === "motor") { this.motor = !!m.on; }
