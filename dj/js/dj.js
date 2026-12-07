@@ -87,8 +87,9 @@
     for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
     wakeAudio();
     if (ctx.audioWorklet && window.AudioWorkletNode) {
-      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261206a").then(function () {
+      ctx.audioWorklet.addModule("js/deck-worklet.js?v=20261206b").then(function () {
         deck = new AudioWorkletNode(ctx, "dj-deck", { numberOfInputs: 0, outputChannelCount: [1] });
+        deck.port.onmessage = onDeckMessage;
         deck.connect(deckGain);
         engineReady = true;
         putOnRecord(current);
@@ -310,11 +311,15 @@
       var b = beat, voice = current && current.kind === "voice" ? current.data : null;
       renderLoop(b, voice).then(function (data) {
         if (my !== loopToken || beat !== b) return;
+        nativeOff();
+        loopBuf = ctx.createBuffer(1, data.length, ctx.sampleRate);
+        loopBuf.getChannelData(0).set(data);
         send({ type: "loop", on: true, motor: true });
         deck.port.postMessage({ type: "sound", data: data, keep: true }, [data.buffer]);
       }, function () { /* ignore */ });
       return;
     }
+    nativeOff(); loopBuf = null;
     send({ type: "loop", on: false, motor: false });
     var d = soundData(current), padded = new Float32Array(d.length + Math.floor(PAD * ctx.sampleRate));
     padded.set(d);
@@ -353,7 +358,31 @@
   var recordAngle = 0, spinSpeed = 0;     // radians, radians per second (free spinning)
   var held = false, heldBy = null, lastAngle = 0, lastMoveAt = 0, lastT = 0, vel = 0, moved = 0, downAt = 0, sentZero = true;
   var moves = null;                       // the "scratch for me" pattern playing now, in audio clock time
-  function send(msg) { if (deck) deck.port.postMessage(msg); }
+  function send(msg) { if (!deck) return; if (msg.type !== "nudge") nativeOff(); deck.port.postMessage(msg); }
+  /* Beat on the record and nobody touching it: the browser's own looping player plays it (clean sound,
+     the iPhone made the worklet's copy crunchy). The record engine keeps its place, and takes over again
+     the moment a finger, a pattern or Stop needs it. */
+  var loopBuf = null, native = null;
+  function onDeckMessage(e) {
+    var m = e.data;
+    if (!m || m.type !== "steady" || !loopBuf || !beatOnRecord() || !beat || native) return;
+    var sr = ctx.sampleRate, q = 128 / sr;
+    var at = Math.ceil((ctx.currentTime + 0.06) / q) * q; // on a block edge, a little ahead
+    var off = ((m.pos + (at - m.at) * sr) % m.len + m.len) % m.len;
+    var src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = loopBuf; src.loop = true;
+    g.gain.value = 0; g.gain.setValueAtTime(0, ctx.currentTime); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(1, at + 0.01);
+    src.connect(g); g.connect(deckGain);
+    try { src.start(at, off / sr); } catch (err) { return; }
+    native = { src: src, g: g };
+    deck.port.postMessage({ type: "handoff", at: at });
+  }
+  function nativeOff() {
+    if (!native) return;
+    var n = native, t = ctx.currentTime;
+    native = null;
+    try { n.g.gain.cancelScheduledValues(t); n.g.gain.setValueAtTime(n.g.gain.value, t); n.g.gain.linearRampToValueAtTime(0, t + 0.006); n.src.stop(t + 0.03); } catch (err) { /* ignore */ }
+  }
 
   var platter = $("platter");
   // Where a finger is, in the drawing's units (the record's middle is 200,200; its edge is 186 away).
@@ -931,7 +960,7 @@
   if (isStandalone()) { pseudoFs = true; updateFs(); }
 
   window.DJBooth = {
-    _debug: function () { return { ctx: ctx, deckGain: deckGain, beatBus: beatBus, master: master }; },
+    _debug: function () { return { ctx: ctx, deckGain: deckGain, beatBus: beatBus, master: master, native: !!native, loopBuf: loopBuf }; },
     state: function () {
       return { beat: beat && beat.id, current: current && current.id, voices: voices.length, engineReady: engineReady, engineFailed: engineFailed,
         held: held, recording: rec ? rec.phase : null, angle: recordAngle, ctxState: ctx && ctx.state, settings: settings };
