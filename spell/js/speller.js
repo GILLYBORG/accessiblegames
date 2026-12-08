@@ -1,0 +1,454 @@
+/* Smart Speller: a spelling board for switch, blink, sound and touch users.
+   Smart letter order: the board starts with the usual high-frequency alphabet
+   (E T A O I N S H R D L U C M F W Y P V B G K J Q X Z). After each letter it moves the letters
+   that most often come next (after what is already spelled) to the top, so a switch user reaches
+   them in fewer steps. After T H, E comes first. Space comes up when the word is likely finished.
+   The letter statistics are in js/letter-model.js (made from public domain books, see tools/).
+
+   Privacy: everything runs in this page. What is spelled stays in memory only (never saved),
+   and the voice uses only voices on the device (no online voices), so nothing is sent anywhere. */
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var MODEL = window.LETTER_MODEL || {};
+  var FREQ = "ETAOINSHRDLUCMFWYPVBGKJQXZ".split("");
+  var ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  var SPACE = "_";
+
+  /* ---------- Settings (the teacher's choices, kept on this device; the message is never kept) ---------- */
+  var SKEY = "ag-spell-settings";
+  var DEFAULTS = {
+    order: "smart", first: "usual", cols: 6,
+    scanning: false, style: "rows", speed: 2, loops: 2,
+    sayLit: true, sayPick: true, sayWord: true, rate: 0.85,
+    letterCase: "upper", fsTipSeen: false
+  };
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(SKEY) || "{}") || {}; } catch (e) { saved = {}; }
+  var settings = Object.assign({}, DEFAULTS, saved);
+  function setSetting(key, value) {
+    settings[key] = value; saved[key] = value;
+    try { localStorage.setItem(SKEY, JSON.stringify(saved)); } catch (e) { /* private mode */ }
+  }
+  // Link options are for this visit only (not saved).
+  var params = new URLSearchParams(location.search);
+  function linkPick(name, key, allowed) { var v = params.get(name); if (v !== null && allowed.indexOf(v) >= 0) settings[key] = v; }
+  function linkNum(name, key, lo, hi) { var v = Number(params.get(name)); if (params.get(name) !== null && v >= lo && v <= hi) settings[key] = v; }
+  function linkBool(name, key) { var v = params.get(name); if (v !== null) settings[key] = v === "1" || v === "on" || v === "true"; }
+  linkPick("order", "order", ["smart", "freq", "abc"]);
+  linkPick("first", "first", ["usual", "smart"]);
+  linkPick("style", "style", ["rows", "one"]);
+  linkPick("case", "letterCase", ["upper", "lower"]);
+  linkNum("cols", "cols", 3, 9);
+  linkNum("speed", "speed", 0.5, 10);
+  linkNum("loops", "loops", 1, 5);
+  linkBool("scan", "scanning");
+  linkBool("saylit", "sayLit");
+  linkBool("saypick", "sayPick");
+  linkBool("sayword", "sayWord");
+  // The face or sound switch presses Space, so it needs scanning (for this visit only).
+  var faceScan = !!(window.FaceSwitch && FaceSwitch.active());
+  if (faceScan) settings.scanning = true;
+
+  /* ---------- The message (memory only) ---------- */
+  var text = "";
+  var cleared = "";          // what Clear took away, so Delete can bring it back once
+  function currentWord() { var m = /[a-z]*$/.exec(text); return m ? m[0] : ""; }
+
+  /* ---------- Smart letter order ---------- */
+  function parse(s) {
+    var out = {}, re = /([a-z_])(\d+)/g, m;
+    while ((m = re.exec(s || ""))) out[m[1].toUpperCase()] = Number(m[2]) / 1000;
+    return out;
+  }
+  var cache = {};
+  function probs(ctx) { if (!(ctx in cache)) cache[ctx] = MODEL[ctx] ? parse(MODEL[ctx]) : null; return cache[ctx]; }
+  // Letters (and Space) in the order to show them, most likely first.
+  function letterOrder() {
+    var word = currentWord();
+    if (settings.order === "abc") return ABC.concat(word ? [SPACE] : []);
+    if (settings.order === "freq" || (!word && settings.first === "usual")) return FREQ.concat(word ? [SPACE] : []);
+    // Look at the end of the word (up to 3 letters, ^ = start of the word). The longest match
+    // that has data decides; shorter ones only rank, after it, the letters it never saw.
+    var ctx = "^" + word, score = {}, level = 1;
+    for (var k = 3; k >= 1; k--) {
+      if (ctx.length < k) continue;
+      var p = probs(ctx.slice(-k));
+      if (!p) continue;
+      for (var ch in p) if (!(ch in score)) score[ch] = level * (1 + p[ch]);
+      level /= 10;
+    }
+    var list = FREQ.slice();
+    if (word) list.push(SPACE);
+    list.forEach(function (ch, i) { score[ch] = (score[ch] || 0) + (40 - i) * 1e-6; }); // ties: the usual order
+    return list.sort(function (a, b) { return score[b] - score[a]; });
+  }
+
+  /* ---------- Voice (device voices only, so nothing is sent anywhere) ---------- */
+  var synth = window.speechSynthesis || null, voice = null, speechUnlocked = false, lastUtter = null;
+  var GOOD_NAMES = /\b(ava|samantha|allison|susan|zoe|evan|nathan|noelle|joelle|nicky|tom|serena|karen|daniel|kate|moira|tessa|aria|jenny|guy|michelle)\b/i;
+  var NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|organ|pipe organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley)\b/i;
+  function pickVoice() {
+    if (!synth || !synth.getVoices) return;
+    var best = null, bestScore = -1;
+    (synth.getVoices() || []).forEach(function (v) {
+      var lang = (v.lang || "").replace("_", "-").toLowerCase();
+      if (lang.indexOf("en") !== 0 || v.localService === false || NOVELTY.test(v.name || "")) return;
+      var s = 0;
+      if (/premium|enhanced|neural|natural/i.test(v.name)) s += 60;
+      if (GOOD_NAMES.test(v.name)) s += 40;
+      if (/eloquence|espeak|compact/i.test(v.name)) s -= 30;
+      if (lang === "en-ca" || lang === "en-us") s += 10;
+      if (v.default) s += 3;
+      if (s > bestScore) { bestScore = s; best = v; }
+    });
+    voice = best;
+  }
+  if (synth) { pickVoice(); if ("onvoiceschanged" in synth) synth.addEventListener("voiceschanged", pickVoice); }
+  function unlockSpeech() {
+    if (!synth || speechUnlocked) return;
+    speechUnlocked = true;
+    try { var u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); } catch (e) { /* ignore */ }
+  }
+  ["touchend", "click", "keydown"].forEach(function (t) { document.addEventListener(t, unlockSpeech, true); });
+  function say(words, keep) {
+    if (!synth || !words) return;
+    try {
+      if (!keep) synth.cancel();
+      var u = new SpeechSynthesisUtterance(words);
+      if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = "en-CA";
+      u.rate = Number(settings.rate) || 0.85;
+      lastUtter = u; // Safari drops utterances that nothing holds on to
+      synth.speak(u);
+    } catch (e) { /* ignore */ }
+  }
+  // What the voice says for a letter. Most voices say a lone "A" as "uh"; Z is "zed" (Canadian).
+  function spoken(ch) { return ch === SPACE ? "space" : ch === "A" ? "ay" : ch === "Z" ? "zed" : ch; }
+  function announce(t) { var el = $("live"); el.textContent = ""; setTimeout(function () { el.textContent = t; }, 50); }
+
+  /* ---------- Drawing ---------- */
+  var board = $("board"), controls = $("controls");
+  var letterKeys = [], rows = [];
+  function shown(ch) { return settings.letterCase === "lower" ? ch.toLowerCase() : ch; }
+  function renderBoard() {
+    var order = letterOrder(), cols = Number(settings.cols) || 6;
+    board.style.setProperty("--cols", cols);
+    board.innerHTML = ""; letterKeys = []; rows = [];
+    var row = null;
+    order.forEach(function (ch, i) {
+      if (i % cols === 0) { row = document.createElement("div"); row.className = "row"; row.setAttribute("role", "presentation"); board.appendChild(row); rows.push(row); }
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "key" + (i < cols ? " key-top" : "") + (ch === SPACE ? " key-space" : "");
+      b.setAttribute("data-ch", ch);
+      if (ch === SPACE) { b.innerHTML = '<span>Space<span class="sym" aria-hidden="true"></span></span>'; }
+      else { b.textContent = shown(ch); b.setAttribute("aria-label", ch === "Z" ? "Zed" : ch); }
+      row.appendChild(b); letterKeys.push(b);
+    });
+    var rowCount = Math.ceil(order.length / cols);
+    board.style.gridTemplateRows = "repeat(" + rowCount + ", 1fr)";
+  }
+  function renderMessage() {
+    var el = $("message-text"), msg = $("message");
+    var t = settings.letterCase === "lower" ? text : text.toUpperCase();
+    if (t) el.textContent = t;
+    else el.innerHTML = '<span class="hint">Pick letters to spell</span>';
+    msg.classList.toggle("long", text.length > 24 && text.length <= 60);
+    msg.classList.toggle("longer", text.length > 60);
+    msg.scrollTop = msg.scrollHeight;
+    $("delete-label").textContent = !text && cleared ? "Undo clear" : "Delete";
+  }
+  function render() { renderBoard(); renderMessage(); }
+
+  /* ---------- Spelling ---------- */
+  function addLetter(ch) {
+    cleared = "";
+    if (ch === SPACE) {
+      var w = currentWord();
+      if (!w) return;
+      text += " ";
+      if (settings.sayWord) say(w); else if (settings.sayPick) say("space");
+    } else {
+      text += ch.toLowerCase();
+      if (settings.sayPick) say(spoken(ch));
+    }
+    announce(ch === SPACE ? "Space" : ch);
+    render();
+  }
+  function act(what) {
+    if (what === "speak") {
+      say(text.trim() || "Nothing to say yet");
+    } else if (what === "delete") {
+      if (!text && cleared) { text = cleared; cleared = ""; say("Back again"); }
+      else if (text) { text = text.slice(0, -1); say("delete"); }
+      render();
+    } else if (what === "clear") {
+      if (text) { cleared = text; text = ""; say("cleared"); }
+      render();
+    }
+  }
+  function pick(el) {
+    if (!el) return;
+    el.classList.add("picked");
+    if (el.hasAttribute("data-ch")) addLetter(el.getAttribute("data-ch"));
+    else act(el.getAttribute("data-act"));
+  }
+  board.addEventListener("click", function (e) {
+    var k = e.target.closest(".key"); if (!k) return;
+    if (settings.scanning && e.detail > 0 && !faceTap()) { switchPress(); return; } // a tap with scanning on = switch press
+    pick(k); afterPick();
+  });
+  controls.addEventListener("click", function (e) {
+    var k = e.target.closest(".key"); if (!k) return;
+    if (settings.scanning && e.detail > 0 && !faceTap()) { switchPress(); return; }
+    pick(k); afterPick();
+  });
+  function faceTap() { return !!(window.FaceSwitch && FaceSwitch.active()); } // the face switch lets a tap pick the touched key
+
+  /* ---------- Switch scanning ----------
+     Rows: the light goes down the rows (letter rows, then Speak/Delete/Clear). A press opens the row;
+     the light goes along it; a press picks. After `loops` times along the row with no press it goes
+     back to the rows. One: the light goes over every key in turn. After each pick the light starts
+     again at the top, where the most likely letters now are. */
+  var scan = { phase: "row", row: 0, cell: -1, passes: 0, timer: null, hold: false };
+  function groups() { return rows.concat([controls]); }
+  function cellsOf(g) { return Array.prototype.slice.call(g.querySelectorAll(".key")); }
+  function allKeys() { return letterKeys.concat(cellsOf(controls)); }
+  function clearLight() {
+    Array.prototype.forEach.call(document.querySelectorAll(".is-scan, .row-lit"), function (el) { el.classList.remove("is-scan", "row-lit"); });
+  }
+  function litItem() {
+    if (!settings.scanning || scan.cell < 0 && scan.phase !== "row") return null;
+    if (settings.style === "one") return allKeys()[scan.cell] || null;
+    return scan.phase === "row" ? groups()[scan.row] : cellsOf(groups()[scan.row])[scan.cell];
+  }
+  function sayItem(el) {
+    if (!settings.sayLit || !el) return;
+    if (el.classList.contains("row") || el === controls) {
+      var names = cellsOf(el).map(function (k) { return k.hasAttribute("data-ch") ? spoken(k.getAttribute("data-ch")) : k.textContent.trim(); });
+      say(el === controls ? names.join(", ") : names.join(" "));
+    } else say(el.hasAttribute("data-ch") ? spoken(el.getAttribute("data-ch")) : el.textContent.trim());
+  }
+  function paintScan(speak) {
+    clearLight();
+    var el = litItem();
+    if (!el) return;
+    el.classList.add(el.classList.contains("key") ? "is-scan" : "row-lit");
+    if (el.scrollIntoView && el.classList.contains("key")) { try { el.scrollIntoView({ block: "nearest" }); } catch (e) { /* ignore */ } }
+    if (speak !== false) sayItem(el);
+  }
+  function scanSeconds() { return Math.max(0.5, (window.FaceSwitch && FaceSwitch.scanSeconds()) || Number(settings.speed) || 2); }
+  function stopScan() { clearInterval(scan.timer); scan.timer = null; clearLight(); }
+  function restartTimer() { clearInterval(scan.timer); scan.timer = setInterval(tick, scanSeconds() * 1000); }
+  function startScan() {
+    stopScan();
+    root.classList.toggle("is-scanning", !!settings.scanning);
+    if (!settings.scanning || openPanel) return;
+    scan.phase = settings.style === "one" ? "cell" : "row"; scan.row = 0; scan.cell = settings.style === "one" ? 0 : -1; scan.passes = 0;
+    paintScan();
+    restartTimer();
+  }
+  function tick() {
+    if (window.FaceSwitch && FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    if (settings.style === "one") {
+      scan.cell = (scan.cell + 1) % allKeys().length;
+    } else if (scan.phase === "row") {
+      scan.row = (scan.row + 1) % groups().length;
+    } else {
+      var n = cellsOf(groups()[scan.row]).length;
+      scan.cell++;
+      if (scan.cell >= n) {
+        scan.passes++;
+        if (scan.passes >= Number(settings.loops || 2)) { scan.phase = "row"; scan.cell = -1; }
+        else scan.cell = 0;
+      }
+    }
+    paintScan();
+  }
+  function switchPress() {
+    if (!settings.scanning || openPanel) return;
+    if (settings.style !== "one" && scan.phase === "row") {
+      scan.phase = "cell"; scan.cell = 0; scan.passes = 0;
+      paintScan(); restartTimer();
+      return;
+    }
+    var el = litItem();
+    if (!el) return;
+    pick(el);
+    afterPick();
+  }
+  function afterPick() {
+    if (settings.scanning) {
+      // Give the voice a moment before the light moves on; start again at the top row.
+      scan.phase = settings.style === "one" ? "cell" : "row"; scan.row = 0; scan.cell = settings.style === "one" ? 0 : -1; scan.passes = 0;
+      clearInterval(scan.timer);
+      setTimeout(function () { if (!scan.timer && settings.scanning && !openPanel) { paintScan(); restartTimer(); } }, 450);
+      scan.timer = null;
+      clearLight();
+    }
+  }
+  if (window.FaceSwitch) {
+    FaceSwitch.setScanner({
+      items: function () {
+        if (FaceSwitch.mode() !== "step" || !settings.scanning || openPanel) return [];
+        if (settings.style === "one") return allKeys();
+        return scan.phase === "row" ? groups() : cellsOf(groups()[scan.row]);
+      },
+      index: function () { return settings.style === "one" ? scan.cell : scan.phase === "row" ? scan.row : scan.cell; },
+      go: function (i) {
+        if (settings.style === "one" || scan.phase !== "row") scan.cell = i; else scan.row = i;
+        paintScan();
+      },
+      select: function () { switchPress(); },
+      resume: function () { if (settings.scanning && !openPanel) restartTimer(); }
+    });
+    if (FaceSwitch.setListening) FaceSwitch.setListening(function () { return !openPanel && !!settings.scanning; });
+  }
+
+  /* ---------- Keys ---------- */
+  document.addEventListener("keydown", function (e) {
+    if (openPanel) {
+      if (e.key === "Escape") { e.preventDefault(); hidePanel(); }
+      else if (e.key === "Tab") trapTab(e);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape" && pseudoFs) { toggleFullscreen(); return; }
+    var t = e.target, onButton = t && t.closest && t.closest(".bar button, .bar a, .fs-exit");
+    if (settings.scanning && (e.key === " " || e.key === "Enter" || e.key === "Spacebar")) {
+      if (onButton) return;
+      e.preventDefault();
+      if (!e.repeat) switchPress();
+      return;
+    }
+    if (onButton) return;
+    // A keyboard types straight in (handy for testing, and for students who can use one).
+    if (/^[a-zA-Z]$/.test(e.key)) { e.preventDefault(); addLetter(e.key.toUpperCase()); afterPick(); }
+    else if (e.key === " ") { e.preventDefault(); addLetter(SPACE); afterPick(); }
+    else if (e.key === "Backspace") { e.preventDefault(); act("delete"); afterPick(); }
+    else if (e.key === "Enter") { e.preventDefault(); act("speak"); }
+  });
+  // With scanning on, a tap anywhere on the stage (not on a key) is a switch press too.
+  $("stage").addEventListener("click", function (e) {
+    if (!settings.scanning || e.target.closest(".key") || e.detail === 0) return;
+    switchPress();
+  });
+
+  /* ---------- Panels ---------- */
+  var openPanel = null, returnFocus = null;
+  function showPanel(id, opener) {
+    stopScan();
+    openPanel = $(id); returnFocus = opener || document.activeElement;
+    openPanel.hidden = false;
+    $("app").setAttribute("aria-hidden", "true");
+    setTimeout(function () { openPanel.querySelector("h2").focus(); }, 30);
+  }
+  function hidePanel() {
+    if (!openPanel) return;
+    openPanel.hidden = true; openPanel = null;
+    $("app").removeAttribute("aria-hidden");
+    if (returnFocus && returnFocus.focus && !returnFocus.closest("[hidden]")) returnFocus.focus();
+    if (settings.scanning && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    render(); startScan();
+  }
+  function trapTab(e) {
+    var f = Array.prototype.filter.call(openPanel.querySelectorAll("button, input, select, a[href], [tabindex='-1'][id$='-title']"),
+      function (el) { return !el.disabled && !el.closest("[hidden]"); });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+  document.querySelectorAll(".overlay").forEach(function (ov) {
+    ov.addEventListener("click", function (e) { if (e.target.closest("[data-close]") || e.target === ov) hidePanel(); });
+  });
+  $("btn-settings").addEventListener("click", function (e) { showPanel("panel-settings", e.currentTarget); });
+
+  /* ---------- Settings controls ---------- */
+  function sel(id, key) {
+    var el = $(id);
+    el.value = String(settings[key]);
+    if (el.value !== String(settings[key])) { var o = document.createElement("option"); o.value = o.textContent = String(settings[key]); el.appendChild(o); el.value = o.value; }
+    el.addEventListener("change", function () { var v = el.value; setSetting(key, /^[\d.]+$/.test(v) ? Number(v) : v); showGroups(); });
+  }
+  function chk(id, key, after) {
+    var el = $(id);
+    el.checked = !!settings[key];
+    el.addEventListener("change", function () { setSetting(key, el.checked); if (after) after(); });
+  }
+  function showGroups() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-for]"), function (s) { s.hidden = s.getAttribute("data-for") !== settings.order; });
+  }
+  sel("set-order", "order"); sel("set-first", "first"); sel("set-cols", "cols");
+  sel("set-style", "style"); sel("set-speed", "speed"); sel("set-loops", "loops");
+  sel("set-rate", "rate"); sel("set-case", "letterCase");
+  chk("set-scanning", "scanning", paintScanButton);
+  chk("set-say-lit", "sayLit"); chk("set-say-pick", "sayPick"); chk("set-say-word", "sayWord");
+  function paintScanButton() {
+    $("btn-scan").setAttribute("aria-pressed", settings.scanning ? "true" : "false");
+    $("scan-state").textContent = settings.scanning ? "on" : "off";
+    $("set-scanning").checked = !!settings.scanning;
+  }
+  $("btn-scan").addEventListener("click", function (e) {
+    setSetting("scanning", !settings.scanning);
+    paintScanButton();
+    if (e.detail > 0 || settings.scanning) $("btn-scan").blur(); // so Space is the switch, not this button
+    announce(settings.scanning ? "Switch scanning on" : "Switch scanning off");
+    startScan();
+  });
+
+  /* ---------- Full screen ---------- */
+  function isStandalone() {
+    return window.navigator.standalone === true ||
+      (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches));
+  }
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    return !!((root.requestFullscreen || root.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+  }
+  var pseudoFs = false;
+  function fallbackFullscreen() {
+    pseudoFs = true; updateFs();
+    if (!settings.fsTipSeen && !isStandalone()) { setSetting("fsTipSeen", true); showPanel("panel-fullscreen", $("btn-exit-fs")); }
+  }
+  function updateFs() {
+    var on = !!fsElement() || pseudoFs, was = root.classList.contains("is-fullscreen");
+    root.classList.toggle("is-fullscreen", on);
+    $("btn-exit-fs").hidden = !on;
+    $("fullscreen-label").textContent = on ? "Exit full screen" : "Full screen";
+    if (on && !was) { announce("Full screen. To leave, use the Exit full screen button in the top corner."); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+    else if (!on && was) $("btn-fullscreen").focus();
+  }
+  function toggleFullscreen() {
+    if (pseudoFs) { pseudoFs = false; updateFs(); return; }
+    if (fsElement()) { var ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) { var r0 = ex.call(document); if (r0 && r0.catch) r0.catch(function () {}); } return; }
+    if (!fsSupported() || isStandalone()) { fallbackFullscreen(); return; }
+    try { var r = root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen(); if (r && r.catch) r.catch(fallbackFullscreen); }
+    catch (err) { fallbackFullscreen(); }
+  }
+  document.addEventListener("fullscreenchange", updateFs);
+  document.addEventListener("webkitfullscreenchange", updateFs);
+  $("btn-fullscreen").addEventListener("click", toggleFullscreen);
+  $("btn-exit-fs").addEventListener("click", function (e) { e.stopPropagation(); toggleFullscreen(); });
+  Array.prototype.forEach.call(document.querySelectorAll(".bar .btn"), function (b) {
+    b.addEventListener("click", function (e) { if (e.detail > 0 && b.id !== "btn-settings") b.blur(); });
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { stopScan(); if (synth) synth.cancel(); } else startScan();
+  });
+
+  /* ---------- Start ---------- */
+  showGroups();
+  paintScanButton();
+  render();
+  if (isStandalone()) { pseudoFs = true; updateFs(); }
+  startScan();
+
+  window.SmartSpeller = {
+    order: function () { return letterOrder().join(""); },
+    text: function () { return text; },
+    type: function (s) { s.toUpperCase().split("").forEach(function (c) { addLetter(c === " " ? SPACE : c); }); return letterOrder().join(""); },
+    state: function () { return { text: text, scan: Object.assign({}, scan, { timer: !!scan.timer }), settings: settings }; }
+  };
+})();

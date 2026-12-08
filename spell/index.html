@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Speller</title>
+<meta name="description" content="Spell words with a switch, a blink or a tap. The letters you most likely need come first.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261208a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#101a33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Smart Speller">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Smart Speller</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-scan" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>
+        <span>Switch scanning: <span id="scan-state">off</span></span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- What has been spelled. Kept in memory only: it is gone after a refresh. -->
+    <div class="message" id="message" role="textbox" aria-readonly="true" aria-label="Your message" aria-multiline="true"><span id="message-text"></span><span class="caret" aria-hidden="true"></span></div>
+    <div class="board" id="board" role="group" aria-label="Letters, most likely first"></div>
+    <div class="controls" id="controls" role="group" aria-label="Message buttons">
+      <button type="button" class="key key-tool" data-act="speak">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span>Speak</span>
+      </button>
+      <button type="button" class="key key-tool" data-act="delete">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 9l5 6M17 9l-5 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span id="delete-label">Delete</span>
+      </button>
+      <button type="button" class="key key-tool" data-act="clear">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Clear</span>
+      </button>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="set-order-title">
+        <h3 id="set-order-title">Letter order</h3>
+        <div class="field">
+          <label for="set-order">Order of the letters</label>
+          <select id="set-order" aria-describedby="order-desc">
+            <option value="smart">Smart: the likely next letters come first</option>
+            <option value="freq">Always the same: E T A O I N S H R D L ...</option>
+            <option value="abc">Always the same: A B C D E ...</option>
+          </select>
+        </div>
+        <p class="help" id="order-desc">Smart: after each letter the board moves the letters that most often come next to the top. After T H, the E comes first. Space comes up when a word is likely finished. Link: ?order=smart, freq or abc</p>
+        <div class="field" data-for="smart">
+          <label for="set-first">First letter of each word</label>
+          <select id="set-first" aria-describedby="first-desc">
+            <option value="usual">Same every time: E T A O I N S H R D L ...</option>
+            <option value="smart">Smart: letters that often start words (T A I H S W ...)</option>
+          </select>
+        </div>
+        <p class="help" data-for="smart" id="first-desc">Link: ?first=usual or smart</p>
+        <div class="field">
+          <label for="set-cols">Letters in a row</label>
+          <select id="set-cols">
+            <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+            <option value="7">7</option><option value="9">9</option>
+          </select>
+        </div>
+        <p class="help">Fewer letters in a row make the top row (the most likely letters) quicker to scan. Link: ?cols=5</p>
+      </section>
+
+      <section aria-labelledby="set-scan-title">
+        <h3 id="set-scan-title">Switch scanning</h3>
+        <label class="toggle" for="set-scanning">
+          <input type="checkbox" id="set-scanning">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Switch scanning</span>
+        </label>
+        <p class="help">The light moves by itself. A switch, Space, Enter or a tap anywhere picks what is lit. After each letter the light starts again at the top row. Link: ?scan=1</p>
+        <div class="field">
+          <label for="set-style">How the light moves</label>
+          <select id="set-style">
+            <option value="rows">Rows, then the letters in the row</option>
+            <option value="one">One letter at a time</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-speed">The light moves every</label>
+          <select id="set-speed">
+            <option value="1">1 second</option><option value="1.5">1.5 seconds</option><option value="2">2 seconds</option>
+            <option value="2.5">2.5 seconds</option><option value="3">3 seconds</option><option value="4">4 seconds</option><option value="5">5 seconds</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-loops">Go back to the rows after</label>
+          <select id="set-loops">
+            <option value="1">1 time across the row</option><option value="2">2 times across the row</option><option value="3">3 times across the row</option>
+          </select>
+        </div>
+        <p class="help">Links: ?style=rows or one, ?speed=2, ?loops=2</p>
+      </section>
+
+      <section aria-labelledby="set-voice-title">
+        <h3 id="set-voice-title">Voice</h3>
+        <label class="toggle" for="set-say-lit">
+          <input type="checkbox" id="set-say-lit">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say each letter or row as it lights up (for students who listen)</span>
+        </label>
+        <label class="toggle" for="set-say-pick">
+          <input type="checkbox" id="set-say-pick">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say the letter when it is picked</span>
+        </label>
+        <label class="toggle" for="set-say-word">
+          <input type="checkbox" id="set-say-word">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say the word after Space</span>
+        </label>
+        <div class="field">
+          <label for="set-rate">Voice speed</label>
+          <select id="set-rate">
+            <option value="0.7">Slow</option><option value="0.85">A little slow</option><option value="1">Normal</option><option value="1.15">Quick</option>
+          </select>
+        </div>
+        <p class="help">Links: ?saylit=0 or 1, ?saypick=0, ?sayword=0</p>
+      </section>
+
+      <section aria-labelledby="set-look-title">
+        <h3 id="set-look-title">Look</h3>
+        <div class="field">
+          <label for="set-case">Letters</label>
+          <select id="set-case">
+            <option value="upper">CAPITALS</option>
+            <option value="lower">lower case</option>
+          </select>
+        </div>
+        <p class="help">Link: ?case=lower</p>
+      </section>
+
+      <section aria-labelledby="set-private-title">
+        <h3 id="set-private-title">Privacy</h3>
+        <p class="help">Everything works inside this browser, even with no internet. Nothing that is spelled is saved or sent anywhere, and it is gone when the page is refreshed or closed. The voice uses only voices on this device.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add the page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="js/letter-model.js?v=20261208a"></script>
+<script src="js/speller.js?v=20261208a"></script>
+</body>
+</html>
