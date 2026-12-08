@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Switch Video</title>
+<meta name="description" content="Cause and effect with YouTube videos. A teacher picks a video. Each switch press plays it for a few seconds, then it stops and waits for the next press.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
+<!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261201c">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Switch Video">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Switch Video</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-change" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
+        <span>Change video</span>
+      </button>
+      <button type="button" class="btn btn-scan" id="btn-scan" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/></svg>
+        <span>Switch scanning: <span id="scan-state">Off</span></span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- Teacher: pick a video -->
+    <section class="picker" id="picker" aria-labelledby="picker-title">
+      <div class="picker-inner">
+        <h2 id="picker-title" tabindex="-1">Pick a video</h2>
+        <p class="lead">Paste a link, or pick a video below. Then each press of the switch plays it for a few seconds, and it stops and waits for the next press. Change how long it plays in <strong>Settings</strong>.</p>
+
+        <form class="row-form" id="form-link">
+          <label for="link-box">Paste a YouTube link</label>
+          <div class="row">
+            <input type="text" id="link-box" spellcheck="false" autocapitalize="off" autocomplete="off" inputmode="url" placeholder="https://www.youtube.com/watch?v=...">
+            <button type="submit" class="btn btn-primary"><span>Use this video</span></button>
+          </div>
+          <p class="help error" id="link-error" role="alert"></p>
+          <p class="help">On YouTube, open the video, tap <strong>Share</strong>, then <strong>Copy link</strong>, and paste it here. <a href="https://www.youtube.com/" target="_blank" rel="noopener" id="link-youtube">Open YouTube in a new tab</a></p>
+        </form>
+
+        <!-- The video sections (like Read Alouds) come from js/config.js -->
+        <div class="ready" id="ready"></div>
+
+        <div class="recent" id="recent" hidden>
+          <h3 id="recent-title">Videos used on this device</h3>
+          <ul class="video-grid" id="recent-list" aria-labelledby="recent-title"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Student: press to play -->
+    <section class="watch" id="watch" hidden aria-label="Video">
+      <div class="player-box" id="player-box">
+        <div id="yt"></div>
+      </div>
+      <button type="button" class="press" id="press" aria-label="Press to play the video">
+        <span class="press-badge" id="press-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+          <span id="press-word">Press</span>
+        </span>
+        <span class="time-left" id="time-left" aria-hidden="true"><span id="time-fill"></span></span>
+      </button>
+      <div class="notice" id="notice" role="alert" hidden>
+        <p id="notice-text"></p>
+        <button type="button" class="btn btn-primary" id="notice-btn" hidden>Change video</button>
+      </div>
+    </section>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="press-title">
+        <h3 id="press-title">Each press</h3>
+        <div class="field">
+          <label for="set-play">Play for</label>
+          <select id="set-play">
+            <option value="2">2 seconds</option>
+            <option value="3">3 seconds</option>
+            <option value="5">5 seconds</option>
+            <option value="8">8 seconds</option>
+            <option value="10">10 seconds</option>
+            <option value="15">15 seconds</option>
+            <option value="20">20 seconds</option>
+            <option value="30">30 seconds</option>
+            <option value="45">45 seconds</option>
+            <option value="60">1 minute</option>
+            <option value="120">2 minutes</option>
+            <option value="0">Until the video ends</option>
+          </select>
+        </div>
+        <p class="help">After this time the video stops and waits for the next press. Time spent loading does not count.</p>
+        <div class="field">
+          <label for="set-delay">Wait after the press before it plays</label>
+          <select id="set-delay">
+            <option value="0">No wait</option>
+            <option value="0.5">Half a second</option>
+            <option value="1">1 second</option>
+            <option value="2">2 seconds</option>
+            <option value="3">3 seconds</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-rest">After it stops, the switch works again after</label>
+          <select id="set-rest">
+            <option value="0">Straight away</option>
+            <option value="1">1 second</option>
+            <option value="2">2 seconds</option>
+            <option value="3">3 seconds</option>
+            <option value="5">5 seconds</option>
+            <option value="10">10 seconds</option>
+          </select>
+        </div>
+        <p class="help">A short rest stops the video starting again by accident, and gives time to notice that it stopped.</p>
+        <div class="field">
+          <label for="set-during">A press while the video is playing</label>
+          <select id="set-during">
+            <option value="ignore">Does nothing</option>
+            <option value="more">Starts the time again (plays longer)</option>
+            <option value="stop">Stops the video</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-fade">
+          <input type="checkbox" id="set-fade">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Fade the sound out when it stops</span>
+        </label>
+      </section>
+
+      <section aria-labelledby="video-title">
+        <h3 id="video-title">The video</h3>
+        <div class="field">
+          <label for="set-start">Start the video at (minutes:seconds)</label>
+          <input type="text" id="set-start" inputmode="numeric" autocomplete="off" placeholder="0:00" aria-describedby="start-desc">
+        </div>
+        <p class="help" id="start-desc">Skips a long introduction. Used for this video only.</p>
+        <div class="field">
+          <label for="set-end">When the video ends</label>
+          <select id="set-end">
+            <option value="loop">Start again from the beginning</option>
+            <option value="stop">Stop and wait at the beginning</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-volume">Volume: <span id="volume-out"></span></label>
+          <input type="range" id="set-volume" min="10" max="100" step="10">
+        </div>
+      </section>
+
+      <section aria-labelledby="wait-title">
+        <h3 id="wait-title">While it waits for a press</h3>
+        <div class="field">
+          <label for="set-dim">The video picture</label>
+          <select id="set-dim">
+            <option value="none">Stays bright</option>
+            <option value="dim">Goes dim</option>
+            <option value="dark">Goes dark</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-badge">
+          <input type="checkbox" id="set-badge">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show a big "Press" sign</span>
+        </label>
+        <label class="toggle" for="set-bar">
+          <input type="checkbox" id="set-bar">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show the time left while it plays</span>
+        </label>
+        <label class="toggle" for="set-say">
+          <input type="checkbox" id="set-say" aria-describedby="say-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say "Press again" when it stops</span>
+        </label>
+        <p class="help" id="say-desc">Uses the device's voice. Helpful for students who cannot see that the video stopped.</p>
+      </section>
+
+      <section aria-labelledby="share-title" id="share-section" hidden>
+        <h3 id="share-title">Link to this video</h3>
+        <p class="help">Opens straight to this video with these timings, on any device. Good for a lesson plan or another classroom.</p>
+        <div class="row">
+          <input type="text" id="share-link" readonly aria-label="Link to this video">
+          <button type="button" class="btn" id="btn-copy">Copy</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="scan-title">
+        <h3 id="scan-title">Picking a video with a switch</h3>
+        <label class="toggle" for="set-scan">
+          <input type="checkbox" id="set-scan" aria-describedby="scan-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Light up the videos one at a time (switch scanning)</span>
+        </label>
+        <p class="help" id="scan-desc">On the video list, any key or switch picks the video that is lit up. The Tab key stops it.</p>
+        <div class="field">
+          <label for="set-scan-speed">Time on each video</label>
+          <select id="set-scan-speed">
+            <option value="1.5">1.5 seconds</option>
+            <option value="2">2 seconds</option>
+            <option value="3">3 seconds</option>
+            <option value="5">5 seconds</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-scan-talk">
+          <input type="checkbox" id="set-scan-talk">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Read each video's name aloud while scanning</span>
+        </label>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add the page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="js/config.js?v=20261201d"></script>
+<script src="js/video.js?v=20261203c"></script>
+</body>
+</html>

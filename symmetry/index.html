@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Symmetry Painter</title>
+<meta name="description" content="Paint on one side and watch the mirror paint the other side. One, two or four lines of symmetry.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
+<!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261206a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14182a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Symmetry">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Symmetry Painter</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-save">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Save picture</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- The paper. The mirror lines and the switch grid sit on top of it. -->
+    <div class="paper-wrap" id="paper-wrap">
+      <div class="paper" id="paper" tabindex="0" role="img"
+           aria-label="Painting paper. Draw with a finger or the mouse. With a keyboard: arrow keys move the brush, hold Space to paint, Enter to stamp or to put the brush down and lift it."
+           aria-describedby="mirror-now">
+        <canvas id="paint" aria-hidden="true"></canvas>
+        <canvas id="guide" aria-hidden="true"></canvas>
+        <div class="grid" id="grid" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <!-- The paint box -->
+    <section class="box" id="box" aria-label="Paint box">
+      <div class="group" id="group-mirror">
+        <h2 id="mirror-title">Mirror lines</h2>
+        <div class="tiles tiles-mirror" id="mirrors" role="group" aria-labelledby="mirror-title"></div>
+        <p class="now" id="mirror-now"></p>
+      </div>
+      <div class="group group-colour">
+        <h2 id="colour-title">Colour</h2>
+        <div class="tiles tiles-colour" id="colours" role="group" aria-labelledby="colour-title"></div>
+      </div>
+      <div class="group">
+        <h2 id="tool-title">Paint with</h2>
+        <div class="tiles tiles-tool" id="tools" role="group" aria-labelledby="tool-title"></div>
+      </div>
+      <div class="group">
+        <h2 id="size-title">Size</h2>
+        <div class="tiles tiles-size" id="sizes" role="group" aria-labelledby="size-title"></div>
+      </div>
+      <div class="group group-do">
+        <button type="button" class="tile tile-do" id="btn-paint-grid" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Paint on the picture</span>
+        </button>
+        <button type="button" class="tile tile-do" id="btn-scan-back" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 6 4 12l6 6M4.5 12H20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="scan-back-label">Back</span>
+        </button>
+        <button type="button" class="tile tile-do" id="btn-undo">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 7 4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Undo</span>
+        </button>
+        <button type="button" class="tile tile-do" id="btn-clear">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Clear</span>
+        </button>
+      </div>
+      <p class="scan-hint" id="scan-hint" hidden>Press your switch to pick the lit button.</p>
+    </section>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-clear" role="dialog" aria-modal="true" aria-labelledby="clear-title" hidden>
+  <div class="panel panel-small">
+    <div class="panel-body">
+      <h2 id="clear-title" tabindex="-1">Clear the picture?</h2>
+      <p class="help">Undo can bring it back.</p>
+      <div class="row">
+        <button type="button" class="btn btn-big btn-primary" id="btn-clear-yes">Yes, clear it</button>
+        <button type="button" class="btn btn-big" data-close>Keep it</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="set-mirror-title">
+        <h3 id="set-mirror-title">Mirror</h3>
+        <label class="toggle" for="set-mirror-choice">
+          <input type="checkbox" id="set-mirror-choice">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Students can change the mirror lines</span>
+        </label>
+        <p class="help">Off: the mirror buttons are hidden and the picture keeps the lines you pick here. Link: ?mirror=v (one up-and-down line), h, both, eight or off</p>
+        <div class="field">
+          <label for="set-mirror">Mirror lines</label>
+          <select id="set-mirror"></select>
+        </div>
+        <label class="toggle" for="set-lines">
+          <input type="checkbox" id="set-lines">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show the mirror lines</span>
+        </label>
+        <label class="toggle" for="set-oneside">
+          <input type="checkbox" id="set-oneside" aria-describedby="oneside-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Paint on one side only</span>
+        </label>
+        <p class="help" id="oneside-desc">The mirror side is shaded and painting there does nothing, so the student paints one half and the mirror makes the other. Link: ?side=1</p>
+        <label class="toggle" for="set-ghost">
+          <input type="checkbox" id="set-ghost">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show where the mirror brushes are</span>
+        </label>
+      </section>
+
+      <section aria-labelledby="set-look-title">
+        <h3 id="set-look-title">Seeing</h3>
+        <label class="toggle" for="set-contrast">
+          <input type="checkbox" id="set-contrast" aria-describedby="contrast-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">High contrast</span>
+        </label>
+        <p class="help" id="contrast-desc">Black paper, thick yellow mirror lines and bright paints. Link: ?contrast=1</p>
+        <label class="toggle" for="set-sound">
+          <input type="checkbox" id="set-sound" aria-describedby="sound-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Painting sounds</span>
+        </label>
+        <p class="help" id="sound-desc">A soft tone while painting: higher near the top, and in the left or right ear for each side. A pop for each stamp.</p>
+      </section>
+
+      <section aria-labelledby="set-switch-title">
+        <h3 id="set-switch-title">Switch scanning</h3>
+        <label class="toggle" for="set-scan">
+          <input type="checkbox" id="set-scan" aria-describedby="scan-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Switch scanning</span>
+        </label>
+        <p class="help" id="scan-desc">The paint box buttons light up one at a time; a switch press (Space or Enter) picks the lit one. "Paint on the picture" lights up rows of the picture, then spots in the row: a press paints there and the mirror copies it. Link: ?scan=1&amp;speed=2</p>
+        <div class="field">
+          <label for="set-speed">The light moves every</label>
+          <select id="set-speed">
+            <option value="1">1 second</option>
+            <option value="1.5">1.5 seconds</option>
+            <option value="2">2 seconds</option>
+            <option value="3">3 seconds</option>
+            <option value="4">4 seconds</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-grid">Spots on the picture (switch)</label>
+          <select id="set-grid">
+            <option value="4">Few, big spots (4 across)</option>
+            <option value="6">Some (6 across)</option>
+            <option value="8">Many, small spots (8 across)</option>
+          </select>
+        </div>
+      </section>
+
+      <section aria-labelledby="set-privacy-title">
+        <h3 id="set-privacy-title">Pictures</h3>
+        <p class="help">Paintings stay on this page only. Nothing is uploaded or saved, and the picture is gone after a refresh, unless you press Save picture. Only these settings are kept on the device.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add the page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="js/painter.js?v=20261206a"></script>
+</body>
+</html>

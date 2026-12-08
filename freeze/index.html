@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Freeze Dance</title>
+<meta name="description" content="Dance while the music plays. When it stops: FREEZE!">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261206a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#12082e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Freeze Dance">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Freeze Dance</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-stop" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+        <span>Stop</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- slow floating shapes while dancing (not in calm mode) -->
+    <div class="shapes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <!-- snowflakes while frozen -->
+    <div class="flakes" aria-hidden="true">
+      <svg viewBox="-12 -12 24 24"><use href="#flake"/></svg><svg viewBox="-12 -12 24 24"><use href="#flake"/></svg>
+      <svg viewBox="-12 -12 24 24"><use href="#flake"/></svg><svg viewBox="-12 -12 24 24"><use href="#flake"/></svg>
+      <svg viewBox="-12 -12 24 24"><use href="#flake"/></svg><svg viewBox="-12 -12 24 24"><use href="#flake"/></svg>
+    </div>
+
+    <div class="scene">
+      <div class="dancer-box">
+        <svg class="dancer" id="dancer" viewBox="0 -44 200 316" aria-hidden="true">
+          <defs>
+            <g id="flake" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M0-10V10M-8.7-5 8.7 5M-8.7 5 8.7-5M0-10-3-13M0-10 3-13M0 10-3 13M0 10 3 13"/>
+            </g>
+          </defs>
+          <g class="d-all">
+            <g class="d-body">
+              <g transform="translate(88 168)"><g class="leg-l"><path d="M0 0 L-14 70 L-30 72" class="limb"/></g></g>
+              <g transform="translate(112 168)"><g class="leg-r"><path d="M0 0 L14 70 L30 72" class="limb"/></g></g>
+              <rect x="62" y="96" width="76" height="82" rx="34" class="torso"/>
+              <g transform="translate(70 112)"><g class="arm-l"><path d="M0 0 L-34 30 L-42 52" class="limb"/><circle cx="-42" cy="56" r="9" class="hand"/></g></g>
+              <g transform="translate(130 112)"><g class="arm-r"><path d="M0 0 L34 30 L42 52" class="limb"/><circle cx="42" cy="56" r="9" class="hand"/></g></g>
+              <g transform="translate(100 96)"><g class="head">
+                <circle cx="0" cy="-42" r="38" class="face"/>
+                <circle cx="-13" cy="-48" r="6" class="eye"/><circle cx="13" cy="-48" r="6" class="eye"/>
+                <path d="M-15 -30 Q0 -14 15 -30" class="mouth"/>
+              </g></g>
+            </g>
+          </g>
+          <!-- the ice block, shown when frozen -->
+          <g class="ice">
+            <rect x="4" y="-40" width="192" height="310" rx="22" class="ice-block"/>
+            <path d="M28 -12 L60 -22 M26 6 L42 0 M160 230 L176 214 M150 246 L172 226" class="ice-shine"/>
+          </g>
+        </svg>
+      </div>
+      <div class="words">
+        <p class="word" id="word">Freeze Dance</p>
+        <p class="sub" id="sub">Dance when the music plays. When it stops, FREEZE!</p>
+        <div class="thaw" id="thaw" hidden aria-hidden="true"><span id="thaw-fill"></span></div>
+        <button type="button" class="big" id="btn-big">
+          <svg class="ic-play" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+          <svg class="ic-flake" aria-hidden="true" viewBox="-12 -12 24 24"><use href="#flake"/></svg>
+          <span id="big-label">Start the music</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="assertive" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="set-who-title">
+        <h3 id="set-who-title">Who stops the music</h3>
+        <div class="field">
+          <label for="set-mode">The music stops</label>
+          <select id="set-mode" aria-describedby="mode-desc">
+            <option value="random">By itself, at a surprise moment</option>
+            <option value="dj">When someone presses: be the DJ</option>
+          </select>
+        </div>
+        <p class="help" id="mode-desc">Be the DJ: each press of a switch, Space, Enter or the big button stops the music (FREEZE) or starts it again. A switch user can be the DJ for the whole class. Link: ?mode=dj</p>
+      </section>
+
+      <section aria-labelledby="set-time-title" data-for="random">
+        <h3 id="set-time-title">Surprise timing</h3>
+        <div class="field">
+          <label for="set-min">Dance for at least</label>
+          <select id="set-min">
+            <option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option>
+            <option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-max">Dance for at most</label>
+          <select id="set-max">
+            <option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option>
+            <option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-hold">Freeze for</label>
+          <select id="set-hold">
+            <option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option>
+            <option value="10">10 seconds</option><option value="press">Until someone presses</option>
+          </select>
+        </div>
+        <p class="help">Links: ?min=5&amp;max=15&amp;hold=5 (or hold=press)</p>
+      </section>
+
+      <section aria-labelledby="set-music-title">
+        <h3 id="set-music-title">Music</h3>
+        <div class="field">
+          <label for="set-tune">Tune</label>
+          <select id="set-tune"></select>
+        </div>
+        <div class="field">
+          <label for="set-tempo">Speed</label>
+          <select id="set-tempo">
+            <option value="0.85">Slower</option>
+            <option value="1">Normal</option>
+            <option value="1.12">Faster</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-vol">Music volume: <span id="vol-out"></span></label>
+          <input type="range" id="set-vol" min="10" max="100" step="10">
+        </div>
+      </section>
+
+      <section aria-labelledby="set-show-title">
+        <h3 id="set-show-title">Screen and voice</h3>
+        <div class="field">
+          <label for="set-moves">Dance moves to copy</label>
+          <select id="set-moves" aria-describedby="moves-desc">
+            <option value="stand">Standing moves (jump, stomp, spin and more)</option>
+            <option value="sit">Moves you can do sitting (arms, hands, head)</option>
+            <option value="off">No moves, just "Dance!"</option>
+          </select>
+        </div>
+        <p class="help" id="moves-desc">The dancer shows a move and its name. It changes every few seconds. Link: ?moves=sit</p>
+        <label class="toggle" for="set-speak">
+          <input type="checkbox" id="set-speak">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say "Freeze!" and "Dance!" out loud</span>
+        </label>
+        <label class="toggle" for="set-say-moves">
+          <input type="checkbox" id="set-say-moves">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say the dance moves out loud too</span>
+        </label>
+        <label class="toggle" for="set-calm">
+          <input type="checkbox" id="set-calm" aria-describedby="calm-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Calm</span>
+        </label>
+        <p class="help" id="calm-desc">Softer colours, no floating shapes, slower moves, a gentle freeze sound and quieter music. Link: ?calm=1</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add the page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="js/tunes.js?v=20261206a"></script>
+<script src="js/freeze.js?v=20261206a"></script>
+</body>
+</html>

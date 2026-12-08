@@ -1,0 +1,140 @@
+/*
+ * PIZZA AND CAKE KITCHEN - things you can change. This is the only file you need to edit.
+ *
+ * Students choose a pizza or a cake, then add sauce, cheese, frosting, sprinkles
+ * and toppings. In "Follow a recipe" mode a recipe card says what to add
+ * ("3 mushrooms") for counting and following directions.
+ *
+ * PICTURES (PNGs with a see-through background). To use your own pictures, save
+ * them over the placeholder files with the SAME names, or change the paths below.
+ *   base      - 1000 x 1000. The plain pizza crust or cake, in the middle of the picture.
+ *   spreads   - 1000 x 1000, drawn exactly where they sit on the base (same size and
+ *               position as the base picture), so they line up when placed on top.
+ *               Sauce, cheese, frosting, sprinkles.
+ *   toppings  - 400 x 400, one item per file, in the middle of the picture.
+ *               Students can add as many as they like.
+ *
+ * For each base:
+ *   area   - where toppings can go, in percent of the base picture: x and y are
+ *            the middle, rx and ry how far out from the middle (a circle or oval).
+ *   size   - (on a topping) how wide it is on the base, in percent of the base
+ *            picture. Optional; "toppingSize" is used when it is missing.
+ *   spin   - (on a topping) false keeps it upright (candles). Otherwise each one
+ *            is turned a little, so they look scattered.
+ *   stand  - (on a topping) true: the spot is the bottom of the picture, so it
+ *            stands up on the cake (candles). Otherwise the spot is its middle.
+ *   depth  - (on a base) true for a picture seen from the side a little (the cake):
+ *            toppings further back are drawn behind the ones in front.
+ *   group  - (on a spread) spreads in the same group replace each other
+ *            (tomato sauce or pesto). Groups are drawn in the order they are listed.
+ *   plural - the name for more than one ("tomatoes").
+ */
+window.GAME_CONFIG = {
+  title: "Pizza and Cake Kitchen",
+
+  // Change this (for example to today's date) after saving new pictures, so
+  // iPads and Chromebooks show the new pictures instead of old saved copies.
+  imageVersion: "20261203c",
+
+  bases: [
+    {
+      id: "pizza",
+      name: "pizza",
+      picture: "images/pizza/pizza-base.png",
+      area: { x: 50, y: 50, rx: 36, ry: 36 },
+      toppingSize: 14,
+      // "Bake" at the end: the pizza slides into this oven (Teacher setup can turn it off).
+      // opening: where the pizza goes in the oven picture, in percent: x and y are
+      // the middle of the opening, w is how wide the pizza is in there.
+      // fire: where the fire is in the oven picture (it flickers and sparks rise).
+      // Take it out for no fire animation.
+      oven: { picture: "images/pizza/oven.png", opening: { x: 50, y: 73, w: 44 }, fire: { x: 50, y: 64, w: 40 } },
+      groups: ["sauce", "cheese"],
+      spreads: [
+        { id: "tomato-sauce", name: "tomato sauce", group: "sauce", picture: "images/pizza/tomato-sauce.png" },
+        { id: "pesto-sauce", name: "pesto sauce", group: "sauce", picture: "images/pizza/pesto-sauce.png" },
+        { id: "cheese", name: "cheese", group: "cheese", picture: "images/pizza/cheese.png" }
+      ],
+      toppings: [
+        { id: "pepperoni", name: "pepperoni", plural: "pepperoni slices", picture: "images/pizza/pepperoni.png" },
+        { id: "mushroom", name: "mushroom", plural: "mushrooms", picture: "images/pizza/mushroom.png" },
+        { id: "green-pepper", name: "green pepper", plural: "green peppers", picture: "images/pizza/green-pepper.png" },
+        { id: "olive", name: "olive", plural: "olives", picture: "images/pizza/olive.png", size: 10 },
+        { id: "pineapple", name: "pineapple", plural: "pineapple pieces", picture: "images/pizza/pineapple.png", size: 11 },
+        { id: "tomato", name: "tomato", plural: "tomatoes", picture: "images/pizza/tomato.png" },
+        { id: "basil", name: "basil leaf", plural: "basil leaves", picture: "images/pizza/basil.png", size: 11 },
+        { id: "anchovy", name: "anchovy", plural: "anchovies", picture: "images/pizza/anchovy.png", size: 16 }
+      ]
+    },
+    {
+      id: "cake",
+      name: "cake",
+      picture: "images/cake/cake-base.png",
+      // The cake is seen from a little above, so the top is an oval.
+      area: { x: 50, y: 40, rx: 37, ry: 17 },
+      depth: true,
+      toppingSize: 11,
+      groups: ["frosting", "sprinkles"],
+      spreads: [
+        { id: "chocolate-frosting", name: "chocolate frosting", group: "frosting", picture: "images/cake/chocolate-frosting.png" },
+        { id: "vanilla-frosting", name: "vanilla frosting", group: "frosting", picture: "images/cake/vanilla-frosting.png" },
+        { id: "strawberry-frosting", name: "pink frosting", group: "frosting", picture: "images/cake/strawberry-frosting.png" },
+        { id: "rainbow-sprinkles", name: "rainbow sprinkles", group: "sprinkles", picture: "images/cake/rainbow-sprinkles.png" },
+        { id: "chocolate-sprinkles", name: "chocolate sprinkles", group: "sprinkles", picture: "images/cake/chocolate-sprinkles.png" }
+      ],
+      toppings: [
+        { id: "strawberry", name: "strawberry", plural: "strawberries", picture: "images/cake/strawberry.png" },
+        { id: "cherry", name: "cherry", plural: "cherries", picture: "images/cake/cherry.png", size: 11 },
+        { id: "blueberry", name: "blueberry", plural: "blueberries", picture: "images/cake/blueberry.png", size: 8 },
+        { id: "candle", name: "candle", plural: "candles", picture: "images/cake/candle.png", size: 15, spin: false, stand: true },
+        { id: "star-candy", name: "star", plural: "stars", picture: "images/cake/star-candy.png", size: 10 },
+        { id: "heart-candy", name: "heart", plural: "hearts", picture: "images/cake/heart-candy.png", size: 10 },
+        { id: "chocolate-chip", name: "chocolate chip", plural: "chocolate chips", picture: "images/cake/chocolate-chip.png", size: 8 }
+      ]
+    }
+  ],
+
+  // The most toppings on one pizza or cake.
+  maxToppings: 60,
+
+  // What the computer voice says. {base} is pizza or cake, {item} a topping or spread,
+  // {count} a number, {things} the topping name to match the number ("3 mushrooms").
+  phrases: {
+    choose: "What do you want to make?",
+    startFree: "Let's make a {base}! Choose what to put on it.",
+    startRecipe: "Let's make a {base}! Follow the recipe card.",
+    pickTopping: "{item}. Now tap the {base} to put it on.",
+    added: "{count} {things}.",
+    spread: "{item}!",
+    good: ["Yum!", "Looks tasty!", "Great job!", "Nice!"],
+    notOnRecipe: "The recipe doesn't have {item}. Let's look at the recipe card.",
+    enough: "That's {count} {things}. That's all the recipe needs!",
+    lineDone: "That's {count} {things}. Just right!",
+    finishFree: "What a great {base}!",
+    finishRecipe: "You followed the recipe! Order up!"
+  },
+  voiceRate: 0.9,
+
+  // Starting choices for Teacher setup (a setup link or a saved setup wins).
+  startSetup: {
+    base: "choose",       // "choose" lets students pick, or "pizza" / "cake"
+    mode: "free",         // "free": make anything. "recipe": follow a recipe card
+    maxCount: 5,          // recipe numbers go up to this (3, 5 or 10)
+    kinds: 2,             // how many different toppings on a recipe (1 to 3)
+    bake: true,           // bake the pizza in the oven at the end (bases with an oven)
+    spreads: true,        // recipes also ask for sauce and cheese, or frosting
+    place: "tap"          // "tap": tap a topping, then tap where it goes (or drag it)
+                          // "auto": tap a topping and it goes on by itself
+  },
+
+  // Starting choices for Settings. Each device remembers its own changes.
+  defaults: {
+    voice: true,
+    volume: 90,
+    sounds: true,
+    animation: true,
+    highContrast: false,
+    scanning: false,
+    scanSeconds: 2
+  }
+};

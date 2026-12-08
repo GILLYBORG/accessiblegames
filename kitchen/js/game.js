@@ -1,0 +1,1857 @@
+/*
+ * Pizza and Cake Kitchen - game logic.
+ * You should not need to edit this file. Change pictures, names and words in
+ * js/config.js.
+ *
+ * Ways to play, which all do the same thing:
+ *   - Tap a topping, then tap the pizza or cake where it should go. The topping
+ *     stays chosen, so more taps add more. (VoiceOver, ChromeVox and keyboard:
+ *     Enter or Space on the topping, then on the pizza; it finds a free spot.)
+ *   - Drag a topping onto the pizza or cake.
+ *   - Teacher setup "by itself": tap a topping and it goes on.
+ *   - Switch scanning (Settings): the buttons light up one at a time; a switch
+ *     press chooses the lit-up one, and toppings go on by themselves.
+ * Sauce, cheese, frosting and sprinkles always go on with one tap.
+ * Moving toppings that are on: drag one to a new spot (drag it off to take it
+ * off), or tap it and then tap a new spot. The Move button gives arrow buttons,
+ * Next, Take off and Done, for keyboard, screen reader and switch users.
+ * Recipe mode: a recipe card says what to add. Things not on the recipe, or more
+ * than it needs, kindly do not go on.
+ */
+(function () {
+  "use strict";
+
+  /* ---------- Config ---------- */
+  var userCfg = window.GAME_CONFIG || {};
+  var cfg = {
+    title: userCfg.title || "Pizza and Cake Kitchen",
+    bases: (userCfg.bases || []).filter(function (b) { return b && b.id && b.picture; }),
+    maxToppings: Number(userCfg.maxToppings) || 60,
+    phrases: Object.assign({
+      choose: "What do you want to make?",
+      startFree: "Let's make a {base}!",
+      startRecipe: "Let's make a {base}! Follow the recipe card.",
+      pickTopping: "{item}. Now tap the {base}.",
+      added: "{count} {things}.",
+      spread: "{item}!",
+      good: ["Yum!"],
+      notOnRecipe: "The recipe doesn't have {item}.",
+      enough: "That's {count} {things}. That's all the recipe needs!",
+      lineDone: "That's {count} {things}. Just right!",
+      finishFree: "What a great {base}!",
+      finishRecipe: "You followed the recipe!"
+    }, userCfg.phrases || {}),
+    voiceRate: typeof userCfg.voiceRate === "number" ? userCfg.voiceRate : 0.9,
+    startSetup: Object.assign({
+      base: "choose", mode: "free", maxCount: 5, kinds: 2, spreads: true, bake: true, place: "tap"
+    }, userCfg.startSetup || {}),
+    defaults: Object.assign({
+      voice: true, volume: 90, sounds: true, animation: true, highContrast: false,
+      scanning: false, scanSeconds: 2
+    }, userCfg.defaults || {})
+  };
+  // Pictures get "?v=" + imageVersion, so iPads load new pictures straight away
+  // instead of old saved copies. Change imageVersion in config.js after swapping pictures.
+  var imageVersion = userCfg.imageVersion ? String(userCfg.imageVersion) : "";
+  function fresh(src) {
+    if (!imageVersion || !src || /^(data:|blob:)/.test(src) || src.indexOf("?") >= 0) return src;
+    return src + "?v=" + encodeURIComponent(imageVersion);
+  }
+  var baseById = {};
+  cfg.bases.forEach(function (b) {
+    b.picture = fresh(b.picture);
+    if (b.oven && b.oven.picture) b.oven.picture = fresh(b.oven.picture);
+    (b.spreads || []).concat(b.toppings || []).forEach(function (it) { if (it) it.picture = fresh(it.picture); });
+    b.spreads = (b.spreads || []).filter(function (s) { return s && s.id && s.picture; });
+    b.toppings = (b.toppings || []).filter(function (t) { return t && t.id && t.picture; });
+    b.area = Object.assign({ x: 50, y: 50, rx: 34, ry: 34 }, b.area || {});
+    b.toppingSize = Number(b.toppingSize) || 12;
+    b.groups = b.groups || [];
+    b.spreads.forEach(function (s) {
+      s.kind = "spread";
+      if (!s.group) s.group = s.id;
+      if (b.groups.indexOf(s.group) < 0) b.groups.push(s.group);
+    });
+    b.toppings.forEach(function (t) { t.kind = "topping"; });
+    b.items = {};
+    b.spreads.concat(b.toppings).forEach(function (it) { b.items[it.id] = it; });
+    baseById[b.id] = b;
+  });
+
+  /* ---------- Settings (remembered on this device) ---------- */
+  var STORE_KEY = "kitchen.settings";
+  var SETUP_KEY = "kitchen.setup";
+  var prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var settings = Object.assign({}, cfg.defaults);
+  if (prefersReduced) settings.animation = false;
+  try {
+    var saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (saved && typeof saved === "object") Object.assign(settings, saved);
+  } catch (e) { /* storage unavailable: use defaults */ }
+  // Face or sound switch on (shared/face-switch.js): one press needs scanning. Not saved.
+  var faceScan = !!(window.FaceSwitch && window.FaceSwitch.active()) && !settings.scanning;
+  if (faceScan) settings.scanning = true;
+  function saveSettings() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(faceScan ? Object.assign({}, settings, { scanning: false }) : settings)); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- Teacher setup: config, then saved, then a setup link ---------- */
+  function cleanSetup(s) {
+    var max = Number(s.maxCount), kinds = Number(s.kinds);
+    return {
+      base: baseById[s.base] ? s.base : "choose",
+      mode: s.mode === "recipe" ? "recipe" : "free",
+      maxCount: [3, 5, 10].indexOf(max) >= 0 ? max : 5,
+      kinds: kinds >= 1 && kinds <= 3 ? Math.round(kinds) : 2,
+      spreads: s.spreads !== false,
+      bake: s.bake !== false,
+      place: s.place === "auto" ? "auto" : "tap"
+    };
+  }
+  var setup = cleanSetup(cfg.startSetup);
+  try {
+    var savedSetup = JSON.parse(localStorage.getItem(SETUP_KEY) || "null");
+    if (savedSetup && typeof savedSetup === "object") setup = cleanSetup(Object.assign({}, setup, savedSetup));
+  } catch (e) { /* ignore */ }
+  var locked = false;
+  var fromLink = false;
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.has("base") || q.has("mode")) {
+      fromLink = true;
+      setup = cleanSetup({
+        base: q.get("base") || "choose",
+        mode: q.get("mode") || "free",
+        maxCount: q.get("max") || setup.maxCount,
+        kinds: q.get("kinds") || setup.kinds,
+        spreads: q.get("spreads") !== "0",
+        bake: q.get("bake") !== "0",
+        place: q.get("place") || setup.place
+      });
+    }
+    locked = q.get("lock") === "1";
+  } catch (e) { /* ignore */ }
+  function saveSetup() {
+    if (fromLink) return; // a student's link never changes the device's own setup
+    try { localStorage.setItem(SETUP_KEY, JSON.stringify(setup)); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- Elements ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var stage = $("stage");
+  var pickEl = $("pick");
+  var makeEl = $("make");
+  var tray = $("tray");
+  var plate = $("plate");
+  var plateArea = $("plate-area");
+  var plateBase = $("plate-base");
+  var spreadsEl = $("plate-spreads");
+  var toppingsEl = $("plate-toppings");
+  var recipeEl = $("recipe");
+  var recipeLines = $("recipe-lines");
+  var promptEl = $("prompt");
+  var live = $("live");
+
+  /* ---------- Words ---------- */
+  function cap(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function plural(item) { return item.plural || item.name + "s"; }
+  function things(item, n) { return n === 1 ? item.name : plural(item); }
+  function fill(text, o) {
+    o = o || {};
+    return String(text)
+      .replace(/\{base\}/g, base ? base.name : "")
+      .replace(/\{item\}/g, o.item ? o.item.name : "")
+      .replace(/\{count\}/g, o.count !== undefined ? o.count : "")
+      .replace(/\{things\}/g, o.item ? things(o.item, o.count) : "");
+  }
+  function pick(list) {
+    if (!Array.isArray(list)) return list || "";
+    return list[Math.floor(Math.random() * list.length)] || "";
+  }
+  function listWords(words) {
+    if (words.length < 2) return words.join("");
+    return words.slice(0, -1).join(", ") + " and " + words[words.length - 1];
+  }
+
+  /* ---------- Voice ---------- */
+  var synth = window.speechSynthesis || null;
+  var NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|organ|pipe organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley)\b/i;
+  var GOOD_NAMES = /\b(ava|samantha|allison|susan|zoe|evan|nathan|noelle|joelle|nicky|tom|serena|karen|daniel|kate|moira|tessa|aria|jenny|guy|michelle)\b/i;
+  var chosenVoice = null, voiceSearched = false, badVoices = {};
+  function scoreVoice(v) {
+    var name = v.name || "", lang = (v.lang || "").replace("_", "-").toLowerCase();
+    if (lang.indexOf("en") !== 0) return -1;
+    if (NOVELTY.test(name) || badVoices[v.voiceURI || name]) return -1;
+    var s = 0;
+    if (/premium/i.test(name)) s += 80;
+    if (/enhanced|neural|natural/i.test(name)) s += 70;
+    if (/google/i.test(name)) s += 60;
+    if (GOOD_NAMES.test(name)) s += 40;
+    if (/eloquence|espeak|compact/i.test(name)) s -= 50;
+    if (lang === "en-us" || lang === "en-ca") s += 10;
+    else if (lang === "en-gb") s += 5;
+    if (v.default) s += 3;
+    return s;
+  }
+  function pickVoice() {
+    if (!synth || !synth.getVoices) return null;
+    var voices = synth.getVoices() || [];
+    if (!voices.length) return null;
+    voiceSearched = true;
+    var best = null, bestScore = -1;
+    voices.forEach(function (v) { var sc = scoreVoice(v); if (sc > bestScore) { bestScore = sc; best = v; } });
+    chosenVoice = best;
+    return best;
+  }
+  if (synth) {
+    pickVoice();
+    if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice);
+    else synth.onvoiceschanged = pickVoice;
+  }
+  var keepAlive = [];
+  function speak(text) {
+    if (!settings.voice || !text || !synth || !window.SpeechSynthesisUtterance) return;
+    var vol = Math.max(0, Math.min(100, settings.volume)) / 100;
+    if (vol === 0) return;
+    if (!voiceSearched) pickVoice();
+    var u = new SpeechSynthesisUtterance(text);
+    var v = chosenVoice;
+    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = root.lang || "en"; }
+    u.rate = cfg.voiceRate;
+    u.volume = vol;
+    if (v && !v.localService) {
+      // Online voices (like Google's) fail without internet: fall back to the device voice.
+      u.onerror = function (ev) {
+        if (ev && (ev.error === "interrupted" || ev.error === "canceled")) return;
+        badVoices[v.voiceURI || v.name] = true;
+        pickVoice();
+        speak(text);
+      };
+    }
+    keepAlive.push(u);
+    if (keepAlive.length > 6) keepAlive.shift();
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      // Safari can drop a phrase spoken right after cancel(): wait a moment.
+      setTimeout(function () { synth.speak(u); }, 80);
+    } else {
+      synth.speak(u);
+    }
+  }
+
+  /* ---------- Game sounds (made on the fly, no files) ---------- */
+  var audioCtx = null;
+  function ensureAudio() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* ignore */ }
+    if (!audioCtx) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) { try { audioCtx = new Ctx(); } catch (e) { audioCtx = null; } }
+    }
+    if (audioCtx && audioCtx.state !== "running" && audioCtx.resume) audioCtx.resume().catch(function () {});
+  }
+  function tone(freq, start, dur, type, peak, slideTo) {
+    var t0 = audioCtx.currentTime + 0.02 + start;
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.05);
+  }
+  function swish(peak) {
+    // A soft "spread" sound: filtered noise that sweeps.
+    var len = Math.floor(audioCtx.sampleRate * 0.5);
+    var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    var src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    var f = audioCtx.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = 1.2;
+    var t0 = audioCtx.currentTime + 0.02;
+    f.frequency.setValueAtTime(500, t0);
+    f.frequency.exponentialRampToValueAtTime(2200, t0 + 0.45);
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.48);
+    src.connect(f).connect(g).connect(audioCtx.destination);
+    src.start(t0);
+    src.stop(t0 + 0.5);
+  }
+  // kind: "pick", "plop", "spread", "nope", "undo" or "finish"
+  function playSound(kind) {
+    if (!settings.sounds) return;
+    var vol = Math.max(0, Math.min(100, settings.volume)) / 100;
+    if (vol === 0) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    var p = 0.3 * vol + 0.0002;
+    if (kind === "pick") {
+      tone(660, 0, 0.12, "sine", p * 0.6);
+    } else if (kind === "plop") {
+      tone(520 + Math.random() * 160, 0, 0.16, "sine", p, 180);
+    } else if (kind === "spread") {
+      swish(p * 1.4);
+    } else if (kind === "nope") {
+      // Soft and low, never a buzzer.
+      tone(440, 0, 0.22, "sine", p * 0.5);
+      tone(392, 0.16, 0.3, "sine", p * 0.45);
+    } else if (kind === "tick") {
+      tone(1200, 0, 0.06, "square", p * 0.25);
+    } else if (kind === "ding") {
+      tone(1318.5, 0, 1.6, "sine", p);
+      tone(2637, 0, 0.9, "sine", p * 0.3);
+    } else if (kind === "swoosh") {
+      swish(p);
+    } else if (kind === "undo") {
+      tone(500, 0, 0.14, "sine", p * 0.6, 300);
+    } else if (kind === "finish") {
+      [[392, 0], [523.25, 0.16], [659.25, 0.32], [783.99, 0.48]].forEach(function (n) { tone(n[0], n[1], 0.25, "triangle", p); });
+      [523.25, 659.25, 783.99, 1046.5].forEach(function (f) { tone(f, 0.7, 1.3, "triangle", p * 0.7); });
+    }
+  }
+
+  /* ---------- Screen reader announcements ---------- */
+  var announceTimer = null;
+  function announce(text) {
+    live.textContent = "";
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(function () { live.textContent = text; }, 60);
+  }
+  // Show, say and announce.
+  function tell(text, shown) {
+    promptEl.textContent = shown !== undefined ? shown : text;
+    announce(text);
+    speak(text);
+  }
+
+  /* ---------- Game state ---------- */
+  var screen = "pick";     // "pick" (choose pizza or cake) or "make"
+  var base = null;         // the base being decorated
+  var spreadsOn = {};      // group -> spread id
+  var placed = [];         // toppings on the base: { id, x, y, rot, el }
+  var history = [];        // for Undo
+  var selected = null;     // id of the chosen topping (tap mode)
+  var moving = null;       // the placed topping being moved (Move mode)
+  var moveRun = 0;         // arrow presses in a row count as one Undo step
+  var recipe = [];         // recipe lines: { item, count } (count 0 for spreads)
+  var finished = false;
+  var cards = {};          // item id -> card element
+  var own = [];            // toppings students added ("Add your own"), in memory only
+  function allToppings() { return base.toppings.concat(own); }
+
+  function countOf(id) {
+    var n = 0;
+    placed.forEach(function (p) { if (p.id === id) n += 1; });
+    return n;
+  }
+  function recipeLine(item) {
+    for (var i = 0; i < recipe.length; i++) if (recipe[i].item.id === item.id) return recipe[i];
+    return null;
+  }
+  function lineDone(line) {
+    return line.item.kind === "spread" ? spreadsOn[line.item.group] === line.item.id : countOf(line.item.id) >= line.count;
+  }
+  function recipeDone() {
+    return setup.mode === "recipe" && recipe.length > 0 && recipe.every(lineDone);
+  }
+
+  // What is on it, in words: "tomato sauce, cheese, 3 mushrooms and 1 olive".
+  function contents() {
+    var words = [];
+    base.groups.forEach(function (g) { if (spreadsOn[g]) words.push(base.items[spreadsOn[g]].name); });
+    allToppings().forEach(function (t) {
+      var n = countOf(t.id);
+      if (n) words.push(n + " " + things(t, n));
+    });
+    return words;
+  }
+  function describe() {
+    var w = contents();
+    return w.length ? "Your " + base.name + " has " + listWords(w) + "." : "Your " + base.name + " is plain so far.";
+  }
+
+  /* ---------- Choosing pizza or cake ---------- */
+  function buildPick() {
+    var row = $("pick-row");
+    row.innerHTML = "";
+    cfg.bases.forEach(function (b) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pick-card";
+      btn.dataset.base = b.id;
+      btn.innerHTML = '<span class="pick-pic"><img src="' + esc(b.picture) + '" alt="" draggable="false"></span><span class="pick-name">' + esc(cap(b.name)) + "</span>";
+      btn.addEventListener("click", function () { ensureAudio(); startBase(b.id); });
+      row.appendChild(btn);
+    });
+  }
+  function showPick(quiet) {
+    screen = "pick";
+    finished = false;
+    base = null;
+    makeEl.hidden = true;
+    pickEl.hidden = false;
+    unbake();
+    party(false);
+    var line = cfg.phrases.choose;
+    $("pick-title").textContent = line;
+    if (!quiet) { announce(line); speak(line); }
+    if (settings.scanning) startScan(); else stopScan();
+  }
+
+  /* ---------- Making ---------- */
+  function startBase(id, quiet) {
+    base = baseById[id] || cfg.bases[0];
+    screen = "make";
+    spreadsOn = {};
+    placed = [];
+    history = [];
+    selected = null;
+    moving = null;
+    finished = false;
+    party(false);
+    unbake();
+    spreadsEl.innerHTML = "";
+    toppingsEl.innerHTML = "";
+    plateBase.src = base.picture;
+    preloadOven();
+    pickEl.hidden = true;
+    makeEl.hidden = false;
+    root.dataset.base = base.id;
+    recipe = setup.mode === "recipe" ? makeRecipe() : [];
+    buildTray();
+    buildRecipe();
+    refresh();
+    var line = fill(setup.mode === "recipe" ? cfg.phrases.startRecipe : cfg.phrases.startFree);
+    if (setup.mode === "recipe") line += " " + recipeWords();
+    promptEl.textContent = fill(setup.mode === "recipe" ? cfg.phrases.startRecipe : cfg.phrases.startFree);
+    if (quiet) announce(line); else { announce(line); speak(line); }
+    if (settings.scanning) startScan(); else stopScan();
+    fit();
+  }
+
+  function shuffled(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function makeRecipe() {
+    var lines = [];
+    if (setup.spreads) {
+      // One of each group for the first group (sauce, frosting); later groups
+      // (cheese, sprinkles) are usually included too.
+      base.groups.forEach(function (g, i) {
+        var opts = base.spreads.filter(function (s) { return s.group === g; });
+        if (!opts.length) return;
+        if (i > 0 && opts.length > 1 && Math.random() < 0.3) return;
+        lines.push({ item: opts[Math.floor(Math.random() * opts.length)], count: 0 });
+      });
+    }
+    var kinds = Math.min(setup.kinds, base.toppings.length);
+    shuffled(base.toppings).slice(0, kinds).forEach(function (t) {
+      lines.push({ item: t, count: 1 + Math.floor(Math.random() * setup.maxCount) });
+    });
+    return lines;
+  }
+  function recipeWords() {
+    return "The recipe says: " + listWords(recipe.map(function (l) {
+      return l.item.kind === "spread" ? l.item.name : l.count + " " + things(l.item, l.count);
+    })) + ".";
+  }
+
+  function picHtml(src, cls) {
+    return '<span class="' + cls + '"><img src="' + esc(src) + '" alt="" draggable="false"></span>';
+  }
+
+  function buildTray() {
+    tray.innerHTML = "";
+    cards = {};
+    base.spreads.concat(allToppings()).forEach(function (item) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "card" + (item.kind === "spread" ? " is-spread" : "");
+      btn.dataset.id = item.id;
+      btn.innerHTML = picHtml(item.picture, "card-pic") +
+        '<span class="card-name">' + esc(cap(item.name)) + "</span>" +
+        '<span class="card-count" aria-hidden="true"></span>';
+      btn.addEventListener("pointerdown", function (e) { onCardPointerDown(item.id, e); });
+      btn.addEventListener("click", function (e) { onCardClick(item.id, e); });
+      tray.appendChild(btn);
+      cards[item.id] = btn;
+    });
+    // "Add your own": a drawing becomes a new topping card.
+    var add = document.createElement("button");
+    add.type = "button";
+    add.className = "card card-add";
+    add.id = "btn-own";
+    add.innerHTML = '<span class="card-pic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></span><span class="card-name">Add your own</span>';
+    add.addEventListener("click", function (e) { openOwn(e.currentTarget); });
+    tray.appendChild(add);
+    layoutTray();
+  }
+  function layoutTray() {
+    if (!base) return;
+    var n = base.spreads.length + base.toppings.length + own.length + 1;
+    var narrow = root.classList.contains("narrow");
+    var cols = narrow ? Math.min(Math.ceil(n / 2), stage.clientWidth < 560 ? 4 : 6) : (n > 9 ? 3 : 2);
+    tray.style.setProperty("--cols", cols);
+    tray.style.setProperty("--rows", Math.max(1, Math.ceil(n / cols)));
+  }
+
+  function buildRecipe() {
+    recipeEl.hidden = setup.mode !== "recipe";
+    recipeLines.innerHTML = "";
+    recipe.forEach(function (line) {
+      var li = document.createElement("li");
+      li.className = "line" + (line.item.kind === "spread" ? " is-spread" : "");
+      var dots = "";
+      if (line.count) {
+        for (var i = 0; i < line.count; i++) dots += '<span class="dot"></span>';
+      }
+      li.innerHTML = picHtml(line.item.picture, "line-pic") +
+        '<span class="line-text" aria-hidden="true">' +
+          (line.count ? '<span class="line-num">' + line.count + "</span>" : "") +
+          '<span class="line-name">' + esc(cap(line.count ? things(line.item, line.count) : line.item.name)) + "</span>" +
+        "</span>" +
+        (line.count ? '<span class="dots" aria-hidden="true">' + dots + "</span>" : "") +
+        '<span class="sr-only line-sr"></span>';
+      line.el = li;
+      recipeLines.appendChild(li);
+    });
+  }
+
+  function updateRecipe() {
+    recipe.forEach(function (line) {
+      var done = lineDone(line);
+      line.el.classList.toggle("is-done", done);
+      var sr = line.el.querySelector(".line-sr");
+      if (line.count) {
+        var have = Math.min(countOf(line.item.id), line.count);
+        Array.prototype.forEach.call(line.el.querySelectorAll(".dot"), function (d, i) { d.classList.toggle("is-on", i < have); });
+        sr.textContent = line.count + " " + things(line.item, line.count) + ". You have " + countOf(line.item.id) + "." + (done ? " Done." : "");
+      } else {
+        sr.textContent = cap(line.item.name) + "." + (done ? " Done." : " Not yet.");
+      }
+    });
+  }
+
+  function updateCards() {
+    if (!base) return;
+    base.spreads.concat(allToppings()).forEach(function (item) {
+      var c = cards[item.id];
+      if (!c) return;
+      var label = cap(item.name);
+      if (item.kind === "spread") {
+        var on = spreadsOn[item.group] === item.id;
+        c.classList.toggle("is-on", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+        if (on) label += ", on the " + base.name;
+      } else {
+        var n = countOf(item.id);
+        c.querySelector(".card-count").textContent = n ? String(n) : "";
+        c.classList.toggle("has-count", n > 0);
+        c.classList.toggle("is-selected", selected === item.id);
+        c.setAttribute("aria-pressed", selected === item.id ? "true" : "false");
+        if (n) label += ", " + n + " on the " + base.name;
+      }
+      c.setAttribute("aria-label", label);
+    });
+  }
+
+  function updatePlate() {
+    var label = cap(base.name) + ". " + describe().replace(/^Your \w+ /, "It ").replace("It is plain so far.", "Plain so far.");
+    if (selected) label += " Press to put on a " + base.items[selected].name + ".";
+    plate.setAttribute("aria-label", label);
+    plate.classList.toggle("is-ready", !!selected && !finished);
+    $("btn-undo").disabled = !history.length;
+    $("btn-undo").hidden = !!moving;
+    $("btn-done").hidden = setup.mode === "recipe" || !!moving;
+    $("btn-move").hidden = !placed.length || !!moving;
+    $("move-tools").hidden = !moving;
+    placed.forEach(function (p) { p.el.classList.toggle("is-picked", p === moving); });
+    if (moving) {
+      var it = base.items[moving.id];
+      plate.setAttribute("aria-label", cap(base.name) + ". Moving a " + it.name + ". " + describe().replace(/^Your \w+ /, "It "));
+    }
+  }
+
+  function refresh() { updateCards(); updateRecipe(); updatePlate(); }
+
+  /* ---------- Spreads ---------- */
+  function drawSpreads(animateGroup) {
+    spreadsEl.innerHTML = "";
+    base.groups.forEach(function (g, i) {
+      var id = spreadsOn[g];
+      if (!id) return;
+      var img = document.createElement("img");
+      img.className = "spread" + (animateGroup === g && settings.animation ? " arrive" : "");
+      img.src = base.items[id].picture;
+      img.alt = "";
+      img.draggable = false;
+      img.style.zIndex = String(i + 1);
+      spreadsEl.appendChild(img);
+    });
+  }
+
+  // Can this go on? Says kindly why not. Returns true if it can.
+  function allowed(item) {
+    if (setup.mode !== "recipe") {
+      if (item.kind === "topping" && placed.length >= cfg.maxToppings) {
+        playSound("nope");
+        tell("The " + base.name + " is full! Use Undo to take some off.");
+        return false;
+      }
+      return true;
+    }
+    var line = recipeLine(item);
+    if (!line) {
+      playSound("nope");
+      nudge(item.id);
+      tell(fill(cfg.phrases.notOnRecipe, { item: item.kind === "topping" ? { name: plural(item) } : item }) + " " + nextRecipeHint());
+      return false;
+    }
+    if (item.kind === "topping" && countOf(item.id) >= line.count) {
+      playSound("nope");
+      nudge(item.id);
+      tell(fill(cfg.phrases.enough, { item: item, count: line.count }) + " " + nextRecipeHint());
+      return false;
+    }
+    return true;
+  }
+  function nextRecipeHint() {
+    for (var i = 0; i < recipe.length; i++) {
+      var l = recipe[i];
+      if (lineDone(l)) continue;
+      if (l.item.kind === "spread") return "It needs " + l.item.name + ".";
+      var left = l.count - countOf(l.item.id);
+      return "It needs " + left + " more " + things(l.item, left) + ".";
+    }
+    return "";
+  }
+  function nudge(id) {
+    var c = cards[id];
+    if (!c || !settings.animation) return;
+    c.classList.remove("nudge");
+    void c.offsetWidth;
+    c.classList.add("nudge");
+    setTimeout(function () { c.classList.remove("nudge"); }, 600);
+  }
+
+  function applySpread(id) {
+    if (finished && setup.mode === "recipe") return;
+    var item = base.items[id];
+    if (spreadsOn[item.group] === id) {
+      tell("The " + base.name + " already has " + item.name + ".");
+      return;
+    }
+    if (!allowed(item)) return;
+    history.push({ type: "spread", group: item.group, prev: spreadsOn[item.group] || null });
+    spreadsOn[item.group] = id;
+    drawSpreads(item.group);
+    playSound("spread");
+    afterAdd(item);
+  }
+
+  /* ---------- Toppings ---------- */
+  function inArea(x, y) {
+    var a = base.area, dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
+    return dx * dx + dy * dy <= 1;
+  }
+  // Pull a point that is just outside onto the edge of the area.
+  function clampToArea(x, y) {
+    if (inArea(x, y)) return { x: x, y: y };
+    var a = base.area, dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
+    var d = Math.sqrt(dx * dx + dy * dy) || 1;
+    return { x: a.x + dx / d * a.rx * 0.97, y: a.y + dy / d * a.ry * 0.97 };
+  }
+  // A free spot: try some random spots and keep the one furthest from the others.
+  function freeSpot() {
+    var a = base.area, best = null, bestD = -1;
+    for (var i = 0; i < 40; i++) {
+      var ang = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.92;
+      var x = a.x + Math.cos(ang) * r * a.rx, y = a.y + Math.sin(ang) * r * a.ry;
+      var d = 999;
+      placed.forEach(function (p) { d = Math.min(d, Math.hypot(p.x - x, p.y - y)); });
+      if (d > bestD) { bestD = d; best = { x: x, y: y }; }
+    }
+    return best;
+  }
+  function makeToppingEl(item, p, animate) {
+    var img = document.createElement("img");
+    img.className = "topping" + (item.stand ? " stand" : "") + (animate ? " arrive" : "");
+    img.src = item.picture;
+    img.alt = "";
+    img.draggable = false;
+    img.style.left = p.x + "%";
+    img.style.top = p.y + "%";
+    img.style.width = (Number(item.size) || base.toppingSize) + "%";
+    img.style.setProperty("--rot", p.rot + "deg");
+    if (base.depth) img.style.zIndex = String(Math.round(p.y * 10));
+    toppingsEl.appendChild(img);
+    return img;
+  }
+  // spot: {x, y} in percent of the base, or null for a free spot.
+  function addTopping(id, spot, quiet) {
+    if (finished && setup.mode === "recipe") return;
+    var item = base.items[id];
+    if (!allowed(item)) return;
+    var p = spot ? clampToArea(spot.x, spot.y) : freeSpot();
+    p.id = id;
+    p.rot = item.spin === false ? 0 : Math.round(Math.random() * 70 - 35);
+    p.el = makeToppingEl(item, p, settings.animation && !quiet);
+    p.el.kitchenSpot = p;
+    placed.push(p);
+    history.push({ type: "topping", p: p });
+    playSound("plop");
+    afterAdd(item);
+  }
+
+  function afterAdd(item) {
+    refresh();
+    var n = countOf(item.id);
+    var line = recipeLine(item);
+    var words;
+    if (item.kind === "spread") words = fill(cfg.phrases.spread, { item: item });
+    else if (line && n === line.count) words = fill(cfg.phrases.lineDone, { item: item, count: n });
+    else words = fill(cfg.phrases.added, { item: item, count: n });
+    words = cap(words);
+    if (recipeDone()) { tell(words); setTimeout(finish, 900); return; }
+    if (setup.mode === "recipe" && line && lineDone(line)) words += " " + nextRecipeHint();
+    tell(words);
+  }
+
+  function undo() {
+    if (!history.length) { announce("Nothing to undo."); return; }
+    if (baking) return;
+    if (finished) { finished = false; party(false); unbake(); }
+    var h = history.pop();
+    var what;
+    if (moving) moving = null;
+    if (h.type === "topping") {
+      var i = placed.indexOf(h.p);
+      if (i >= 0) placed.splice(i, 1);
+      h.p.el.remove();
+      what = base.items[h.p.id].name;
+    } else if (h.type === "move") {
+      setSpot(h.p, h.x, h.y);
+      playSound("undo");
+      refresh();
+      tell("Moved the " + base.items[h.p.id].name + " back.");
+      return;
+    } else if (h.type === "remove") {
+      placed.splice(Math.min(h.index, placed.length), 0, h.p);
+      toppingsEl.appendChild(h.p.el);
+      playSound("plop");
+      refresh();
+      tell("Put the " + base.items[h.p.id].name + " back on.");
+      return;
+    } else {
+      what = base.items[spreadsOn[h.group]].name;
+      if (h.prev) spreadsOn[h.group] = h.prev; else delete spreadsOn[h.group];
+      drawSpreads(null);
+    }
+    playSound("undo");
+    refresh();
+    tell("Took off the " + what + ".");
+  }
+
+  /* ---------- Moving toppings that are on ---------- */
+  function setSpot(p, x, y) {
+    p.x = x; p.y = y;
+    p.el.style.left = x + "%";
+    p.el.style.top = y + "%";
+    if (base.depth) p.el.style.zIndex = String(Math.round(y * 10));
+  }
+  function whichOf(p) {
+    var same = placed.filter(function (q) { return q.id === p.id; });
+    return same.length > 1 ? " " + (same.indexOf(p) + 1) + " of " + same.length : "";
+  }
+  function startMove(p, how) {
+    selected = null;
+    moving = p;
+    moveRun += 1;
+    playSound("pick");
+    refresh();
+    var name = cap(base.items[p.id].name);
+    var shown = how === "tap" ? name + ". Tap where it goes." : name + ". Use the arrows to move it.";
+    var said = name + whichOf(p) + (how === "tap" ? ". Tap where it goes." : ". Use the arrows to move it, then Done.");
+    tell(said, shown);
+  }
+  function endMove(quiet) {
+    if (!moving) return;
+    moving = null;
+    moveRun += 1;
+    refresh();
+    if (!quiet) tell("Done moving.");
+  }
+  // Move a topping and remember where it was for Undo (arrow presses in a row are one step).
+  function moveTo(p, x, y, run) {
+    var last = history[history.length - 1];
+    if (!(run && last && last.type === "move" && last.p === p && last.run === run)) {
+      history.push({ type: "move", p: p, x: p.x, y: p.y, run: run || 0 });
+    }
+    var c = clampToArea(x, y);
+    setSpot(p, c.x, c.y);
+  }
+  function takeOff(p) {
+    var i = placed.indexOf(p);
+    if (i < 0) return;
+    placed.splice(i, 1);
+    p.el.remove();
+    history.push({ type: "remove", p: p, index: i });
+    if (moving === p) moving = null;
+    moveRun += 1;
+    playSound("undo");
+    refresh();
+    var item = base.items[p.id], n = countOf(p.id);
+    tell("Took off the " + item.name + ". " + cap(n + " " + things(item, n)) + " left.");
+  }
+  var STEP = 5; // percent of the pizza or cake per arrow press
+  function moveAct(act) {
+    if (!moving) return;
+    var p = moving;
+    if (act === "done") { endMove(); return; }
+    if (act === "off") { takeOff(p); return; }
+    if (act === "next") {
+      var i = placed.indexOf(p);
+      startMove(placed[(i + 1) % placed.length], "arrows");
+      return;
+    }
+    var dx = act === "left" ? -STEP : act === "right" ? STEP : 0;
+    var dy = act === "up" ? -STEP : act === "down" ? STEP : 0;
+    var bx = p.x, by = p.y;
+    moveTo(p, p.x + dx, p.y + dy, moveRun);
+    if (Math.abs(p.x - bx) < 0.5 && Math.abs(p.y - by) < 0.5) { playSound("nope"); announce("That's the edge."); return; }
+    playSound("pick");
+    announce(act === "up" ? "Up." : act === "down" ? "Down." : act === "left" ? "Left." : "Right.");
+  }
+  // The topping under a point on the pizza or cake, top one first.
+  function toppingAt(clientX, clientY) {
+    var r = plate.getBoundingClientRect();
+    for (var i = placed.length - 1; i >= 0; i--) {
+      var p = placed[i], er = p.el.getBoundingClientRect();
+      var cx = er.left + er.width / 2, cy = er.top + er.height / 2;
+      var rad = Math.max(er.width, er.height) / 2 + 4;
+      if (Math.hypot(clientX - cx, clientY - cy) <= rad) return p;
+    }
+    return null;
+  }
+  $("btn-move").addEventListener("click", function () {
+    if (settings.scanning || !placed.length) return;
+    ensureAudio();
+    startMove(placed[placed.length - 1], "arrows");
+    var first = $("move-tools").querySelector("[data-act=left]");
+    if (first) first.focus();
+  });
+  Array.prototype.forEach.call($("move-tools").querySelectorAll("[data-act]"), function (b) {
+    b.addEventListener("click", function () {
+      if (settings.scanning) return;
+      ensureAudio();
+      var act = b.dataset.act;
+      moveAct(act);
+      if ((act === "done" || act === "off") && !moving) {
+        var mv = $("btn-move");
+        (mv.hidden ? tray.querySelector(".card") : mv).focus();
+      }
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!moving || openPanel) return;
+    var map = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+    if (map[e.key]) { e.preventDefault(); moveAct(map[e.key]); }
+    else if (e.key === "Escape") { endMove(); }
+  });
+
+  /* Drag a topping that is on the pizza or cake. Off the edge takes it off. */
+  var pdrag = null;
+  plate.addEventListener("pointerdown", function (e) {
+    if (settings.scanning || !base || selected || pdrag || baking || finished) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    var p = toppingAt(e.clientX, e.clientY);
+    if (!p) return;
+    ensureAudio();
+    pdrag = { p: p, pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, fromX: p.x, fromY: p.y };
+    try { plate.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+  plate.addEventListener("pointermove", function (e) {
+    if (!pdrag || e.pointerId !== pdrag.pid) return;
+    if (!pdrag.moved) {
+      if (Math.abs(e.clientX - pdrag.x0) < 8 && Math.abs(e.clientY - pdrag.y0) < 8) return;
+      pdrag.moved = true;
+      if (moving && moving !== pdrag.p) endMove(true);
+      pdrag.p.el.classList.add("is-dragging");
+      toppingsEl.appendChild(pdrag.p.el); // on top while moving, and after
+      placed.splice(placed.indexOf(pdrag.p), 1);
+      placed.push(pdrag.p);
+      playSound("pick");
+    }
+    e.preventDefault();
+    var r = plate.getBoundingClientRect();
+    pdrag.p.el.style.left = ((e.clientX - r.left) / r.width * 100) + "%";
+    pdrag.p.el.style.top = ((e.clientY - r.top) / r.height * 100) + "%";
+    var off = !overPlate(e.clientX, e.clientY);
+    pdrag.p.el.classList.toggle("is-leaving", off);
+  });
+  function endPlateDrag(e, cancel) {
+    if (!pdrag || (e.pointerId !== undefined && e.pointerId !== pdrag.pid)) return;
+    var d = pdrag;
+    pdrag = null;
+    d.p.el.classList.remove("is-dragging", "is-leaving");
+    if (!d.moved) return; // a tap: the click handler picks it up
+    plate.skipClick = Date.now();
+    if (cancel) { setSpot(d.p, d.fromX, d.fromY); return; }
+    if (!overPlate(e.clientX, e.clientY)) { setSpot(d.p, d.fromX, d.fromY); takeOff(d.p); return; }
+    var r = plate.getBoundingClientRect();
+    setSpot(d.p, d.fromX, d.fromY);
+    moveTo(d.p, (e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100);
+    if (moving === d.p) moving = null;
+    moveRun += 1;
+    playSound("plop");
+    refresh();
+    announce("Moved the " + base.items[d.p.id].name + ".");
+  }
+  plate.addEventListener("pointerup", function (e) { endPlateDrag(e, false); });
+  plate.addEventListener("pointercancel", function (e) { endPlateDrag(e, true); });
+
+  function finish() {
+    if (finished) return;
+    finished = true;
+    selected = null;
+    moving = null;
+    refresh();
+    stopScanTimer();
+    bake(celebrate);
+  }
+  function celebrate() {
+    if (!finished) return;
+    plate.classList.add("is-celebrating");
+    playSound("finish");
+    var line = fill(setup.mode === "recipe" ? cfg.phrases.finishRecipe : cfg.phrases.finishFree);
+    var desc = describe();
+    tell(line + " " + desc, line);
+    $("done-title").textContent = setup.mode === "recipe" ? "Order up!" : "All done!";
+    $("done-desc").textContent = desc;
+    $("btn-keep").hidden = setup.mode === "recipe";
+    $("print-label").textContent = "Print my " + base.name;
+    party(true);
+    stopScanTimer();
+    setTimeout(function () {
+      if (!finished) return;
+      showPanel("panel-done", null);
+    }, 1200);
+  }
+
+  /* ---------- Into the oven ----------
+     When the base has an oven (config "oven") and Teacher setup says to bake:
+     the pizza slides into the oven, a glow and a 3-2-1 count, a ding, and it
+     comes out baked (a little more golden). Calm mode skips the movement. */
+  var baking = false;
+  // Load the oven picture early (when the pizza starts), so it is ready at the end.
+  // Without this, on a slow connection the pizza shrank into an oven that wasn't there yet.
+  var ovenPics = {};
+  function preloadOven() {
+    var src = base && base.oven && base.oven.picture;
+    if (!src || ovenPics[src]) return;
+    var i = new Image();
+    i.decoding = "async";
+    i.src = src;
+    ovenPics[src] = i;
+  }
+  // Calls go(true) when the img has loaded and decoded, go(false) on an error or after "wait" ms.
+  function pictureReady(img, wait, go) {
+    var called = false;
+    function once(ok) { if (!called) { called = true; go(ok); } }
+    function decoded() {
+      if (img.decode) img.decode().then(function () { once(true); }, function () { once(!!img.naturalWidth); });
+      else once(true);
+    }
+    if (img.complete && img.naturalWidth) { decoded(); }
+    else {
+      img.addEventListener("load", decoded);
+      img.addEventListener("error", function () { once(false); });
+    }
+    setTimeout(function () { once(!!(img.complete && img.naturalWidth)); }, wait);
+  }
+  function bake(done) {
+    var oven = base.oven;
+    if (!oven || !oven.picture || !setup.bake) { done(); return; }
+    baking = true;
+    root.classList.add("is-baking");
+    var name = base.name;
+    // Calm mode (movement effects off, or the device's Reduce Motion) shows the oven too:
+    // the pizza appears in it without sliding (see .no-motion in style.css).
+    var o = Object.assign({ x: 50, y: 64, w: 44 }, oven.opening || {});
+    var stageEl = document.createElement("div");
+    stageEl.className = "oven-stage";
+    stageEl.setAttribute("aria-hidden", "true");
+    var size = plate.offsetWidth;
+    stageEl.style.width = stageEl.style.height = size + "px";
+    stageEl.innerHTML = '<span class="oven-fallback"></span>' +
+      '<img class="oven-img" src="' + esc(oven.picture) + '" alt="" draggable="false">' +
+      '<span class="oven-glow" style="left:' + o.x + "%;top:" + o.y + "%;width:" + o.w + '%"></span>' +
+      fireHtml(oven.fire, size) +
+      '<span class="oven-count"></span>';
+    plateArea.appendChild(stageEl);
+    var count = stageEl.querySelector(".oven-count"), glow = stageEl.querySelector(".oven-glow");
+    // Where the pizza goes: the middle of the opening, as wide as the opening.
+    var dx = (o.x - 50) / 100 * size, dy = (o.y - 50) / 100 * size, s = o.w / 100;
+    tell("Into the oven!", "Into the oven!");
+    var steps = [
+      [50, function () { stageEl.classList.add("is-on"); }],
+      [600, function () { plate.classList.add("to-oven"); plate.style.transform = "translate(" + dx + "px," + dy + "px) scale(" + s + "," + (s * 0.45) + ")"; playSound("swoosh"); }],
+      [1000, function () { plate.classList.add("in-oven"); glow.classList.add("is-on"); }],
+      [400, function () { count.textContent = "3"; speak("3"); playSound("tick"); }],
+      [900, function () { count.textContent = "2"; speak("2"); playSound("tick"); }],
+      [900, function () { count.textContent = "1"; speak("1"); playSound("tick"); }],
+      [900, function () { count.textContent = "Ding!"; playSound("ding"); glow.classList.remove("is-on"); plate.classList.add("is-baked"); }],
+      [700, function () { plate.classList.remove("in-oven"); plate.style.transform = ""; }],
+      [1000, function () { stageEl.classList.remove("is-on"); tell("Your " + name + " is baked!", "Baked!"); }],
+      [500, function () {
+        stageEl.remove();
+        plate.classList.remove("to-oven");
+        baking = false;
+        root.classList.remove("is-baking");
+        fit();
+        done();
+      }]
+    ];
+    // Start only once the oven picture on the stage is really ready to show. If it
+    // can't load in time, a simple drawn oven is shown instead, so there is always an oven.
+    var ovenImg = stageEl.querySelector(".oven-img");
+    pictureReady(ovenImg, 5000, function (ok) {
+      if (!baking) return;
+      if (!ok) stageEl.classList.add("no-pic");
+      var t = 0;
+      steps.forEach(function (st) { t += st[0]; setTimeout(function () { if (baking || st === steps[steps.length - 1]) st[1](); }, t); });
+    });
+  }
+  // A soft flicker and a few rising sparks over the fire in the oven picture.
+  function fireHtml(f, size) {
+    if (!f) return "";
+    f = Object.assign({ x: 50, y: 64, w: 40 }, f);
+    var h = '<span class="oven-fire" style="left:' + f.x + "%;top:" + f.y + "%;width:" + f.w + '%"></span>';
+    for (var i = 0; i < 9; i++) {
+      var left = f.x + (Math.random() - 0.5) * f.w * 0.7;
+      h += '<span class="oven-spark" style="left:' + left.toFixed(1) + "%;top:" + (f.y - 2) + "%;" +
+        "--rise:" + Math.round(size * (0.08 + Math.random() * 0.06)) + "px;" +
+        "--drift:" + Math.round((Math.random() - 0.5) * size * 0.05) + "px;" +
+        "animation-duration:" + (1.6 + Math.random() * 1.2).toFixed(2) + "s;" +
+        "animation-delay:" + (-Math.random() * 2.5).toFixed(2) + 's"></span>';
+    }
+    return h;
+  }
+  function unbake() {
+    plate.classList.remove("is-baked", "to-oven", "in-oven");
+    plate.style.transform = "";
+    var old = plateArea.querySelector(".oven-stage");
+    if (old) old.remove();
+    baking = false;
+    root.classList.remove("is-baking");
+  }
+
+  function party(on) {
+    var box = $("confetti");
+    box.innerHTML = "";
+    plate.classList.toggle("is-celebrating", !!on);
+    if (!on || !settings.animation) return;
+    var colors = ["#e63946", "#ffd60a", "#2a9d8f", "#3a86ff", "#8338ec", "#ff4fa3", "#f4a261"];
+    for (var i = 0; i < 50; i++) {
+      var f = document.createElement("span");
+      f.className = "bit";
+      f.style.left = (Math.random() * 100) + "%";
+      f.style.background = colors[i % colors.length];
+      f.style.animationDuration = (3 + Math.random() * 3) + "s";
+      f.style.animationDelay = (-Math.random() * 4) + "s";
+      f.style.setProperty("--drift", (Math.random() * 120 - 60) + "px");
+      f.style.setProperty("--spin", (Math.random() * 720 - 360) + "deg");
+      box.appendChild(f);
+    }
+  }
+
+  /* ---------- Taps, clicks and keys ---------- */
+  // fromTouch: a finger or mouse on the card. Then it works the same with switch scanning
+  // on: tap a topping (blue outline), then tap the pizza as many times as you like.
+  function choose(id, fromKey, fromTouch) {
+    if (baking) return;
+    var item = base.items[id];
+    if (moving) endMove(true);
+    if (item.kind === "spread") { applySpread(id); return; }
+    if (setup.place === "auto" || (settings.scanning && !fromTouch)) { addTopping(id, null); return; }
+    if (selected === id) {
+      selected = null;
+      refresh();
+      tell(cap(item.name) + " put back.");
+      return;
+    }
+    selected = id;
+    playSound("pick");
+    refresh();
+    promptEl.textContent = fill(cfg.phrases.pickTopping, { item: { name: cap(item.name) } });
+    announce(fill(cfg.phrases.pickTopping, { item: { name: cap(item.name) } }));
+    speak(cap(item.name) + ".");
+    if (fromKey) plate.focus();
+  }
+  function onCardClick(id, e) {
+    if (settings.scanning) return; // the switch chooses
+    // Touch and mouse are handled on pointerup (so dragging works). A click with
+    // detail 0 comes from Enter, Space, VoiceOver or ChromeVox.
+    var c = cards[id];
+    if (e.detail !== 0 && c && c.lastTap && Date.now() - c.lastTap < 700) return;
+    ensureAudio();
+    choose(id, e.detail === 0);
+  }
+  function spotFromEvent(e) {
+    var r = plate.getBoundingClientRect();
+    if (!r.width || e.detail === 0 || (!e.clientX && !e.clientY)) return null;
+    return { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 };
+  }
+  plate.addEventListener("click", function (e) {
+    if (!base || baking) return;
+    if (settings.scanning && !selected) return; // with scanning on, a tap on the pizza places a chosen topping
+    if (plate.skipClick) { var sk = plate.skipClick; plate.skipClick = 0; if (Date.now() - sk < 400) return; }
+    ensureAudio();
+    if (selected) { addTopping(selected, spotFromEvent(e)); return; }
+    var spot = spotFromEvent(e);
+    if (spot) {
+      var hit = toppingAt(e.clientX, e.clientY);
+      if (hit && hit !== moving) { startMove(hit, "tap"); return; }
+      if (moving && !hit) {
+        var mp = moving;
+        moveTo(mp, spot.x, spot.y);
+        moving = null;
+        moveRun += 1;
+        playSound("plop");
+        refresh();
+        tell("Moved the " + base.items[mp.id].name + ".");
+        return;
+      }
+      if (moving && hit === moving) { endMove(); return; }
+    }
+    var line = describe();
+    if (setup.mode === "recipe" && !finished) line += " " + nextRecipeHint();
+    else if (!finished) line += " Choose something to put on it.";
+    tell(line, line);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && selected && !openPanel) { selected = null; refresh(); promptEl.textContent = ""; }
+  });
+  $("btn-undo").addEventListener("click", function () { if (!settings.scanning) { ensureAudio(); undo(); } });
+  $("btn-done").addEventListener("click", function () { if (!settings.scanning) { ensureAudio(); finish(); } });
+  $("recipe-read").addEventListener("click", function () { if (!settings.scanning) readRecipe(); });
+  function readRecipe() {
+    var line = recipeWords();
+    var hint = nextRecipeHint();
+    if (hint) line += " " + hint;
+    tell(line, recipeDone() ? line : hint || line);
+  }
+
+  /* ---------- Drag and drop ----------
+     The topping lifts off its card at the size it will be on the pizza or cake
+     and follows the finger. Let go over the pizza or cake and it goes there. */
+  var drag = null;
+  function onCardPointerDown(id, e) {
+    if (drag) return; // works with switch scanning on too: touch acts as touch
+    if (e.button !== undefined && e.button !== 0) return;
+    ensureAudio();
+    var el = cards[id];
+    drag = { id: id, el: el, pid: e.pointerId, x0: e.clientX, y0: e.clientY, moving: false, ghost: null };
+    try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    el.addEventListener("pointermove", onDragMove);
+    el.addEventListener("pointerup", onDragEnd);
+    el.addEventListener("pointercancel", onDragCancel);
+  }
+  function overPlate(x, y) {
+    var r = plate.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+  function ghostSize(item) {
+    var r = plate.getBoundingClientRect();
+    if (item.kind === "spread") return Math.max(80, Math.min(r.width * 0.5, 220));
+    return Math.max(56, (Number(item.size) || base.toppingSize) / 100 * r.width);
+  }
+  function onDragMove(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    var dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moving) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      drag.moving = true;
+      var item = base.items[drag.id];
+      var g = document.createElement("img");
+      g.className = "ghost";
+      g.src = item.picture;
+      g.alt = "";
+      g.draggable = false;
+      g.setAttribute("aria-hidden", "true");
+      drag.size = ghostSize(item);
+      g.style.width = drag.size + "px";
+      document.body.appendChild(g);
+      drag.ghost = g;
+      drag.el.classList.add("is-lifted");
+      playSound("pick");
+    }
+    e.preventDefault();
+    // A little above the finger, so the finger does not hide it.
+    var lift = Math.min(drag.size * 0.4, 50);
+    drag.ghost.style.transform = "translate(" + (e.clientX - drag.size / 2) + "px," + (e.clientY - drag.size / 2 - lift) + "px)";
+    drag.lift = lift;
+    plate.classList.toggle("is-over", overPlate(e.clientX, e.clientY - lift));
+  }
+  function endDrag() {
+    var d = drag;
+    drag = null;
+    d.el.removeEventListener("pointermove", onDragMove);
+    d.el.removeEventListener("pointerup", onDragEnd);
+    d.el.removeEventListener("pointercancel", onDragCancel);
+    d.el.classList.remove("is-lifted");
+    if (d.ghost) d.ghost.remove();
+    plate.classList.remove("is-over");
+    return d;
+  }
+  function onDragEnd(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    var d = endDrag();
+    d.el.lastTap = Date.now();
+    if (!d.moving) { choose(d.id, false, true); return; }
+    var x = e.clientX, y = e.clientY - (d.lift || 0);
+    var item = base.items[d.id];
+    if (!overPlate(x, y)) { announce(cap(item.name) + " went back."); return; }
+    if (item.kind === "spread") { applySpread(d.id); return; }
+    var r = plate.getBoundingClientRect();
+    addTopping(d.id, { x: (x - r.left) / r.width * 100, y: (y - r.top) / r.height * 100 }, true);
+  }
+  function onDragCancel(e) {
+    if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.pid)) return;
+    endDrag();
+  }
+
+  /* ---------- Switch scanning ----------
+     Choosing pizza or cake: the two choices light up.
+     Making: the recipe card, each card, then Undo and All done light up. */
+  var scan = { timer: null, idx: 0 };
+  function scanItems() {
+    if (screen === "pick") return Array.prototype.slice.call($("pick-row").children);
+    if (moving) return Array.prototype.slice.call($("move-tools").children);
+    var list = [];
+    if (setup.mode === "recipe") list.push($("recipe-read"));
+    list = list.concat(Array.prototype.slice.call(tray.children)); // includes "Add your own"
+    if (history.length) list.push($("btn-undo"));
+    if (placed.length) list.push($("btn-move"));
+    if (setup.mode !== "recipe") list.push($("btn-done"));
+    return list;
+  }
+  function clearScanMarks() {
+    Array.prototype.forEach.call(document.querySelectorAll(".scan-on"), function (c) { c.classList.remove("scan-on"); });
+  }
+  function paintScan() {
+    clearScanMarks();
+    if (!settings.scanning || finished) return;
+    var items = scanItems();
+    if (!items.length) return;
+    if (scan.idx >= items.length) scan.idx = 0;
+    items[scan.idx].classList.add("scan-on");
+  }
+  function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    scan.idx += 1; paintScan();
+  }
+  function stopScanTimer() { clearInterval(scan.timer); scan.timer = null; paintScan(); }
+  function restartScanTimer() {
+    clearInterval(scan.timer);
+    if (!settings.scanning || finished) return;
+    scan.timer = setInterval(scanTick, Math.max(0.5, (window.FaceSwitch && window.FaceSwitch.scanSeconds()) || Number(settings.scanSeconds) || 2) * 1000);
+  }
+  function startScan() {
+    if (!settings.scanning) return;
+    scan.idx = 0;
+    root.classList.add("scanning");
+    $("scan-hint").hidden = false;
+    paintScan();
+    restartScanTimer();
+  }
+  function stopScan() {
+    clearInterval(scan.timer);
+    scan.timer = null;
+    root.classList.remove("scanning");
+    $("scan-hint").hidden = true;
+    clearScanMarks();
+  }
+  // Face or sound switch: Forward, Back and Select move through the same choices (shared/face-switch.js).
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () { return settings.scanning && !openPanel && !finished ? scanItems().map(function (x) { return x; }) : []; },
+    index: function () { var n = scanItems().length; return n ? Math.min(scan.idx, n - 1) : -1; },
+    go: function (i) { scan.idx = i; paintScan(); },
+    select: function () { scanSelect(); },
+    resume: function () { restartScanTimer(); }
+  });
+  function scanSelect() {
+    ensureAudio();
+    if (baking) return;
+    if (finished) { hidePanel(true); newGame(); return; }
+    var items = scanItems();
+    var el = items[Math.min(scan.idx, items.length - 1)];
+    if (!el) return;
+    if (el.dataset.base) { startBase(el.dataset.base); return; }
+    if (el.dataset.id) {
+      choose(el.dataset.id, false);
+      // Stay on the same card, so one more press adds one more.
+      paintScan();
+      restartScanTimer();
+      return;
+    }
+    if (el.dataset.act) {
+      moveAct(el.dataset.act);
+      if (!moving) scan.idx = 0; // back to the start of the list
+      paintScan();
+      restartScanTimer();
+      return;
+    }
+    if (el.id === "btn-own") { stopScanTimer(); openOwn(el); return; }
+    if (el.id === "btn-move") { startMove(placed[placed.length - 1], "arrows"); scan.idx = 1; paintScan(); restartScanTimer(); return; }
+    if (el.id === "btn-undo") { undo(); }
+    else if (el.id === "btn-done") { finish(); return; }
+    else if (el.id === "recipe-read") { readRecipe(); }
+    paintScan();
+    restartScanTimer();
+  }
+  document.addEventListener("keydown", function (e) {
+    if (!settings.scanning) return;
+    if (openPanel && openPanel.id !== "panel-done") return;
+    if (e.key !== " " && e.key !== "Enter" && e.key !== "Spacebar") return;
+    if (e.target.closest && e.target.closest(".actions, .fs-exit")) return; // toolbar buttons still work
+    if (e.target.tagName === "INPUT" && e.target.type === "text") return; // typing a name
+    e.preventDefault();
+    if (!e.repeat) scanSelect();
+  });
+  stage.addEventListener("pointerdown", function (e) {
+    if (!settings.scanning || openPanel) return;
+    // Touch still works as touch while scanning is on: "Add your own", the topping cards
+    // (tap one, then tap the pizza) and the pizza once a topping is chosen. Elsewhere a tap is the switch.
+    if (e.target.closest && (e.target.closest("#btn-own, .card[data-id]") || (selected && e.target.closest("#plate")))) return;
+    e.preventDefault();
+    scanSelect();
+  });
+
+  /* ---------- Panels ---------- */
+  var openPanel = null, returnFocus = null;
+  function showPanel(id, opener) {
+    if (openPanel) hidePanel(true);
+    openPanel = $(id);
+    returnFocus = opener || document.activeElement;
+    openPanel.hidden = false;
+    if (id !== "panel-done") {
+      $("app").setAttribute("aria-hidden", "true");
+      if (settings.scanning) clearInterval(scan.timer);
+    }
+    var target = id === "panel-done" ? $("btn-again") : openPanel.querySelector("h2");
+    setTimeout(function () { target.focus(); }, 30);
+  }
+  function hidePanel(quiet) {
+    if (!openPanel) return;
+    var was = openPanel.id;
+    openPanel.hidden = true;
+    openPanel = null;
+    $("app").removeAttribute("aria-hidden");
+    if (quiet) return;
+    if (was === "panel-setup") applySetupChanges();
+    if (settings.scanning) { restartScanTimer(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+    else if (returnFocus && returnFocus.focus && document.contains(returnFocus)) returnFocus.focus();
+  }
+  document.querySelectorAll(".overlay").forEach(function (ov) {
+    ov.addEventListener("click", function (e) {
+      if (e.target === ov || e.target.closest("[data-close]")) hidePanel();
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!openPanel) return;
+    if (e.key === "Escape") { e.preventDefault(); hidePanel(); return; }
+    if (e.key === "Tab" && openPanel.id !== "panel-done") { // keep focus inside the open panel
+      var items = Array.prototype.filter.call(openPanel.querySelectorAll("button, input, select"), function (x) { return !x.disabled && x.offsetParent !== null; });
+      if (!items.length) return;
+      var first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === openPanel.querySelector("h2"))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+  $("btn-again").addEventListener("click", function () { hidePanel(true); newGame(); firstFocus(); });
+  $("btn-keep").addEventListener("click", function () {
+    hidePanel(true);
+    finished = false;
+    party(false);
+    unbake();
+    refresh();
+    promptEl.textContent = "Keep decorating!";
+    if (settings.scanning) { paintScan(); restartScanTimer(); } else firstFocus();
+  });
+  function firstFocus() {
+    if (settings.scanning) return;
+    var first = screen === "pick" ? $("pick-row").firstElementChild : tray.querySelector(".card");
+    if (first) first.focus();
+  }
+
+  // A new pizza or cake: students choose, unless the teacher chose for them.
+  function newGame(quiet) {
+    if (setup.base === "choose") showPick(quiet);
+    else startBase(setup.base, quiet);
+  }
+
+  /* ---------- Add your own topping ----------
+     A photo of a drawing (or any picture) becomes a new topping card. It is kept
+     only in this page's memory: it is never uploaded or saved, and it is gone
+     after a refresh. "Remove the white paper" clears the paper around the drawing. */
+  var ownSrc = null;      // the picture as chosen
+  var ownOut = null;      // the finished topping picture (data URL)
+  function openOwn(opener) {
+    ownSrc = null; ownOut = null; ownJob++;
+    $("btn-own-add").disabled = false;
+    $("own-preview").hidden = true;
+    $("own-status").textContent = "";
+    $("own-name").value = "";
+    $("own-input").value = "";
+    showPanel("panel-own", opener);
+  }
+  $("btn-own-choose").addEventListener("click", function () { $("own-input").click(); });
+  $("own-input").addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    $("own-status").textContent = "Getting your picture ready...";
+    var url = URL.createObjectURL(f);
+    var img = new Image();
+    img.onload = function () {
+      ownSrc = img;
+      makeOwn();
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () { $("own-status").textContent = "That picture didn't open. Try another one."; URL.revokeObjectURL(url); };
+    img.src = url;
+  });
+  // Background: "paper" (a drawing on plain paper, instant), "busy" (a photo with a busy
+  // background: the Sensory Room's on-device remover, sensory/js/pictures.js) or "keep".
+  var ownBg = "paper", ownJob = 0;
+  Array.prototype.forEach.call($("own-bg").querySelectorAll("[data-bg]"), function (b) {
+    b.addEventListener("click", function () {
+      ownBg = b.dataset.bg;
+      Array.prototype.forEach.call($("own-bg").querySelectorAll("[data-bg]"), function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      $("own-bg-note").hidden = ownBg !== "busy";
+      if (ownSrc) makeOwn();
+    });
+  });
+  function makeOwn() {
+    var img = ownSrc, job = ++ownJob;
+    var scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+    var w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
+    var c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    var x = c.getContext("2d");
+    x.drawImage(img, 0, 0, w, h);
+    var tools = window.SensoryPictures && window.SensoryPictures.tools;
+    if (ownBg === "busy" && tools && tools.removeBusy) {
+      $("btn-own-add").disabled = true;
+      $("own-status").textContent = "Removing the background. The first time, this can take a minute.";
+      var small = new Image();
+      small.onload = function () {
+        tools.removeBusy(small).then(function (cut) {
+          if (job !== ownJob) return;
+          finishOwn(cut);
+        }).catch(function () {
+          if (job !== ownJob) return;
+          $("btn-own-add").disabled = false;
+          $("own-status").textContent = "Sorry, the background remover could not run here. Check the internet connection, or choose Plain paper.";
+        });
+      };
+      small.src = c.toDataURL("image/png");
+      return;
+    }
+    if (ownBg === "paper") {
+      var data = x.getImageData(0, 0, w, h);
+      clearPaper(data.data, w, h);
+      x.putImageData(data, 0, 0);
+    }
+    finishOwn(c);
+  }
+  function finishOwn(c) {
+    var S = 400, w = c.width, h = c.height;
+    var d = c.getContext("2d").getImageData(0, 0, w, h).data;
+    // Crop to the drawing, then put it in the middle of a 400 x 400 square.
+    var b = bounds(d, w, h);
+    var out = document.createElement("canvas");
+    out.width = S; out.height = S;
+    var o = out.getContext("2d");
+    var bw = b.r - b.l + 1, bh = b.b - b.t + 1, k = (S * 0.92) / Math.max(bw, bh);
+    o.drawImage(c, b.l, b.t, bw, bh, (S - bw * k) / 2, (S - bh * k) / 2, bw * k, bh * k);
+    ownOut = out.toDataURL("image/png");
+    $("own-img").src = ownOut;
+    $("own-preview").hidden = false;
+    $("btn-own-add").disabled = false;
+    $("own-status").textContent = ownBg === "busy" ? "Done. If it doesn't look right, try Plain paper or Keep it." : "";
+    $("own-name").focus();
+  }
+  // The paper: light pixels joined to the edge of the photo, a bit like the paper's colour.
+  function clearPaper(d, w, h) {
+    var r = 0, g = 0, bl = 0, n = 0, i;
+    function sample(px) { r += d[px * 4]; g += d[px * 4 + 1]; bl += d[px * 4 + 2]; n++; }
+    for (i = 0; i < w; i++) { sample(i); sample((h - 1) * w + i); }
+    for (i = 0; i < h; i++) { sample(i * w); sample(i * w + w - 1); }
+    r /= n; g /= n; bl /= n;
+    var light = (r + g + bl) / 3;
+    function isPaper(px) {
+      var a = px * 4;
+      if (d[a + 3] < 20) return true;
+      var dr = d[a] - r, dg = d[a + 1] - g, db = d[a + 2] - bl;
+      var near = dr * dr + dg * dg + db * db < 70 * 70;
+      var brightEnough = (d[a] + d[a + 1] + d[a + 2]) / 3 > light - 55;
+      var grey = Math.max(d[a], d[a + 1], d[a + 2]) - Math.min(d[a], d[a + 1], d[a + 2]) < 40;
+      return near || (brightEnough && grey);
+    }
+    var seen = new Uint8Array(w * h), stack = [];
+    for (i = 0; i < w; i++) { stack.push(i, (h - 1) * w + i); }
+    for (i = 0; i < h; i++) { stack.push(i * w, i * w + w - 1); }
+    while (stack.length) {
+      var px = stack.pop();
+      if (seen[px]) continue;
+      seen[px] = 1;
+      if (!isPaper(px)) continue;
+      d[px * 4 + 3] = 0;
+      var px0 = px % w, py = (px - px0) / w;
+      if (px0 > 0) stack.push(px - 1);
+      if (px0 < w - 1) stack.push(px + 1);
+      if (py > 0) stack.push(px - w);
+      if (py < h - 1) stack.push(px + w);
+    }
+  }
+  function bounds(d, w, h) {
+    var l = w, t = h, r = -1, b = -1;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      if (d[(y * w + x) * 4 + 3] > 20) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+    }
+    if (r < 0) return { l: 0, t: 0, r: w - 1, b: h - 1 };
+    return { l: l, t: t, r: r, b: b };
+  }
+  // A best guess for a typed name: "berry" -> "berries", "potato" -> "potatoes".
+  function pluralOf(word) {
+    if (/s$/i.test(word)) return word;
+    if (/(x|ch|sh|[^aeiou]o)$/i.test(word)) return word + "es";
+    if (/[^aeiou]y$/i.test(word)) return word.slice(0, -1) + "ies";
+    return word + "s";
+  }
+  $("btn-own-add").addEventListener("click", function () {
+    if (!ownOut) return;
+    var num = own.length + 1;
+    var typed = $("own-name").value.trim().replace(/\s+/g, " ");
+    var item = {
+      id: "own-" + num,
+      name: typed || "my topping " + num,
+      plural: typed ? pluralOf(typed) : "my topping " + num + "s",
+      picture: ownOut,
+      kind: "topping",
+      own: true
+    };
+    own.push(item);
+    cfg.bases.forEach(function (b) { b.items[item.id] = item; });
+    hidePanel(true);
+    buildTray();
+    refresh();
+    fit();
+    tell(cap(item.name) + " is a new topping!");
+    if (settings.scanning) { paintScan(); restartScanTimer(); }
+    else if (cards[item.id]) cards[item.id].focus();
+  });
+
+  /* ---------- Print my pizza or cake ----------
+     Draws the finished pizza or cake into one picture and prints it on its own page. */
+  function loadImg(src) {
+    return new Promise(function (ok) {
+      var i = new Image();
+      i.onload = function () { ok(i); };
+      i.onerror = function () { ok(null); };
+      i.src = src;
+    });
+  }
+  function drawCreation() {
+    var S = 1000;
+    var c = document.createElement("canvas");
+    c.width = S; c.height = S;
+    var x = c.getContext("2d");
+    var layers = [base.picture];
+    base.groups.forEach(function (g) { if (spreadsOn[g]) layers.push(base.items[spreadsOn[g]].picture); });
+    var tops = Array.prototype.map.call(toppingsEl.children, function (el) { return el.kitchenSpot; }).filter(Boolean);
+    if (base.depth) tops.sort(function (a, b) { return a.y - b.y; });
+    var baked = plate.classList.contains("is-baked");
+    if (baked && "filter" in x) x.filter = "sepia(0.3) saturate(1.25) brightness(0.96)";
+    return Promise.all(layers.map(loadImg)).then(function (imgs) {
+      imgs.forEach(function (i) { if (i) x.drawImage(i, 0, 0, S, S); });
+      return Promise.all(tops.map(function (p) { return loadImg(base.items[p.id].picture); }));
+    }).then(function (imgs) {
+      imgs.forEach(function (i, n) {
+        if (!i) return;
+        var p = tops[n], item = base.items[p.id];
+        var w = (Number(item.size) || base.toppingSize) / 100 * S;
+        var h = i.naturalWidth ? w * i.naturalHeight / i.naturalWidth : w;
+        x.save();
+        x.translate(p.x / 100 * S, p.y / 100 * S);
+        x.rotate((p.rot || 0) * Math.PI / 180);
+        x.drawImage(i, -w / 2, item.stand ? -h * 0.92 : -h / 2, w, h);
+        x.restore();
+      });
+      return c.toDataURL("image/png");
+    });
+  }
+  // A picture graph for the printout: one row per topping, one picture for each one
+  // on the pizza, and the number. Returns how many lines it takes (0 = no toppings).
+  var CHART_PER_LINE = 14;
+  function buildChart(who) {
+    var box = $("print-chart");
+    box.innerHTML = "";
+    var rows = allToppings().map(function (t) { return { t: t, n: countOf(t.id) }; })
+      .filter(function (r) { return r.n > 0; });
+    if (!rows.length) return 0;
+    var lines = 0;
+    var h = '<h2>What ' + esc(who || "I") + ' put on it</h2><table><tbody>';
+    rows.forEach(function (r) {
+      lines += Math.ceil(r.n / CHART_PER_LINE);
+      var pics = "";
+      for (var i = 0; i < r.n; i++) pics += '<img src="' + esc(r.t.picture) + '" alt="">';
+      h += '<tr><th scope="row"><img src="' + esc(r.t.picture) + '" alt=""><span>' + esc(cap(r.n === 1 ? r.t.name : (r.t.plural || r.t.name))) +
+        '</span></th><td class="pics">' + pics + '</td><td class="num">' + r.n + "</td></tr>";
+    });
+    h += "</tbody></table>";
+    box.innerHTML = h;
+    return lines;
+  }
+  $("print-name-input").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); $("btn-print").click(); }
+  });
+  $("btn-print").addEventListener("click", function () {
+    ensureAudio();
+    var what = base.name.charAt(0).toUpperCase() + base.name.slice(1);
+    // The name is only kept while the page is open: never saved (privacy rule).
+    var who = $("print-name-input").value.trim().replace(/\s+/g, " ");
+    // "Sam's Pizza". With no name: "My Pizza" and a line to write a name on.
+    $("print-title").textContent = (who ? who + "'s " : "My ") + what;
+    $("print-desc").textContent = describe().replace(/^Your /, who ? who + "'s " : "My ");
+    $("print-name").textContent = "Made by ______________________";
+    $("print-name").hidden = !!who;
+    var lines = buildChart(who);
+    // Smaller picture when the chart is long, so everything stays on one page.
+    var room = 185 - (who ? 0 : 12) - (lines ? 14 + lines * 11 : 0);
+    $("print-img").style.maxHeight = Math.max(80, Math.min(150, room)) + "mm";
+    $("print-img").style.maxWidth = $("print-img").style.maxHeight;
+    drawCreation().then(function (url) {
+      var img = $("print-img");
+      img.onload = function () {
+        img.onload = null;
+        setTimeout(function () { try { window.print(); } catch (e) { /* ignore */ } }, 50);
+      };
+      img.src = url;
+    });
+  });
+
+  /* ---------- Teacher setup ---------- */
+  var setupBefore = "";
+  function shareUrl() {
+    var u = location.origin + location.pathname;
+    return u + "?base=" + setup.base +
+      "&mode=" + setup.mode +
+      "&max=" + setup.maxCount +
+      "&kinds=" + setup.kinds +
+      "&spreads=" + (setup.spreads ? 1 : 0) +
+      "&bake=" + (setup.bake ? 1 : 0) +
+      "&place=" + setup.place +
+      ($("set-lock").checked ? "&lock=1" : "");
+  }
+  function setupChanged() {
+    saveSetup();
+    $("share-link").value = shareUrl();
+    $("copied").textContent = "";
+    $("recipe-setup").hidden = setup.mode !== "recipe";
+  }
+  function bindSetup() {
+    var baseSel = $("set-base"), mode = $("set-mode"), max = $("set-max"), kinds = $("set-kinds"), spreads = $("set-spreads"), place = $("set-place");
+    cfg.bases.forEach(function (b) {
+      var o = document.createElement("option");
+      o.value = b.id;
+      o.textContent = cap(b.name) + " only";
+      baseSel.appendChild(o);
+    });
+    function show() {
+      baseSel.value = setup.base;
+      mode.value = setup.mode;
+      max.value = String(setup.maxCount);
+      kinds.value = String(setup.kinds);
+      spreads.checked = setup.spreads;
+      $("set-bake").checked = setup.bake;
+      place.value = setup.place;
+      $("recipe-setup").hidden = setup.mode !== "recipe";
+      $("share-link").value = shareUrl();
+    }
+    baseSel.addEventListener("change", function () { setup.base = baseSel.value; setupChanged(); });
+    mode.addEventListener("change", function () { setup.mode = mode.value; setupChanged(); });
+    max.addEventListener("change", function () { setup.maxCount = Number(max.value); setupChanged(); });
+    kinds.addEventListener("change", function () { setup.kinds = Number(kinds.value); setupChanged(); });
+    spreads.addEventListener("change", function () { setup.spreads = spreads.checked; setupChanged(); });
+    $("set-bake").addEventListener("change", function () { setup.bake = $("set-bake").checked; setupChanged(); });
+    place.addEventListener("change", function () { setup.place = place.value; selected = null; setupChanged(); });
+    $("set-lock").addEventListener("change", function () { $("share-link").value = shareUrl(); });
+    $("btn-copy-link").addEventListener("click", function () {
+      var link = $("share-link");
+      var done = function () { $("copied").textContent = "Link copied."; };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link.value).then(done, function () { link.select(); try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ } });
+      } else { link.select(); try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ } }
+    });
+    $("btn-setup").addEventListener("click", function (e) {
+      setupBefore = JSON.stringify(setup);
+      show();
+      showPanel("panel-setup", e.currentTarget);
+    });
+  }
+  function applySetupChanges() {
+    var before = JSON.parse(setupBefore || "{}");
+    var now = setup;
+    // Only the toppings choice changed: keep the pizza or cake as it is.
+    var same = ["base", "mode", "maxCount", "kinds", "spreads"].every(function (k) { return before[k] === now[k]; });
+    if (!same) newGame(false);
+    else refresh();
+  }
+
+  /* ---------- Settings controls ---------- */
+  function applySettings() {
+    root.classList.toggle("hc", !!settings.highContrast);
+    root.classList.toggle("no-motion", !settings.animation);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = settings.highContrast ? "#000000" : "#14213d";
+  }
+  function bindSettings() {
+    var voice = $("set-voice"), sounds = $("set-sounds"), vol = $("set-volume"), anim = $("set-animation"),
+        hc = $("set-contrast"), scanBox = $("set-scanning"), speed = $("set-scan-speed");
+    voice.checked = !!settings.voice;
+    sounds.checked = !!settings.sounds;
+    vol.value = settings.volume;
+    vol.setAttribute("aria-valuetext", settings.volume + " percent");
+    anim.checked = !!settings.animation;
+    hc.checked = !!settings.highContrast;
+    scanBox.checked = !!settings.scanning;
+    speed.value = String(settings.scanSeconds);
+    if (!speed.value) speed.value = "2";
+    voice.addEventListener("change", function () { settings.voice = voice.checked; saveSettings(); if (voice.checked) speak("Voice on."); else if (synth) synth.cancel(); });
+    sounds.addEventListener("change", function () { settings.sounds = sounds.checked; saveSettings(); playSound("plop"); });
+    vol.addEventListener("input", function () {
+      settings.volume = Number(vol.value);
+      vol.setAttribute("aria-valuetext", vol.value + " percent");
+      saveSettings();
+    });
+    vol.addEventListener("change", function () { playSound("plop"); });
+    anim.addEventListener("change", function () { settings.animation = anim.checked; saveSettings(); applySettings(); if (finished) party(true); });
+    hc.addEventListener("change", function () { settings.highContrast = hc.checked; saveSettings(); applySettings(); });
+    scanBox.addEventListener("change", function () {
+      settings.scanning = scanBox.checked; saveSettings();
+      if (settings.scanning) { selected = null; if (base) refresh(); startScan(); clearInterval(scan.timer); } else { stopScan(); }
+      fit();
+    });
+    speed.addEventListener("change", function () { settings.scanSeconds = Number(speed.value); saveSettings(); });
+  }
+
+  /* ---------- Full screen ---------- */
+  function isStandalone() {
+    return window.navigator.standalone === true ||
+      (window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches ||
+                             window.matchMedia("(display-mode: fullscreen)").matches));
+  }
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    return !!((root.requestFullscreen || root.webkitRequestFullscreen) &&
+              (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+  }
+  function updateFsButton() {
+    var on = !!fsElement();
+    var wasOn = root.classList.contains("is-fullscreen");
+    root.classList.toggle("is-fullscreen", on);
+    $("btn-exit-fs").hidden = !on;
+    $("fullscreen-label").textContent = on ? "Exit full screen" : "Full screen";
+    if (on && !wasOn) {
+      firstFocus();
+      announce("Full screen. To leave, use the Exit full screen button in the top corner.");
+    } else if (!on && wasOn) {
+      $("btn-fullscreen").focus();
+    }
+    fit();
+  }
+  function toggleFullscreen(e) {
+    var btn = e.currentTarget;
+    if (fsElement()) {
+      var exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) { var p = exit.call(document); if (p && p.catch) p.catch(function () {}); }
+      return;
+    }
+    if (!fsSupported()) { showPanel("panel-fullscreen", btn); return; }
+    try {
+      var req = root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen();
+      if (req && req.catch) req.catch(function () { showPanel("panel-fullscreen", btn); });
+    } catch (err) { showPanel("panel-fullscreen", btn); }
+  }
+  document.addEventListener("fullscreenchange", updateFsButton);
+  document.addEventListener("webkitfullscreenchange", updateFsButton);
+
+  /* ---------- Fit everything to the screen ---------- */
+  function fit() {
+    // In full screen, keep the exit button off the game.
+    var exitBtn = $("btn-exit-fs");
+    stage.style.paddingTop = "";
+    if (!exitBtn.hidden) stage.style.paddingTop = (exitBtn.getBoundingClientRect().height + 10) + "px";
+    var w = stage.clientWidth, h = stage.clientHeight;
+    var narrow = w < h * 0.95;
+    if (narrow !== root.classList.contains("narrow")) {
+      root.classList.toggle("narrow", narrow);
+    }
+    layoutTray();
+    // The pizza or cake: a square, as big as fits.
+    var aw = plateArea.clientWidth, ah = plateArea.clientHeight;
+    var size = Math.max(60, Math.min(aw, ah) - 8);
+    if (baking) return; // keep the pizza lined up with the oven; fit again after baking
+    plate.style.width = size + "px";
+    plate.style.height = size + "px";
+  }
+
+  /* ---------- Start ---------- */
+  document.title = cfg.title;
+  $("game-title").textContent = cfg.title;
+  cfg.bases.forEach(function (b) {
+    (b.oven && b.oven.picture ? [b.oven.picture, b.picture] : [b.picture]).concat(b.spreads.map(function (s) { return s.picture; }), b.toppings.map(function (t) { return t.picture; }))
+      .forEach(function (src) { var i = new Image(); i.src = src; });
+  });
+  if (locked) $("btn-setup").hidden = true;
+
+  applySettings();
+  bindSettings();
+  bindSetup();
+  buildPick();
+  $("btn-new").addEventListener("click", function () { ensureAudio(); hidePanel(true); newGame(false); });
+  $("btn-settings").addEventListener("click", function (e) { showPanel("panel-settings", e.currentTarget); });
+  // Toolbar buttons tapped with a finger should not keep focus, so Space goes to the game.
+  document.querySelectorAll(".actions .btn").forEach(function (b) {
+    b.addEventListener("click", function (e) { if (e.detail > 0 && b.blur && settings.scanning) b.blur(); });
+  });
+  var fsBtn = $("btn-fullscreen");
+  if (isStandalone()) fsBtn.hidden = true;
+  fsBtn.addEventListener("click", toggleFullscreen);
+  $("btn-exit-fs").addEventListener("click", toggleFullscreen);
+  ["pointerdown", "keydown", "touchend"].forEach(function (ev) {
+    document.addEventListener(ev, ensureAudio, { once: true, passive: true });
+  });
+
+  newGame(true);
+  fit();
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
+  window.addEventListener("resize", fit);
+  window.addEventListener("orientationchange", function () { setTimeout(fit, 200); });
+})();

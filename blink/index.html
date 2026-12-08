@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Blink Yes</title>
+<meta name="description" content="A long blink means yes. Uses the camera to see a long blink, with calibration, a live eyes-closed meter and a partner undo. The video stays on this device and is never saved.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
+<!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261202h">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f1a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Blink Yes">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Blink Yes</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-calibrate" aria-haspopup="dialog" aria-controls="panel-calib">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+        <span>Calibrate</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="card cam-card" aria-labelledby="cam-title">
+      <h2 class="sr-only" id="cam-title">Camera</h2>
+      <div class="cam" id="cam">
+        <video id="video" playsinline muted autoplay aria-hidden="true"></video>
+        <div class="cam-off" id="cam-off">
+          <svg aria-hidden="true" viewBox="0 0 48 48"><rect x="5" y="13" width="28" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M33 21l10-6v18l-10-6z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/></svg>
+          <p id="cam-off-text">Camera is off</p>
+        </div>
+        <p class="pill" id="pill" aria-hidden="true">Camera off</p>
+      </div>
+      <div class="row">
+        <button type="button" class="btn btn-primary btn-big" id="btn-camera">Start camera</button>
+        <button type="button" class="btn" id="btn-pause" disabled>Pause watching</button>
+        <label class="cam-pick" id="cam-pick" hidden><span>Camera</span> <select id="cam-select"></select></label>
+        <label class="cam-pick"><span>Yes is</span> <select id="gesture-select" aria-describedby="gesture-desc"></select></label>
+      </div>
+      <p class="help" id="cam-status" role="status" aria-live="polite">The camera picture stays on this device. It is never recorded, saved or sent anywhere.</p>
+      <p class="help" id="gesture-desc">Choose what the student does for yes: a long blink, open and close the mouth, raise the eyebrows, smile, purse the lips, nod, turn the head (either side, or only left or only right), or any sound (microphone). Each one has its own hold time, sensitivity and calibration.</p>
+    </section>
+
+    <section class="card answer-card" aria-labelledby="ans-title">
+      <h2 class="sr-only" id="ans-title">Answer</h2>
+      <div class="ask">
+        <label class="sr-only" for="question">Question to ask (optional)</label>
+        <input type="text" id="question" placeholder="Type a question (optional)" autocomplete="off" enterkeyhint="go">
+        <button type="button" class="btn" id="btn-ask">Ask</button>
+      </div>
+      <div class="result" id="result" aria-hidden="true">
+        <p class="result-q" id="result-q"></p>
+        <p class="result-big" id="result-big">Watching</p>
+        <div class="wait" id="wait" hidden>
+          <div class="wait-track"><div class="wait-fill" id="wait-fill"></div></div>
+          <p class="wait-text" id="wait-text"></p>
+        </div>
+      </div>
+
+      <div class="meter" aria-hidden="true">
+        <div class="meter-label"><span id="meter-name">Eyes closed</span><span id="meter-num">0%</span></div>
+        <div class="meter-track" id="meter-track">
+          <div class="meter-fill" id="meter-fill"></div>
+          <div class="meter-line" id="meter-line" title="Counts as closed above this line"></div>
+        </div>
+        <div class="meter-label"><span>Hold</span><span id="hold-num">0.0 of 1.0 s</span></div>
+        <div class="meter-track hold-track"><div class="meter-fill hold-fill" id="hold-fill"></div></div>
+        <p class="note" id="note"></p>
+      </div>
+
+      <div class="row tally">
+        <p class="count"><span id="count">0</span> <span id="count-word">yeses</span></p>
+        <button type="button" class="btn btn-undo btn-big" id="btn-undo" disabled>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+          <span>That wasn't a yes</span>
+        </button>
+      </div>
+      <ol class="log" id="log" aria-label="Answers so far"></ol>
+    </section>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+  <div class="sr-only" id="live" aria-live="assertive" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-calib" role="dialog" aria-modal="true" aria-labelledby="calib-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="calib-title" tabindex="-1">Calibrate</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <div class="cal-live" aria-hidden="true">
+        <div class="cal-cam"><video id="cal-video" playsinline muted autoplay></video><p class="pill" id="cal-pill">Camera off</p></div>
+        <div class="cal-meter">
+          <span id="cal-meter-name">Eyes closed</span>
+          <div class="meter-track" id="cal-track"><div class="meter-fill" id="cal-meter"></div><div class="meter-line" id="cal-line" hidden></div></div>
+        </div>
+      </div>
+      <ol class="steps">
+        <li id="step-open">
+          <h3 id="cal1-title">1. Eyes open</h3>
+          <p><span id="cal1-setup">Set up the camera so the whole face is in the picture.</span> <span id="cal1-help">Ask the student to look at the screen with their eyes open and relaxed.</span></p>
+          <button type="button" class="btn btn-primary btn-big" id="btn-cal-open">Start step 1 (3 seconds)</button>
+        </li>
+        <li id="step-closed">
+          <h3 id="cal2-title">2. A long-blink yes</h3>
+          <p><span id="cal2-help">Ask the student for a long-blink yes, as long as it feels comfortable.</span> Press start, then they have 8 seconds. Two or three yeses (with a rest in between) give a better suggested hold time, but one is fine.</p>
+          <button type="button" class="btn btn-primary btn-big" id="btn-cal-closed" disabled>Start step 2 (8 seconds)</button>
+        </li>
+      </ol>
+      <div class="cal-progress" id="cal-progress" hidden>
+        <div class="wait-track"><div class="wait-fill" id="cal-fill"></div></div>
+      </div>
+      <p class="cal-msg" id="cal-msg" role="status" aria-live="polite"></p>
+      <div class="cal-suggest" id="cal-suggest" hidden>
+        <p id="cal-suggest-text"></p>
+        <button type="button" class="btn btn-primary btn-big" id="btn-cal-use">Use this hold time</button>
+      </div>
+      <p class="help" id="cal-saved"></p>
+      <button type="button" class="btn" id="btn-cal-reset">Forget calibration</button>
+      <p class="help">Calibrate again if the camera, the lighting or the seating changes. Shape Explorer and other games on this site use the same calibration.</p>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="s-blink">
+        <h3 id="s-blink">Long blink</h3>
+        <div class="field">
+          <label for="set-gesture">Yes is</label>
+          <select id="set-gesture"></select>
+        </div>
+        <div class="field">
+          <label for="set-hold"><span id="hold-name">Eyes closed</span> for at least: <span id="hold-out"></span></label>
+          <input type="range" id="set-hold" min="0.1" max="3" step="0.1" aria-describedby="hold-desc">
+        </div>
+        <p class="help" id="hold-desc">A normal blink is about 0.1 to 0.4 seconds. Shorter is less tiring. Make this longer if ordinary blinks are counting as yes, or turn on the "Yes?" check below. Calibrate suggests a time from the student's own long blinks.</p>
+        <div class="field">
+          <label for="set-sens"><span id="sens-name">Sensitivity</span>: <span id="sens-out"></span></label>
+          <input type="range" id="set-sens" min="1" max="10" step="1" aria-describedby="sens-desc">
+        </div>
+        <p class="help" id="sens-desc">Higher: half-closed eyes are enough. Lower: the eyes must be fully shut. The line on the meter moves when you change this.</p>
+        <div id="eyes-wrap">
+        <div class="field">
+          <label for="set-eyes">Watch</label>
+          <select id="set-eyes" aria-describedby="eyes-desc">
+            <option value="both">Both eyes</option>
+            <option value="left">Only the eye on the left of the picture</option>
+            <option value="right">Only the eye on the right of the picture</option>
+          </select>
+        </div>
+        <p class="help" id="eyes-desc">Pick one eye if the other is often hidden or behaves differently. Calibrate again after changing this.</p>
+        </div>
+        <div id="guard-wrap">
+        <div class="field">
+          <label for="set-guard">Head movement guard</label>
+          <select id="set-guard" aria-describedby="guard-desc">
+            <option value="strict">Strict: ignore closed eyes during any quick movement</option>
+            <option value="gentle">Gentle: ignore closed eyes during big movements</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+        <p class="help" id="guard-desc">Head movement can make the eyes look closed. The guard stops those moments from counting as yes. It also ignores closed eyes while the head is turned or tipped far from where it was during calibration.</p>
+        </div>
+        <div class="field">
+          <label for="set-gap">Wait after a yes: <span id="gap-out"></span></label>
+          <input type="range" id="set-gap" min="0.5" max="5" step="0.5">
+        </div>
+        <div class="field">
+          <label for="set-check">"Yes?" check</label>
+          <select id="set-check" aria-describedby="check-desc">
+            <option value="0">Off: a long blink counts straight away</option>
+            <option value="2">On: 2 seconds to cancel</option>
+            <option value="3">On: 3 seconds to cancel</option>
+            <option value="5">On: 5 seconds to cancel</option>
+          </select>
+        </div>
+        <p class="help" id="check-desc">After each long blink it says "Yes?" and waits. If that wasn't a yes, the partner presses That wasn't a yes (or N) before the time is up. Useful with a short hold time.</p>
+      </section>
+      <section aria-labelledby="s-ask">
+        <h3 id="s-ask">Asking a question</h3>
+        <div class="field">
+          <label for="set-wait">"Not yes" when there is no yes after</label>
+          <select id="set-wait">
+            <option value="0">Never (the partner decides)</option>
+            <option value="5">5 seconds</option>
+            <option value="10">10 seconds</option>
+            <option value="15">15 seconds</option>
+            <option value="20">20 seconds</option>
+            <option value="30">30 seconds</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-speak">
+          <input type="checkbox" id="set-speak">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Read the question aloud</span>
+        </label>
+      </section>
+      <section aria-labelledby="s-look">
+        <h3 id="s-look">Sound and camera</h3>
+        <label class="toggle" for="set-progress">
+          <input type="checkbox" id="set-progress" aria-describedby="progress-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text" id="progress-label">Sounds while the eyes are closed</span>
+        </label>
+        <p class="help" id="progress-desc">With eyes closed the student can't see the screen, so they hear it instead: a soft click when a long blink starts counting, a soft rising tone while the eyes stay closed, and a pop when the yes counts, so they know they can open their eyes.</p>
+        <label class="toggle" for="set-sound">
+          <input type="checkbox" id="set-sound">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Chime when a yes counts</span>
+        </label>
+        <div class="field">
+          <label for="set-volume">Volume</label>
+          <input type="range" id="set-volume" min="0" max="100" step="10">
+        </div>
+        <label class="toggle" for="set-video">
+          <input type="checkbox" id="set-video" aria-describedby="video-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show the camera picture</span>
+        </label>
+        <p class="help" id="video-desc">Turn this off if seeing their own face is distracting. Blinks are still watched.</p>
+        <div class="field" id="field-camera" hidden>
+          <label for="set-camera">Camera</label>
+          <select id="set-camera"></select>
+        </div>
+        <p class="help" id="camera-desc">Choose a plug-in webcam here (it is remembered on this device). Plugging it in switches to it; unplugging it switches back. Each camera remembers which way up its picture is.</p>
+        <div class="field">
+          <label for="set-rotate">Turn the camera picture</label>
+          <select id="set-rotate" aria-describedby="rotate-desc">
+            <option value="auto">Automatic: turn it to find the face</option>
+            <option value="0">The right way up</option>
+            <option value="180">Turn upside down</option>
+            <option value="90">Turn a quarter to the right</option>
+            <option value="270">Turn a quarter to the left</option>
+          </select>
+        </div>
+        <p class="help" id="rotate-desc">Some plug-in webcams show the picture upside down or on its side, and then the face can't be found. Automatic turns the picture until the face is the right way up and remembers it. Choose a turn yourself if Automatic gets it wrong, then calibrate again.</p>
+        <label class="toggle" for="set-mirror">
+          <input type="checkbox" id="set-mirror">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show the picture like a mirror</span>
+        </label>
+      </section>
+      <section aria-labelledby="s-keys">
+        <h3 id="s-keys">Keys for the partner</h3>
+        <p class="help">U or Backspace: that wasn't a yes (also cancels a "Yes?" check). Y: yes. N: not yes. P: pause or carry on watching.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add this page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="js/longblink.js?v=20261203b"></script>
+<script src="js/tester.js?v=20261202h"></script>
+</body>
+</html>
