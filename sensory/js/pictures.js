@@ -336,6 +336,101 @@
     }
   }
 
+  /* ---------- Take a photo with a camera (any webcam, USB webcam, or iPad camera) ----------
+     A live picture with a Take photo button, so it works on Chromebooks and laptops too, where
+     the file picker cannot open the camera. The photo goes into memory like any other picture. */
+  var cam = { stream: null, list: [], id: "", turned: false };
+  function camSupported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+  function camStop() {
+    if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); });
+    cam.stream = null;
+    var v = $("cam-video"); if (v) v.srcObject = null;
+  }
+  function camStart(id) {
+    camStop();
+    $("btn-cam-snap").disabled = true;
+    var video = id ? { deviceId: { exact: id } } : { facingMode: { ideal: "environment" } };
+    video.width = { ideal: 1280 }; video.height = { ideal: 960 };
+    return navigator.mediaDevices.getUserMedia({ video: video, audio: false }).catch(function (err) {
+      if (id) return navigator.mediaDevices.getUserMedia({ video: true, audio: false }); // that camera was unplugged
+      throw err;
+    }).then(function (stream) {
+      if ($("pics-camera").hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      cam.stream = stream;
+      var tr = stream.getVideoTracks()[0], set = tr && tr.getSettings ? tr.getSettings() : {};
+      cam.id = set.deviceId || id || "";
+      var v = $("cam-video"); v.srcObject = stream;
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+      $("btn-cam-snap").disabled = false;
+      return navigator.mediaDevices.enumerateDevices().then(function (d) {
+        cam.list = d.filter(function (x) { return x.kind === "videoinput" && x.deviceId; });
+        $("btn-cam-switch").hidden = cam.list.length < 2;
+        var name = (tr && tr.label) || "Camera";
+        $("cam-which").textContent = "Using: " + name + (cam.list.length > 1 ? " (" + cam.list.length + " cameras found)" : "");
+        say("Camera on: " + name + ". Choose Take photo.");
+      }).catch(function () {});
+    }).catch(function () {
+      $("cam-which").textContent = "The camera could not start. Check that this site is allowed to use the camera, and that no other app is using it.";
+      say("The camera could not start.");
+    });
+  }
+  function camOpen() {
+    $("pics-main").hidden = true;
+    $("pics-camera").hidden = false;
+    cam.turned = !!(settingsRef && settingsRef.photoTurned);
+    $("cam-video").classList.toggle("turned", cam.turned);
+    $("cam-which").textContent = "Starting the camera…";
+    $("cam-title").focus();
+    camStart((settingsRef && settingsRef.photoCamera) || "");
+  }
+  function camClose() {
+    camStop();
+    $("pics-camera").hidden = true;
+    $("pics-main").hidden = false;
+  }
+  function camSnap() {
+    var v = $("cam-video");
+    if (!cam.stream || !v.videoWidth) return;
+    var c = document.createElement("canvas");
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    var g = c.getContext("2d");
+    if (cam.turned) { g.translate(c.width, c.height); g.rotate(Math.PI); }
+    g.drawImage(v, 0, 0);
+    canvasToBlob(c).then(function (blob) {
+      camClose();
+      addFiles([new File([blob], "photo.png", { type: blob.type || "image/png" })]);
+      $("btn-take-photo").focus();
+    });
+  }
+  function camInit() {
+    if (!camSupported()) return;
+    $("btn-take-photo").hidden = false;
+    $("btn-take-photo").addEventListener("click", camOpen);
+    $("btn-cam-cancel").addEventListener("click", function () { camClose(); $("btn-take-photo").focus(); say("Camera off."); });
+    $("btn-cam-snap").addEventListener("click", camSnap);
+    $("btn-cam-turn").addEventListener("click", function () {
+      cam.turned = !cam.turned;
+      $("cam-video").classList.toggle("turned", cam.turned);
+      if (settingsRef) { settingsRef.photoTurned = cam.turned; save(); }
+      say(cam.turned ? "Picture turned upside down." : "Picture the right way up.");
+    });
+    $("btn-cam-switch").addEventListener("click", function () {
+      if (cam.list.length < 2) return;
+      var i = 0;
+      cam.list.forEach(function (d, k) { if (d.deviceId === cam.id) i = k; });
+      var next = cam.list[(i + 1) % cam.list.length].deviceId;
+      if (settingsRef) { settingsRef.photoCamera = next; save(); }
+      camStart(next);
+    });
+    // Turn the camera off whenever the pictures panel closes (Done, Escape, tapping outside).
+    var panel = $("panel-pictures");
+    if (panel && window.MutationObserver) {
+      new MutationObserver(function () { if (panel.hidden && cam.stream) camClose(); })
+        .observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+    }
+    document.addEventListener("visibilitychange", function () { if (document.hidden && cam.stream) camClose(); });
+  }
+
   window.SensoryPictures = {
     // Shared tools for other pages: shrink a file, and the two background removers.
     tools: { normalise: normalise, blobToImage: blobToImage, canvasToBlob: canvasToBlob, removePlain: removePlain, removeBusy: removeBusy },
@@ -359,6 +454,7 @@
       use.addEventListener("change", function () { settingsRef.useMine = use.checked; save(); onChange(); });
       $("btn-add-pics").addEventListener("click", function () { input.value = ""; input.click(); });
       input.addEventListener("change", function () { addFiles(input.files); });
+      camInit();
       $("edit-mode-plain").addEventListener("click", function () { setMode("plain"); });
       $("edit-mode-ai").addEventListener("click", function () { setMode("ai"); });
       var t = null;
@@ -380,8 +476,8 @@
       });
       return startUp().then(load).then(renderList);
     },
-    opened: function () { closeEditor(); renderList(); },
-    canEdit: function () { return !!editing; },
-    cancelEdit: function () { closeEditor(); renderList(); }
+    opened: function () { if (!$("pics-camera").hidden) camClose(); closeEditor(); renderList(); },
+    canEdit: function () { return !!editing || !$("pics-camera").hidden; },
+    cancelEdit: function () { if (!$("pics-camera").hidden) { camClose(); $("btn-take-photo").focus(); return; } closeEditor(); renderList(); }
   };
 })();

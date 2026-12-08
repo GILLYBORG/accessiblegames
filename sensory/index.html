@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261203a">
+<link rel="stylesheet" href="css/style.css?v=20261208a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -220,6 +220,10 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
           <span>Choose pictures</span>
         </button>
+        <button type="button" class="btn btn-primary" id="btn-take-photo" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+          <span>Take a photo</span>
+        </button>
         <input type="file" id="pics-input" accept="image/*" multiple hidden>
       </div>
       <label class="toggle" for="set-use-mine">
@@ -238,6 +242,18 @@
       <div class="row">
         <button type="button" class="btn" id="btn-clear-pics">Remove all my pictures</button>
       </div>
+    </div>
+    <div class="panel-body" id="pics-camera" hidden>
+      <h3 id="cam-title" tabindex="-1">Take a photo</h3>
+      <p class="help" id="cam-note">The camera picture stays on this device. The photo is forgotten when the page is closed or refreshed.</p>
+      <div class="cam-view"><video id="cam-video" playsinline muted autoplay aria-label="Camera picture"></video></div>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-cam-snap" disabled>Take photo</button>
+        <button type="button" class="btn" id="btn-cam-switch" hidden>Change camera</button>
+        <button type="button" class="btn" id="btn-cam-turn">Turn picture</button>
+        <button type="button" class="btn" id="btn-cam-cancel">Cancel</button>
+      </div>
+      <p class="help" id="cam-which"></p>
     </div>
     <div class="panel-body" id="pics-editor" hidden>
       <h3 id="edit-title" tabindex="-1">Remove background</h3>
@@ -281,7 +297,7 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="js/config.js?v=20261201a"></script>
-<script src="js/pictures.js?v=20261128p"></script>
+<script src="js/pictures.js?v=20261208a"></script>
 <script src="js/game.js?v=20261203c"></script>
 </body>
 </html>
