@@ -346,15 +346,44 @@
     cam.stream = null;
     var v = $("cam-video"); if (v) v.srcObject = null;
   }
+  function camFriendly(err) {
+    var n = err && err.name;
+    if (n === "NotAllowedError" || n === "SecurityError") return "The camera is blocked. Allow the camera for this site (the camera or lock icon next to the web address), then choose Try again. On Windows, also check Settings > Privacy > Camera.";
+    if (n === "NotFoundError" || n === "OverconstrainedError") return "No camera was found. Plug in a webcam, then choose Try again.";
+    if (n === "NotReadableError" || n === "AbortError") return "The camera is busy or could not start. Close other apps that use it (like Teams, Zoom or the Camera app) and other tabs, then choose Try again.";
+    return "The camera could not start (" + ((err && (err.name || err.message)) || "unknown") + "). Choose Try again.";
+  }
+  // Tries gentle settings first, then plainer ones: some Windows webcams fail on the first try.
+  function camOpenStream(id) {
+    var tries = [];
+    if (id) tries.push({ deviceId: { exact: id } });
+    tries.push({ facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } });
+    tries.push(true);
+    var lastErr = null;
+    return tries.reduce(function (p, v) {
+      return p.then(function (s) {
+        if (s) return s;
+        if (lastErr && (lastErr.name === "NotAllowedError" || lastErr.name === "SecurityError")) return null;
+        return navigator.mediaDevices.getUserMedia({ video: v, audio: false })
+          .catch(function (e) { lastErr = e; return null; });
+      });
+    }, Promise.resolve(null)).then(function (s) {
+      if (s) return s;
+      if (lastErr && lastErr.name === "NotReadableError") {
+        // Windows: wait a moment for the camera to be let go, then one last plain try.
+        return new Promise(function (ok) { setTimeout(ok, 800); }).then(function () {
+          return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        });
+      }
+      throw lastErr || new Error("no camera");
+    });
+  }
   function camStart(id) {
     camStop();
     $("btn-cam-snap").disabled = true;
-    var video = id ? { deviceId: { exact: id } } : { facingMode: { ideal: "environment" } };
-    video.width = { ideal: 1280 }; video.height = { ideal: 960 };
-    return navigator.mediaDevices.getUserMedia({ video: video, audio: false }).catch(function (err) {
-      if (id) return navigator.mediaDevices.getUserMedia({ video: true, audio: false }); // that camera was unplugged
-      throw err;
-    }).then(function (stream) {
+    $("btn-cam-retry").hidden = true;
+    $("cam-which").textContent = "Starting the camera…";
+    return camOpenStream(id).then(function (stream) {
       if ($("pics-camera").hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       cam.stream = stream;
       var tr = stream.getVideoTracks()[0], set = tr && tr.getSettings ? tr.getSettings() : {};
@@ -369,9 +398,14 @@
         $("cam-which").textContent = "Using: " + name + (cam.list.length > 1 ? " (" + cam.list.length + " cameras found)" : "");
         say("Camera on: " + name + ". Choose Take photo.");
       }).catch(function () {});
-    }).catch(function () {
-      $("cam-which").textContent = "The camera could not start. Check that this site is allowed to use the camera, and that no other app is using it.";
-      say("The camera could not start.");
+    }).catch(function (err) {
+      if (window.console) console.error("Take a photo:", err);
+      if (settingsRef && settingsRef.photoCamera) { settingsRef.photoCamera = ""; save(); }
+      var msg = camFriendly(err);
+      $("cam-which").textContent = msg;
+      $("btn-cam-retry").hidden = false;
+      $("btn-cam-retry").focus();
+      say(msg);
     });
   }
   function camOpen() {
@@ -379,7 +413,6 @@
     $("pics-camera").hidden = false;
     cam.turned = !!(settingsRef && settingsRef.photoTurned);
     $("cam-video").classList.toggle("turned", cam.turned);
-    $("cam-which").textContent = "Starting the camera…";
     $("cam-title").focus();
     camStart((settingsRef && settingsRef.photoCamera) || "");
   }
@@ -408,6 +441,7 @@
     $("btn-take-photo").addEventListener("click", camOpen);
     $("btn-cam-cancel").addEventListener("click", function () { camClose(); $("btn-take-photo").focus(); say("Camera off."); });
     $("btn-cam-snap").addEventListener("click", camSnap);
+    $("btn-cam-retry").addEventListener("click", function () { $("cam-title").focus(); camStart(""); });
     $("btn-cam-turn").addEventListener("click", function () {
       cam.turned = !cam.turned;
       $("cam-video").classList.toggle("turned", cam.turned);
