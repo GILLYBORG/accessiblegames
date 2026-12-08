@@ -219,6 +219,11 @@
   var remaining = 0, restUntil = 0, lastPress = -1e9, lastTick = 0;
   var delayTimer = null, startWatch = null, fadeTimer = null, readyTimer = null;
   var letThrough = false;
+  // Sound and switches. Browsers only let a video start WITH sound after a real tap, click or key on the
+  // page. A face or sound switch press is not a real one, so on some computers (a Mac, a bookmark opened
+  // with no tap) the video would not start at all. Then it plays without sound instead, and the first real
+  // tap anywhere turns the sound on again. soundBlocked: the last try with sound did not start.
+  var soundBlocked = false, mutedTry = false, soundProven = false, priming = false, primeTimer = null;
 
   function loadApi() {
     if (apiRequested) return;
@@ -235,17 +240,29 @@
     if (playerReady || phase === "picker") return;
     showError("YouTube did not load. The internet may be off, or this network may block YouTube. Try again later, or ask your school's tech team.");
   }
+  // The page makes YouTube's frame itself, so it can say allow="autoplay": then a tap anywhere on this
+  // page (not only on the video) lets the video play with sound in Chrome, Edge and Safari.
+  function makeFrame() {
+    var old = $("yt"), f = document.createElement("iframe");
+    var q = new URLSearchParams({
+      autoplay: "0", controls: "0", disablekb: "1", fs: "0", rel: "0", playsinline: "1", iv_load_policy: "3",
+      modestbranding: "1", cc_load_policy: "0", enablejsapi: "1", start: String(Math.floor(current.start || 0)),
+      origin: location.origin
+    });
+    f.id = "yt";
+    f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(current.id) + "?" + q.toString();
+    f.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
+    f.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    f.setAttribute("frameborder", "0");
+    f.setAttribute("tabindex", "-1");
+    f.setAttribute("title", "YouTube video");
+    f.setAttribute("aria-hidden", "true");
+    old.parentNode.replaceChild(f, old);
+    return f;
+  }
   function makePlayer() {
     if (player || !current) return;
-    player = new YT.Player("yt", {
-      host: "https://www.youtube-nocookie.com",
-      width: "100%", height: "100%",
-      videoId: current.id,
-      playerVars: {
-        autoplay: 0, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3,
-        modestbranding: 1, cc_load_policy: 0, enablejsapi: 1, start: current.start || 0,
-        origin: location.origin
-      },
+    player = new YT.Player(makeFrame(), {
       events: {
         onReady: function () {
           playerReady = true; clearTimeout(apiTimer);
@@ -277,10 +294,67 @@
       if (++tries < 20) setTimeout(look, 500);
     })();
   }
-  function applyVolume() { if (player && player.setVolume) { try { player.setVolume(settings.volume); player.unMute(); } catch (e) { /* ignore */ } } }
+  function applyVolume() {
+    if (!player || !player.setVolume) return;
+    try { player.setVolume(settings.volume); if (soundBlocked) player.mute(); else player.unMute(); } catch (e) { /* ignore */ }
+  }
+  function isMuted() { try { return !!(player && player.isMuted && player.isMuted()); } catch (e) { return false; } }
+  var SOUND_NOTE = "Playing without sound. This browser plays sound only after a real tap, click or key press on this page. Tap or click anywhere once to turn the sound on.";
+  // No sound allowed yet: play muted, which every browser allows, so the switch still works.
+  function playMuted() {
+    mutedTry = true; soundBlocked = true;
+    try { player.mute(); player.setVolume(settings.volume); player.playVideo(); } catch (e) { /* ignore */ }
+    if (settings.volume > 0) showNotice(SOUND_NOTE, "sound");
+  }
+  function endPriming() {
+    if (!priming) return;
+    priming = false; clearTimeout(primeTimer);
+    try { player.setVolume(settings.volume); } catch (e) { /* ignore */ }
+  }
+  // A real tap, click or key anywhere on the page (an adult setting up, or a switch that types a key).
+  function onRealGesture(e) {
+    if (!e.isTrusted || !player || !playerReady) return;
+    if (soundBlocked) {
+      soundBlocked = false;
+      if (noticeKind === "sound") hideNotice();
+      try { player.setVolume(settings.volume); player.unMute(); } catch (err) { /* ignore */ }
+      if (phase === "playing") { try { player.playVideo(); } catch (err) { /* ignore */ } }
+    }
+    // With a face or sound switch, later presses are not real ones. Start the video for a moment now,
+    // quietly and under the dark cover, during this real tap: Safari then lets later presses play it
+    // with sound. Only until it has played once with sound.
+    if (!soundProven && !priming && phase === "waiting" && window.FaceSwitch && FaceSwitch.active()) {
+      if (e.target && e.target.closest && e.target.closest("#press")) return; // this tap plays it anyway
+      priming = true;
+      try { player.setVolume(1); player.unMute(); player.playVideo(); } catch (err) { /* ignore */ }
+      primeTimer = setTimeout(function () {
+        if (!priming) return;
+        endPriming();
+        if (phase === "waiting") { try { player.pauseVideo(); player.seekTo(current.start || 0, true); } catch (err) { /* ignore */ } }
+      }, 1500);
+    }
+  }
+  ["pointerdown", "keydown"].forEach(function (t) { document.addEventListener(t, onRealGesture, true); });
 
   function onState(e) {
     ytState = e.data;
+    if (e.data === 1 && !isMuted()) soundProven = true;
+    if (priming && phase === "waiting") {
+      if (e.data === 1) {
+        // The quiet start during a real tap worked: stop it again at the start.
+        endPriming();
+        try { player.pauseVideo(); player.seekTo(current.start || 0, true); } catch (err) { /* ignore */ }
+      }
+      return;
+    }
+    if (priming) endPriming();
+    if (e.data === 2 && phase === "starting" && !mutedTry && !letThrough) {
+      // The browser stopped the start with sound straight away: play without sound instead.
+      clearTimeout(startWatch);
+      playMuted();
+      watchStart(2500);
+      return;
+    }
     if (e.data === 1) { // playing
       clearTimeout(startWatch);
       if (letThrough) setLetThrough(false);
@@ -289,7 +363,7 @@
         phase = "playing";
         remaining = settings.play;
         lastTick = now();
-        hideNotice();
+        if (!(noticeKind === "sound" && isMuted())) hideNotice();
         updateLabels();
       }
     } else if (e.data === 0) { // ended
@@ -315,21 +389,24 @@
   }
   function showError(msg) {
     phase = "error";
-    clearTimers(); setLetThrough(false);
+    clearTimers(); setLetThrough(false); noticeKind = "error";
     $("notice-text").textContent = msg;
     $("notice-btn").hidden = false;
     $("notice").hidden = false;
     updateLabels();
   }
-  function showNotice(msg) {
+  var noticeKind = "";
+  function showNotice(msg, kind) {
+    noticeKind = kind || "";
     $("notice-text").textContent = msg;
     $("notice-btn").hidden = true;
     $("notice").hidden = false;
   }
-  function hideNotice() { $("notice").hidden = true; }
+  function hideNotice() { $("notice").hidden = true; noticeKind = ""; }
   function setLetThrough(on) { letThrough = on; $("watch").classList.toggle("let-through", on); }
   function clearTimers() {
     clearTimeout(delayTimer); clearTimeout(startWatch); clearInterval(fadeTimer); clearTimeout(readyTimer);
+    endPriming();
   }
 
   /* ---------- Press: the switch, a key, or a tap ---------- */
@@ -353,16 +430,33 @@
   }
   function startPlaying() {
     if (!playerReady) return;
+    endPriming();
     phase = "starting"; updateLabels();
+    mutedTry = false;
+    if (soundBlocked) { playMuted(); watchStart(2500); return; }
     try { applyVolume(); player.playVideo(); } catch (e) { /* ignore */ }
+    // Did it start? If not, the browser wants a real tap for sound: play without sound instead.
     clearTimeout(startWatch);
-    // Some iPads only let a video start with sound after a tap on the video itself, once.
+    var waited = 0;
+    (function check() {
+      startWatch = setTimeout(function () {
+        if (phase !== "starting" || ytState === 1) return;
+        waited++;
+        if (ytState === 3 && waited < 3) { check(); return; } // still loading: give it a little longer
+        playMuted();
+        watchStart(2500);
+      }, 900);
+    })();
+  }
+  // Last resort (some iPads): even without sound it did not start. One tap on the video itself is needed.
+  function watchStart(ms) {
+    clearTimeout(startWatch);
     startWatch = setTimeout(function () {
       if (phase === "starting" && ytState !== 1 && ytState !== 3) {
         setLetThrough(true);
         showNotice("Tap the video once to start it. This device needs one tap on the video itself the first time. After that, the switch works.");
       }
-    }, 2500);
+    }, ms);
   }
   function stopNow() {
     if (phase !== "playing") return;
@@ -470,8 +564,12 @@
     scanCards.forEach(function (c) { c.classList.remove("is-scan"); });
   }
   function scanStep() {
+    if (window.FaceSwitch && FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    lightCard((scanIndex + 1) % scanCards.length);
+  }
+  function lightCard(i) {
     if (scanIndex >= 0 && scanCards[scanIndex]) scanCards[scanIndex].classList.remove("is-scan");
-    scanIndex = (scanIndex + 1) % scanCards.length;
+    scanIndex = i;
     var c = scanCards[scanIndex];
     c.classList.add("is-scan");
     try { c.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) { c.scrollIntoView(false); }
@@ -482,9 +580,18 @@
     if (!settings.scan || phase !== "picker" || openPanel) return;
     scanCards = Array.prototype.slice.call(document.querySelectorAll("#ready .video-card, #recent-list .video-card"));
     if (!scanCards.length) return;
-    scanStep();
-    scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
+    lightCard(0);
+    scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.scanSeconds || 2) * 1000);
   }
+  // Face or sound switch: Forward, Back and Select move through the videos (shared/face-switch.js).
+  // While a video is on, every movement is a switch press.
+  if (window.FaceSwitch) FaceSwitch.setScanner({
+    items: function () { return scanTimer && phase === "picker" && !openPanel ? scanCards : []; },
+    index: function () { return scanIndex; },
+    go: function (i) { lightCard(i); },
+    select: function () { if (scanCards[scanIndex]) scanCards[scanIndex].click(); },
+    resume: function () { clearInterval(scanTimer); if (settings.scan && phase === "picker" && !openPanel) scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.scanSeconds || 2) * 1000); }
+  });
   var btnScan = $("btn-scan");
   function showScanButton() {
     btnScan.setAttribute("aria-pressed", settings.scan ? "true" : "false");
@@ -692,4 +799,6 @@
     state: function () { return { phase: phase, ytState: ytState, remaining: remaining, current: current, letThrough: letThrough, settings: settings }; },
     parseVideo: parseVideo, parseTime: parseTime
   };
+  // Face or sound switch (shared/face-switch.js): the video's sound is not the student's sound.
+  if (window.FaceSwitch) window.FaceSwitch.setPageSound(function () { return ytState === 1 || ytState === 3 || phase === "starting" || phase === "playing" || phase === "stopping"; });
 })();

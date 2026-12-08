@@ -57,8 +57,11 @@
   } catch (e) { /* ignore */ }
   if (!(settings.level >= 0 && settings.level < cfg.levels.length)) settings.level = 0;
 
+  // Face or sound switch on (shared/face-switch.js): one press needs scanning. Not saved.
+  var faceScan = !!(window.FaceSwitch && window.FaceSwitch.active()) && !settings.scanning;
+  if (faceScan) settings.scanning = true;
   function saveSettings() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(faceScan ? Object.assign({}, settings, { scanning: false }) : settings)); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Elements ---------- */
@@ -1131,6 +1134,7 @@
     items[scan.idx].el.classList.add("scan-on");
   }
   function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
     var items = scanItems();
     if (!items.length) return;
     scan.idx += 1;
@@ -1149,7 +1153,7 @@
   function restartScanTimer() {
     clearInterval(scan.timer);
     if (!settings.scanning || finished) return;
-    scan.timer = setInterval(scanTick, Math.max(0.5, Number(settings.scanSeconds) || 2) * 1000);
+    scan.timer = setInterval(scanTick, Math.max(0.5, (window.FaceSwitch && window.FaceSwitch.scanSeconds()) || Number(settings.scanSeconds) || 2) * 1000);
   }
   function startScan() {
     clearInterval(scan.timer);
@@ -1170,6 +1174,14 @@
     fitScene();
   }
   function pauseScan() { clearInterval(scan.timer); scan.timer = null; }
+  // Face or sound switch: Forward, Back and Select move through the same choices (shared/face-switch.js).
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () { return settings.scanning && !openPanel && !finished ? scanItems().map(function (x) { return x.el; }) : []; },
+    index: function () { var n = scanItems().length; return n ? Math.min(scan.idx, n - 1) : -1; },
+    go: function (i) { scan.idx = i; paintScan(); },
+    select: function () { scanSelect(); },
+    resume: function () { restartScanTimer(); }
+  });
   function scanSelect() {
     if (finished) return;
     unlockAudio();

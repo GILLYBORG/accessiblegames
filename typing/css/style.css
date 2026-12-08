@@ -515,3 +515,65 @@ textarea.text-in { resize: vertical; line-height: 1.4; }
 
 /* Plain sans-serif letters on the keys, in the box and flying to the monster */
 .key, .target, .flyer { font-family: var(--letter-font); font-weight: 800; }
+
+/* ---------- The full monster's show (burp, dance, tickle) ---------- */
+.win-monster-wrap { position: relative; display: inline-block; cursor: pointer; margin-top: 8px; -webkit-tap-highlight-color: transparent; }
+.win-monster { display: block; transform-origin: 50% 100%; }
+.win-monster-wrap.is-full .win-monster { animation: belly-full 900ms ease-in-out infinite; }
+@keyframes belly-full {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.1, 0.93); }
+}
+.win-monster-wrap.is-dance .win-monster { animation: happy-dance 720ms ease-in-out 4; }
+@keyframes happy-dance {
+  0% { transform: translateY(0) rotate(0); }
+  25% { transform: translateY(-9%) rotate(-9deg); }
+  50% { transform: translateY(0) scale(1.06, 0.94); }
+  75% { transform: translateY(-9%) rotate(9deg); }
+  100% { transform: translateY(0) rotate(0); }
+}
+.win-monster-wrap.is-giggle .win-monster { animation: giggle 600ms ease-in-out; }
+@keyframes giggle {
+  0%, 100% { transform: rotate(0) scale(1); }
+  20% { transform: rotate(-7deg) scale(1.04); }
+  40% { transform: rotate(7deg) scale(1.04); }
+  60% { transform: rotate(-5deg); }
+  80% { transform: rotate(5deg); }
+}
+.win-bubble {
+  position: absolute; left: 74%; top: 2%;
+  padding: 4px 14px;
+  background: #fff; color: #000;
+  border: 4px solid #000; border-radius: 22px;
+  font-family: var(--letter-font); font-weight: 900;
+  font-size: clamp(1.3rem, 3.6vmin + 0.4rem, 2.4rem);
+  white-space: nowrap; transform: rotate(6deg);
+}
+.win-bubble::after {
+  content: ""; position: absolute; left: 14px; bottom: -11px; width: 16px; height: 16px;
+  background: #fff; border-left: 4px solid #000; border-bottom: 4px solid #000; transform: rotate(-45deg);
+}
+.win-bubble.is-pop { animation: bubble-pop 380ms cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes bubble-pop {
+  0% { transform: rotate(6deg) scale(0.3); }
+  100% { transform: rotate(6deg) scale(1); }
+}
+.burp-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.burp-letter {
+  position: absolute; left: 0; top: 0; opacity: 0;
+  font-family: var(--letter-font); font-weight: 900; line-height: 1;
+  -webkit-text-stroke: 3px #1a1a1a; paint-order: stroke fill;
+  will-change: transform;
+}
+.btn-tickle { background: #f28cb8; color: #000; border-color: #000; }
+.hc .btn-tickle { background: #fff; }
+.no-motion .win-monster, .no-motion .win-bubble.is-pop { animation: none !important; }
+
+/* Row reminder: the row the key is in gets a soft yellow band (no flashing). */
+.kb-row { border-radius: calc(var(--k) * 0.14); transition: background-color 300ms ease, box-shadow 300ms ease; }
+.kb-row.is-row-hint {
+  background: #ffe680;
+  box-shadow: 0 0 0 max(4px, calc(var(--k) * 0.08)) #e0a800;
+}
+.hc .kb-row.is-row-hint { background: #fff; box-shadow: 0 0 0 max(5px, calc(var(--k) * 0.1)) #000; }
+.no-motion .kb-row { transition: none; }

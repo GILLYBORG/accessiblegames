@@ -55,8 +55,11 @@
     var saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
     if (saved && typeof saved === "object") Object.assign(settings, saved);
   } catch (e) { /* storage unavailable: use defaults */ }
+  // Face or sound switch on (shared/face-switch.js): one press needs scanning. Not saved.
+  var faceScan = !!(window.FaceSwitch && window.FaceSwitch.active()) && !settings.scanning;
+  if (faceScan) settings.scanning = true;
   function saveSettings() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(faceScan ? Object.assign({}, settings, { scanning: false }) : settings)); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Teacher setup: config, then saved, then a setup link ---------- */
@@ -682,12 +685,15 @@
     if (scan.idx >= items.length) scan.idx = 0;
     items[scan.idx].classList.add("scan-on");
   }
-  function scanTick() { scan.idx += 1; paintScan(); }
+  function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    scan.idx += 1; paintScan();
+  }
   function stopScanTimer() { clearInterval(scan.timer); scan.timer = null; paintScan(); }
   function restartScanTimer() {
     clearInterval(scan.timer);
     if (!settings.scanning || finished) return;
-    scan.timer = setInterval(scanTick, Math.max(0.5, Number(settings.scanSeconds) || 2) * 1000);
+    scan.timer = setInterval(scanTick, Math.max(0.5, (window.FaceSwitch && window.FaceSwitch.scanSeconds()) || Number(settings.scanSeconds) || 2) * 1000);
   }
   // After a choice, start again from the first clothes (fromStart) or stay put.
   function restartScan(fromStart) {
@@ -709,6 +715,14 @@
     $("scan-hint").hidden = true;
     Array.prototype.forEach.call(closet.children, function (c) { c.classList.remove("scan-on"); });
   }
+  // Face or sound switch: Forward, Back and Select move through the same choices (shared/face-switch.js).
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () { return settings.scanning && !openPanel && !finished ? scanItems().map(function (x) { return x; }) : []; },
+    index: function () { var n = scanItems().length; return n ? Math.min(scan.idx, n - 1) : -1; },
+    go: function (i) { scan.idx = i; paintScan(); },
+    select: function () { scanSelect(); },
+    resume: function () { restartScanTimer(); }
+  });
   function scanSelect() {
     ensureAudio();
     if (finished) { hidePanel(); newGame(false); return; }

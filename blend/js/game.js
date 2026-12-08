@@ -118,8 +118,14 @@
     } catch (e) { /* ignore */ }
     if (!setup) setup = cleanSetup(cfg.startSetup);
   }
+  // Switch scanning: on with the face or sound switch (shared/face-switch.js) or a link with ?scan=1.
+  // One press can't pick a letter and then a box, so the right letter goes in by itself (not saved).
+  var scanOn = !!(window.FaceSwitch && window.FaceSwitch.active()) || new URLSearchParams(location.search).get("scan") === "1";
+  var placeSaved = setup.place;
+  if (scanOn) setup.place = "auto";
   function saveSetup() {
-    try { localStorage.setItem(SETUP_KEY, JSON.stringify(Object.assign({ order2: true }, setup))); } catch (e) { /* ignore */ }
+    var keep = scanOn && setup.place === "auto" && placeSaved !== "auto" ? Object.assign({}, setup, { place: placeSaved }) : setup;
+    try { localStorage.setItem(SETUP_KEY, JSON.stringify(Object.assign({ order2: true }, keep))); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Words into tiles ---------- */
@@ -1154,6 +1160,70 @@
                                 : "Then tap the glowing box to put it in, or drag it there. ";
     t += "Fill the boxes from left to right. When they are all full, listen to the sounds, and then the word.";
     return t;
+  }
+
+  /* ---------- Switch scanning (one switch, or a face or sound switch) ----------
+     The letters light up one at a time, with their sound. A press picks the lit letter; the right
+     one goes in the box. When the word is built, a press goes on (Next word, Finish, Play again). */
+  var scanIdx = -1, scanTimer = null;
+  function scanTiles() {
+    if (!scanOn || busy || built || openPanel) return [];
+    return tiles.filter(function (t) { return !t.used && t.el; });
+  }
+  function scanClear() { trayEl.querySelectorAll(".is-scan").forEach(function (b) { b.classList.remove("is-scan"); }); }
+  function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    var list = scanTiles();
+    scanClear();
+    if (!list.length) { scanIdx = -1; return; }
+    scanIdx = (scanIdx + 1) % list.length;
+    var t = list[scanIdx];
+    t.el.classList.add("is-scan");
+    if (!openPanel) { hush(); play([unitPart(t.u)]); }
+  }
+  function lightTile(i) {
+    var list = scanTiles();
+    scanClear();
+    if (!list[i]) return;
+    scanIdx = i;
+    list[i].el.classList.add("is-scan");
+    hush(); play([unitPart(list[i].u)]);
+  }
+  // Face or sound switch: Forward, Back and Select move through the letters (shared/face-switch.js).
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () {
+      if (!scanOn || openPanel) return [];
+      var l = scanTiles();
+      if (l.length) return l.map(function (t) { return t.el; });
+      return built && !busy && !$("after").hidden ? [$("btn-next")] : [];
+    },
+    index: function () { return scanTiles().length ? scanIdx : 0; },
+    go: function (i) { lightTile(i); },
+    select: function () { scanPress(); },
+    resume: function () { clearInterval(scanTimer); scanTimer = setInterval(scanTick, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || 2.5) * 1000); }
+  });
+  function scanPress() {
+    if (openPanel) { if (openPanel.id === "panel-done") $("btn-again").click(); return; }
+    var list = scanTiles();
+    if (list.length) {
+      var t = list[scanIdx] || list[0];
+      scanClear(); scanIdx = -1;
+      tapTile(t);
+      clearInterval(scanTimer); scanTimer = setInterval(scanTick, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || 2.5) * 1000); // a fresh start after each pick
+      return;
+    }
+    if (built && !busy && !$("after").hidden) $("btn-next").click();
+  }
+  if (scanOn) {
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== " " && e.key !== "Enter") return;
+      if (openPanel && openPanel.id !== "panel-done") return;
+      var t = e.target;
+      if (t && t.closest && t.closest("input, select, textarea")) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!e.repeat) scanPress();
+    }, true);
+    scanTimer = setInterval(scanTick, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || 2.5) * 1000);
   }
 
   /* ---------- Start ---------- */

@@ -1,0 +1,260 @@
+/* DJ Booth. A turntable to scratch, looped beats, and your own voice on the record.
+   Layout: toolbar, then the stage (turntable on one side, beats and sounds on the other). */
+:root {
+  --bg: #000000;
+  --surface: #12161f;
+  --surface-2: #1d2433;
+  --fg: #ffffff;
+  --muted: #cfd6e4;
+  --edge: #5a6680;
+  --focus: #ffe14d;
+  --focus-inner: #000000;
+  --scene: #000000;
+  --overlay: rgba(0, 0, 0, 0.82);
+  --font: "Atkinson Hyperlegible", Verdana, "Segoe UI", system-ui, sans-serif;
+  --round: Nunito, "Atkinson Hyperlegible", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 18px;
+  line-height: 1.35;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+:focus { outline: none; }
+:focus-visible { outline: 6px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 3px var(--focus-inner); }
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px))
+           max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+}
+
+/* ---------- Toolbar ---------- */
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; min-width: 52px; padding: 0 16px;
+  border: 3px solid var(--edge); border-radius: 12px;
+  background: var(--surface); color: var(--fg);
+  font: inherit; font-weight: 700; font-size: 1rem;
+  cursor: pointer; touch-action: manipulation;
+}
+.btn svg { width: 24px; height: 24px; flex: none; }
+.btn-primary { background: var(--focus); border-color: var(--focus); color: #000; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ---------- Stage ---------- */
+.stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+
+/* ---------- Full screen: only the game and one transparent exit button ---------- */
+.is-fullscreen .bar { display: none; }
+.is-fullscreen .app { padding: 0; }
+.fs-exit {
+  position: fixed; z-index: 15;
+  top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px));
+  background: transparent; color: #ffffff; border-color: #ffffff;
+  text-shadow: 0 0 2px #000, 0 0 4px #000, 0 0 6px #000;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(0, 0, 0, 0.75);
+}
+.fs-exit svg { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 3px #000); }
+.fs-exit:focus-visible { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(0, 0, 0, 0.75), 0 0 0 11px var(--focus-inner); }
+
+/* ---------- Panels ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+  background: var(--overlay);
+}
+.panel {
+  width: min(620px, 100%); max-height: 100%; overflow: auto; -webkit-overflow-scrolling: touch;
+  background: var(--surface); color: var(--fg); border: 3px solid var(--edge); border-radius: 18px;
+}
+.panel-head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 18px; background: var(--surface); border-bottom: 2px solid var(--edge);
+}
+.panel-head h2 { margin: 0; font-size: 1.5rem; }
+.panel-body { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.panel-body section { display: flex; flex-direction: column; gap: 10px; }
+.panel-body section + section { border-top: 2px solid var(--edge); padding-top: 16px; }
+.panel-body h3 { margin: 0; font-size: 1.25rem; }
+.prose p { margin: 0; }
+.help { margin: -4px 0 0; color: var(--muted); font-size: 0.95rem; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 700; }
+.field select {
+  min-height: 54px; padding: 0 12px; font: inherit; color: var(--fg); background: #000;
+  border: 3px solid var(--edge); border-radius: 12px;
+}
+.field input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--focus); }
+.toggle { display: flex; align-items: center; gap: 14px; min-height: 56px; cursor: pointer; font-weight: 700; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.toggle-track { position: relative; flex: none; width: 64px; height: 36px; border-radius: 18px; border: 3px solid var(--fg); background: #000; }
+.toggle-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--fg); transition: left 150ms; }
+.toggle input:checked + .toggle-track { background: var(--focus); border-color: var(--focus); }
+.toggle input:checked + .toggle-track::after { left: 31px; background: #000; }
+.toggle input:focus-visible + .toggle-track { outline: 5px solid var(--focus); outline-offset: 3px; }
+
+
+/* ---------- Stage: turntable + controls ---------- */
+.stage { gap: 18px; align-items: stretch; }
+.deck {
+  flex: 1 1 55%; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+}
+.turntable {
+  position: relative;
+  width: min(100%, calc(100dvh - 210px), 620px);
+  aspect-ratio: 1 / 1;
+  flex: none;
+}
+@supports not (height: 100dvh) {
+  .turntable { width: min(100%, calc(100vh - 210px), 620px); }
+}
+.tt-svg { display: block; width: 100%; height: 100%; }
+.tt-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.tt-record { will-change: transform; transform-origin: 50% 50%; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+/* The touch area is the record (186 of 400 units across, centred). */
+.platter {
+  position: absolute; left: 3.5%; top: 3.5%; width: 93%; height: 93%;
+  border-radius: 50%; touch-action: none; cursor: grab;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.platter.is-held { cursor: grabbing; }
+.platter:focus-visible { outline: 6px solid var(--focus); outline-offset: 4px; }
+.is-fullscreen .turntable { width: min(100%, calc(100dvh - 120px), 760px); }
+
+.btn-big { min-height: 64px; padding: 0 24px; font-size: 1.25rem; border-radius: 16px; }
+.btn-big svg { width: 30px; height: 30px; }
+
+.side {
+  flex: 1 1 45%; min-width: 0; overflow: auto; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; gap: 18px; padding: 4px 4px 12px;
+}
+.group { display: flex; flex-direction: column; gap: 10px; }
+.group h2 { margin: 0; font: 800 clamp(1.3rem, 2.5vmin + 0.5rem, 1.8rem)/1.1 var(--round); }
+.now { margin: -4px 0 0; color: var(--muted); font-weight: 700; }
+.side .help { margin: 0; }
+
+/* Beat tiles */
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tile {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  min-height: 78px; padding: 10px 14px;
+  border: 4px solid var(--edge); border-radius: 16px; background: var(--surface);
+  color: var(--fg); font: 800 1.3rem/1.1 var(--round); text-align: left;
+  cursor: pointer; touch-action: manipulation;
+}
+.tile .swatch { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #000; }
+.tile .swatch svg { width: 22px; height: 22px; }
+.tile[aria-pressed="true"] { border-color: var(--focus); background: var(--surface-2); box-shadow: inset 0 0 0 3px var(--focus); padding-bottom: 22px; }
+.tile[aria-pressed="true"]::after {
+  content: "Playing"; position: absolute; right: 10px; bottom: 6px;
+  font: 700 0.85rem/1 var(--font); color: var(--focus);
+}
+
+/* Sound chips */
+.chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.chips:empty { display: none; }
+.chip {
+  display: inline-flex; align-items: center; gap: 10px;
+  min-height: 60px; padding: 0 18px 0 10px;
+  border: 4px solid var(--edge); border-radius: 30px; background: var(--surface);
+  color: var(--fg); font: 700 1.1rem/1 var(--font); cursor: pointer; touch-action: manipulation;
+}
+.chip .dot { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #000; }
+.chip .dot svg { width: 20px; height: 20px; }
+.chip[aria-pressed="true"] { border-color: var(--focus); box-shadow: inset 0 0 0 3px var(--focus); background: var(--surface-2); }
+
+/* Record button */
+.rec-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn-rec { position: relative; overflow: hidden; background: #b3123a; border-color: #ff5d7f; color: #fff; }
+.btn-rec.is-recording { background: #ffffff; color: #b3123a; border-color: #b3123a; }
+.rec-time { position: absolute; left: 0; bottom: 0; height: 7px; width: 100%; background: rgba(0,0,0,0.15); display: none; }
+.btn-rec.is-recording .rec-time { display: block; }
+#rec-fill { display: block; height: 100%; width: 0; background: #b3123a; }
+
+/* Narrow screens (portrait phones, small windows): turntable on top. */
+@media (max-width: 820px), (max-aspect-ratio: 4/5) {
+  .stage { flex-direction: column; overflow: auto; -webkit-overflow-scrolling: touch; }
+  .deck { flex: none; }
+  .turntable { width: min(100%, 52vh, 560px); }
+  .side { flex: none; overflow: visible; }
+}
+@media (forced-colors: active) {
+  .tile[aria-pressed="true"], .chip[aria-pressed="true"] { border-color: Highlight; }
+}
+@media (max-width: 760px) {
+  .actions { gap: 6px; }
+  .actions .btn { padding: 0; width: 52px; }
+  .actions .btn span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .fs-exit { padding: 0 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toggle-track::after { transition: none; }
+}
+#btn-auto { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#btn-auto.is-down { background: #ffffff; border-color: var(--focus); box-shadow: inset 0 0 0 4px var(--focus); }
+/* Finger target: no animation, just fills in while a finger is on it. */
+.target { pointer-events: none; }
+.target.is-on .target-ring { fill: #ffe14d; stroke: #ffffff; }
+.target.is-on .target-dot { fill: #000; stroke: #ffe14d; }
+
+/* ---------- Simple student screen (default): the record is the star, three small round buttons ---------- */
+.kid-row { display: none; }
+.is-simple #btn-auto { display: none; }
+.is-simple .stage { justify-content: center; }
+.is-simple .deck { flex: 1 1 auto; flex-direction: row; gap: clamp(14px, 3vw, 36px); }
+.is-simple .turntable { width: min(calc(100vw - 190px), calc(100dvh - 96px), 980px); }
+.is-simple.is-fullscreen .turntable { width: min(calc(100vw - 190px), calc(100dvh - 24px), 1100px); }
+.is-simple .kid-row { display: flex; flex-direction: column; gap: 16px; }
+.kid {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 92px; height: 92px; padding: 0; border-radius: 50%; border: 4px solid #ffffff;
+  font: 800 1rem/1 var(--round); color: #000; cursor: pointer; touch-action: manipulation;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.kid svg { width: 40%; height: 40%; }
+.kid-beat { background: #6ee7ff; }
+.kid-beat .ic-stop { display: none; }
+.kid-beat[aria-pressed="true"] { background: #ffffff; box-shadow: 0 0 0 4px #6ee7ff; }
+.kid-beat[aria-pressed="true"] .ic-play { display: none; }
+.kid-beat[aria-pressed="true"] .ic-stop { display: inline; }
+.kid-scratch { background: var(--focus); touch-action: none; }
+.kid-scratch.is-down { background: #ffffff; box-shadow: 0 0 0 4px var(--focus); }
+.kid-mic { background: #ff5d7f; color: #fff; }
+.kid-mic.is-recording { background: #ffffff; color: #b3123a; box-shadow: 0 0 0 4px #ff5d7f; }
+.panel-side { display: flex; flex-direction: column; gap: 14px; }
+.panel-side:empty { display: none; }
+.panel-side h2 { margin: 6px 0 0; font: 800 1.2rem/1.1 var(--round); }
+/* tall or narrow screens: buttons in a row under the record */
+@media (max-aspect-ratio: 1/1) {
+  .is-simple .deck { flex-direction: column; }
+  .is-simple .turntable { width: min(calc(100vw - 28px), calc(100dvh - 210px), 980px); }
+  .is-simple.is-fullscreen .turntable { width: min(calc(100vw - 28px), calc(100dvh - 130px), 1100px); }
+  .is-simple .kid-row { flex-direction: row; gap: 22px; }
+}
+@supports not (height: 100dvh) {
+  .is-simple .turntable { width: min(calc(100vw - 190px), calc(100vh - 96px), 980px); }
+}

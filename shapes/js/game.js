@@ -16,15 +16,23 @@
   var defaults = {
     answer: "two", wait: 10, keys: "enter-yes", gap: 0.5,
     faces: true, edges: true, vertices: true, vword: "vertices", allShapes: false,
+    choices: 3, scanTime: 3, sayChoices: true, style: "choices",
     voice: true, feedbackVoice: true, rate: 0.85, sounds: true, volume: 60, spin: reduceMotion ? 0 : 1, contrast: false
   };
   var settings = Object.assign({}, defaults, load(SKEY));
   function saveSettings() { store(SKEY, settings); }
   // Teacher links (not saved): ?mode=quiz|count|build|explore&answer=one|two|blink&wait=10&spin=0|1|2&voice=0&all=1
-  if (/^(one|two|blink)$/.test(params.get("answer") || "")) settings.answer = params.get("answer");
-  if (settings.answer === "blink" && !window.LongBlink) settings.answer = "two";
+  // answer can also be a camera gesture (mouth, brows, smile, pucker, nod, turn) or sound (microphone).
+  function isCam(a) { a = a || settings.answer; return !!(window.LongBlink && window.LongBlink.validGesture(a)); }
+  if (/^(one|two)$/.test(params.get("answer") || "") || isCam(params.get("answer"))) settings.answer = params.get("answer");
+  if (settings.answer === "puff" || settings.answer === "lookUp") settings.answer = "blink"; // taken out: they didn't work on real devices
+  if (!/^(one|two)$/.test(settings.answer) && !isCam()) settings.answer = "two";
+  function gestureInfo() { return window.LongBlink ? window.LongBlink.GESTURES[settings.answer] || window.LongBlink.GESTURES.blink : { ask: "Long blink", meter: "Eyes closed", watch: "Watching for a long blink" }; }
   var pw = Number(params.get("wait")); if (pw >= 3 && pw <= 60) settings.wait = pw;
   if (params.get("voice") === "0") settings.voice = false;
+  if (/^(choices|yesno)$/.test(params.get("style") || "")) settings.style = params.get("style");
+  if (/^[234]$/.test(params.get("choices") || "")) settings.choices = Number(params.get("choices"));
+  var pst = Number(params.get("scan")); if (pst >= 1 && pst <= 10) settings.scanTime = pst;
   if (params.has("spin") && /^[012]$/.test(params.get("spin"))) settings.spin = Number(params.get("spin"));
   if (params.get("all") === "1") settings.allShapes = true;
   if (params.get("vword") === "corners" || params.get("vword") === "vertices") settings.vword = params.get("vword");
@@ -221,7 +229,7 @@
     } else if (view.spin && speed && !view.dragging) view.angle += dt * speed;
     // While the camera watches for blinks, draw at most 30 times a second, so a phone has time
     // to watch the eyes (drawing 60 times a second left too little on an iPhone).
-    if (!(blink && blink.isRunning() && t - lastDraw < 30)) { lastDraw = t; draw(t); }
+    if (!(blink && blink.isRunning() && t - lastDraw < 30)) { lastDraw = t; if (S.screen !== "pick") draw(t); drawTiles(t); }
     requestAnimationFrame(frame);
   }
   function draw(t) {
@@ -368,7 +376,9 @@
   if (debugOn) setInterval(function () {
     if (!blink || !blink.isRunning()) return;
     var st = blink.state;
-    dlog("camera: " + (st.fps || 0) + " checks/s, " + (st.detectMs || 0) + " ms each, face " + (st.face ? "yes" : "no") + ", level " + (st.level || 0).toFixed(2) + "/" + (st.threshold || 0).toFixed(2) + (actx ? ", sound " + actx.state : ""));
+    dlog("camera: " + (st.fps || 0) + " checks/s, " + (st.detectMs || 0) + " ms each, face " + (st.face ? "yes" : "no") + ", level " + (st.level || 0).toFixed(2) + "/" + (st.threshold || 0).toFixed(2) +
+      ", open " + (st.open != null ? st.open.toFixed(2) : "-") + " (calibrated " + (st.calibOpen != null ? st.calibOpen.toFixed(2) : "-") + ")" +
+      (st.pose ? ", head " + Math.round(st.pose.yaw) + "/" + Math.round(st.pose.pitch) : "") + (st.offPose ? " turned away" : "") + (actx ? ", sound " + actx.state : ""));
   }, 5000);
 
   /* ---------- Speech and sound ---------- */
@@ -501,6 +511,7 @@
 
   /* ---------- Game state ---------- */
   var MODES = [
+    { id: "pick", name: "Pick the shape", about: "Pictures light up. Pick the right one." },
     { id: "quiz", name: "Shape quiz", about: "Is it a cube? Can it roll?" },
     { id: "count", name: "Count it", about: "Faces, edges and vertices." },
     { id: "build", name: "Build it", about: "Make a shape with code." },
@@ -520,6 +531,27 @@
   function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
   function clearTimers() { timers.forEach(clearTimeout); timers = []; stopWait(); }
   var silentRun = 0, paused = false, askedAt = 0, lastPress = 0;
+  // Pause button (or P): nothing is read, nothing lights up and blinks are not counted until Carry on.
+  var held = false, HELD_TEXT = "Paused. Press Carry on (or the P key) to play again.";
+  function setHeld(on) {
+    held = !!on;
+    var b = $("btn-pause");
+    b.setAttribute("aria-pressed", held ? "true" : "false");
+    b.lastElementChild.textContent = held ? "Carry on" : "Pause";
+    b.classList.toggle("is-on", held);
+    root.classList.toggle("is-held", held);
+    if (held) {
+      if (blink) blink.cancel();
+      if (S.phase === "ask") { clearTimers(); stopSpeech(); }
+      markChoices();
+      setFeedback(HELD_TEXT);
+      announce("Paused.");
+    } else {
+      setFeedback("");
+      announce("Carry on.");
+      if (started && (S.phase === "ask" || paused)) { silentRun = 0; ask(true); }
+    }
+  }
 
   /* ---------- Rendering the side panel ---------- */
   var el = {
@@ -596,7 +628,11 @@
   /* ---------- Asking ---------- */
   function questionFor(full) {
     var q = S.screen;
-    if (q === "menu") return { text: "Play " + MODES[S.menu].name + "?" };
+    if (curSpec) return choiceQuestion(full);
+    if (q === "menu") {
+      if (!choiceMode()) return { text: "Play " + MODES[S.menu].name + "?" };
+      return { text: "Pick a game.", say: (full ? "Pick a game. " : "") + MODES[S.menu].name + "?" };
+    }
     if (q === "quiz") return { text: S.quiz.text };
     if (q === "count") {
       var c = S.count, n = c.options[c.idx];
@@ -618,14 +654,21 @@
     renderScreen();
     var q = questionFor(full);
     setQuestion(q.text);
-    if (q.big !== undefined) setBig(q.bigHtml || String(q.big)); else if (q.bigHtml) setBig(q.bigHtml); else setBig(null);
+    if (curSpec && q.big === undefined && !q.bigHtml) setBig(null);
+    else if (q.big !== undefined) setBig(q.bigHtml || String(q.big)); else if (q.bigHtml) setBig(q.bigHtml); else setBig(null);
     if (S.screen === "count") S.count.first = false;
     askedAt = Date.now();
-    announce(q.say || q.text);
-    speak(q.say || q.text, startWait);
+    if (held) { markChoices(); setFeedback(HELD_TEXT); return; }
+    var sayText = q.say !== undefined ? q.say : q.text;
+    announce(sayText || q.text);
+    speak(sayText, startWait, q.quiet);
   }
   // The shape and extra panels for the current screen.
   function renderScreen() {
+    syncChoices();
+    var scan = !!curSpec || (S.screen === "menu" && choiceMode());
+    $("btn-yes").lastElementChild.textContent = scan ? "Pick this" : "Yes";
+    $("btn-no").lastElementChild.textContent = scan ? "Next" : "Not yes";
     el.modes.hidden = S.screen !== "menu";
     el.code.hidden = S.screen !== "build" && S.screen !== "code";
     $("code-tools").hidden = S.screen !== "code";
@@ -637,24 +680,29 @@
     view.spin = true;
     view.target = null;
     view.zoom = 1;
-    if (S.screen === "menu") { markMode(); showShape(["cube", "triPrism", "sqPyramid", "sphere", "hexPrism"][S.menu] || "cube", false); }
+    if (S.screen === "menu") { markMode(); showShape(["cylinder", "cube", "triPrism", "sqPyramid", "sphere", "hexPrism"][S.menu] || "cube", false); }
     else if (S.screen === "quiz") showShape(S.quiz.shape, false);
     else if (S.screen === "count") { showShape(S.count.shape, false); view.glass = true; }
     else if (S.screen === "build") renderBuild();
     else if (S.screen === "explore") renderExplore();
     else if (S.screen === "code") lab.render();
+    renderChoices();
   }
 
   /* One switch or camera: no yes before the wait ends counts as "not yes". */
-  function waitsForYes() { return settings.answer === "one" || settings.answer === "blink"; }
+  function waitsForYes() { return settings.answer === "one" || isCam(); }
   var waitTimer = null, waitStart = 0, waitRaf = 0;
   function startWait() {
     if (!waitsForYes() || S.phase !== "ask" || !started) return;
     stopWait();
     el.wait.hidden = false;
     waitStart = performance.now();
-    var total = settings.wait * 1000;
-    el.waitText.textContent = (settings.answer === "blink" ? "Long blink for yes." : "Press for yes.") + " Waiting " + settings.wait + " seconds, then it counts as not yes.";
+    // Picture choices and the games menu move on after the scan time; questions wait longer.
+    var scanning = !!curSpec || S.screen === "menu";
+    var total = (scanning ? settings.scanTime : settings.wait) * 1000;
+    el.waitText.textContent = scanning
+      ? (isCam() ? gestureInfo().ask + " to pick this one." : "Press to pick this one.") + " The next one lights up in " + fmtSec(scanning ? settings.scanTime : settings.wait) + "."
+      : (isCam() ? gestureInfo().ask + " for yes." : "Press for yes.") + " Waiting " + settings.wait + " seconds, then it counts as not yes.";
     (function tick() {
       var p = Math.min(1, (performance.now() - waitStart) / total);
       el.waitFill.style.width = (p * 100).toFixed(1) + "%";
@@ -665,7 +713,8 @@
       if (blink && blink.isRunning() && (blink.state.phase === "holding" || blink.hasPending())) { waitTimer = setTimeout(waitDone, 250); return; }
       stopWait();
       silentRun += 1;
-      if (silentRun >= 8) { pause(); return; }
+      var limit = curSpec ? curSpec.items.length * 3 : S.screen === "menu" ? MODES.length * 2 : 8;
+      if (silentRun >= limit) { pause(); return; }
       answer(false, true);
     }, total);
   }
@@ -685,6 +734,7 @@
   /* ---------- Answers ---------- */
   function press(yes, fromBlink) {
     unlockAudio();
+    if (held) { if (!fromBlink) { setFeedback(HELD_TEXT); announce(HELD_TEXT); } return; }
     // During a "Yes?" check: Yes counts it now, Not yes cancels it and answers not yes.
     if (!fromBlink && blink && blink.hasPending()) {
       if (yes) { blink.confirmNow(); return; }
@@ -713,7 +763,8 @@
     S.phase = "busy";
     var flash = $(yes ? "btn-yes" : "btn-no");
     if (!timedOut) { flash.classList.add("is-pressed"); setTimeout(function () { flash.classList.remove("is-pressed"); }, 160); }
-    if (S.screen === "menu") answerMenu(yes);
+    if (curSpec) answerChoice(yes);
+    else if (S.screen === "menu") answerMenu(yes);
     else if (S.screen === "quiz") answerQuiz(yes);
     else if (S.screen === "count") answerCount(yes);
     else if (S.screen === "build") answerBuild(yes);
@@ -743,6 +794,7 @@
   }
   function sayAgain() {
     unlockAudio();
+    if (held) return;
     if (!started) { started = true; ask(true); return; }
     if (paused) { ask(true); return; }
     if (S.phase === "ask") ask(true);
@@ -762,8 +814,9 @@
     if (id === "quiz") newQuiz();
     if (id === "count") newCount();
     if (id === "build") newBuild();
-    if (id === "explore") S.explore = { list: unlocked(), idx: 0, inspect: false };
+    if (id === "explore") S.explore = { list: unlocked(), idx: 0, inspect: false, page: 0 };
     if (id === "code") lab.init();
+    if (id === "pick") newPick();
     ask(true);
   }
 
@@ -778,6 +831,7 @@
   function newQuiz() {
     var list = unlocked(), prev = S.quiz ? S.quiz.shape : null;
     var shape = pick(list.length > 1 ? list.filter(function (k) { return k !== prev; }) : list);
+    if (choiceMode()) { S.quiz = newQuizChoices(shape); return; }
     var sh = SHAPES[shape], r = Math.random(), q = { shape: shape };
     var whats = ["faces", "edges", "vertices"].filter(function (w) { return settings[w]; });
     if (r < 0.4 || list.length < 2) {
@@ -841,8 +895,9 @@
       var n = real + pick([-3, -2, -1, 1, 2, 3, 4]);
       if (n > 0 && opts.indexOf(n) < 0) opts.push(n);
     }
+    if (choiceMode()) opts = [real].concat(shuffle(opts.slice(1)).slice(0, nChoices() - 1));
     opts.sort(function (a, b) { return a - b; });
-    S.count = { shape: shape, what: what, options: opts, idx: 0, loops: 0, first: true };
+    S.count = { shape: shape, what: what, options: opts, idx: 0, loops: 0, first: true, id: uid() };
   }
   function answerCount(yes) {
     var c = S.count, real = SHAPES[c.shape][c.what], name = aName(c.shape), w = vword(c.what);
@@ -895,7 +950,7 @@
 
   /* ---------- Build it (coding) ---------- */
   function newBuild() {
-    S.build = { sides: 3, kind: null, color: null, spin: false, step: "sides", colorIdx: 0, kindLoops: 0, colorLoops: 0, running: false, runLine: -1, first: true };
+    S.build = { sides: 3, kind: null, color: null, spin: false, step: "sides", colorIdx: 0, kindLoops: 0, colorLoops: 0, running: false, runLine: -1, first: true, id: uid() };
   }
   function buildName(b) {
     if (b.kind === "prism") return b.sides === 4 ? "cube" : PRISM[b.sides] + " prism";
@@ -1167,14 +1222,21 @@
     var x = S.explore, key = x.list[x.idx];
     if (!x.inspect) {
       if (!yes) { x.list = unlocked(); x.idx = (x.idx + 1) % x.list.length; ask(false); return; }
-      x.inspect = true; x.action = 0; x.info = -1; x.see = false;
-      x.yaw = view.angle; x.pitch = 0.42; x.zoom = 1;
-      sound("good");
-      ask(true);
+      exploreOpen();
       return;
     }
-    var a = ACTIONS[x.action];
     if (!yes) { x.action = (x.action + 1) % ACTIONS.length; ask(false); return; }
+    exploreAction(ACTIONS[x.action]);
+  }
+  function exploreOpen() {
+    var x = S.explore;
+    x.inspect = true; x.action = 0; x.info = -1; x.see = false;
+    x.yaw = view.angle; x.pitch = 0.42; x.zoom = 1;
+    sound("good");
+    ask(true);
+  }
+  function exploreAction(a) {
+    var x = S.explore, key = x.list[x.idx];
     sound("tick");
     if (a === "info") {
       x.info += 1;
@@ -1192,10 +1254,452 @@
     else if (a === "see") x.see = !x.see;
     else if (a === "next") {
       x.inspect = false; x.list = unlocked(); x.idx = (x.idx + 1) % x.list.length;
+      x.page = Math.floor(x.idx / PAGE);
       ask(true); return;
     }
     ask(false);
   }
+
+  /* ---------- Scanning choices: every game lights up its choices one at a time ---------- */
+  // The lit choice is asked like a yes / not yes question: a long blink, a switch press, Pick this or
+  // a tap picks it; Next (or no answer before the scan time ends) lights the next one. After the
+  // last choice it goes back to the first. Questions with a right answer end with "I'm not sure".
+  // Each game gives a spec: { key, text, intro, items: [{ label, say, shape | mesh+color | swatch |
+  // num | icon | emoji, notSure }], subject, start, onHi(i), pick(i, item) }.
+  var curSpec = null;
+  function choiceMode() { return settings.style !== "yesno"; }
+  function notSure() { return { label: "I'm not sure", icon: "?", notSure: true, say: "I'm not sure" }; }
+  function choiceSpec() {
+    if (S.screen === "pick") return pickSpec();
+    if (!choiceMode()) return null;
+    if (S.screen === "quiz") return quizSpec();
+    if (S.screen === "count") return countSpec();
+    if (S.screen === "build") return buildSpec();
+    if (S.screen === "explore") return exploreSpec();
+    if (S.screen === "code") return lab.choiceSpec();
+    return null;
+  }
+  function syncChoices() {
+    curSpec = choiceSpec();
+    if (curSpec && !curSpec.items.length) curSpec = null;
+    if (!curSpec) return;
+    if (!S.ch || S.ch.key !== curSpec.key) {
+      var st = Math.max(0, Math.min(curSpec.items.length - 1, curSpec.start || 0));
+      S.ch = { key: curSpec.key, hi: st, prevHi: st, first: true };
+    }
+    if (S.ch.hi >= curSpec.items.length) S.ch.hi = 0;
+    if (curSpec.onHi) curSpec.onHi(S.ch.hi);
+  }
+  function choiceQuestion(full) {
+    var it = curSpec.items[S.ch.hi];
+    var lead = full || S.ch.first ? (curSpec.intro ? curSpec.intro + " " : "") + curSpec.text + " " : "";
+    S.ch.first = false;
+    var q = { text: curSpec.text, say: lead + (settings.sayChoices || lead ? (it.say || it.label) + "?" : ""), quiet: !settings.sayChoices && !lead };
+    if (curSpec.bigHtml) q.bigHtml = curSpec.bigHtml; else if (curSpec.big !== undefined) q.big = curSpec.big;
+    return q;
+  }
+  function answerChoice(yes) {
+    var n = curSpec.items.length;
+    if (!yes) { S.ch.prevHi = S.ch.hi; S.ch.hi = (S.ch.hi + 1) % n; ask(false); return; }
+    markChoices();
+    var i = S.ch.hi;
+    curSpec.pick(i, curSpec.items[i]);
+  }
+  // Show which choice was right (and which was picked, if it was wrong).
+  function showMarks(right, got) {
+    var els = choiceEls();
+    els.forEach(function (b) { b.classList.remove("is-lit"); });
+    if (els[right]) els[right].classList.add("is-right");
+    if (got >= 0 && got !== right && els[got]) els[got].classList.add("is-wrong");
+  }
+
+  /* Tiles: each choice is a button with its own little picture. */
+  var tiles = [], tilesFor = "";
+  function renderChoices() {
+    var box = $("choices"), spec = curSpec;
+    var strip = !!spec && S.screen !== "pick";
+    $("stage").classList.toggle("is-pick", S.screen === "pick");
+    $("stage").classList.toggle("has-strip", strip);
+    box.hidden = !spec;
+    box.classList.toggle("is-strip", strip);
+    if (!spec) { if (tilesFor) { box.innerHTML = ""; tiles = []; tilesFor = ""; } return; }
+    var sig = spec.key + "|" + spec.items.map(function (it) { return it.label + (it.color || "") + (it.swatch || ""); }).join("|");
+    if (tilesFor !== sig) {
+      tilesFor = sig; tiles = [];
+      box.innerHTML = "";
+      var items = (spec.subject ? [spec.subject] : []).concat(spec.items);
+      items.forEach(function (it, i) {
+        var isSubject = spec.subject && i === 0, idx = spec.subject ? i - 1 : i;
+        var b = document.createElement(isSubject ? "div" : "button");
+        b.className = "choice" + (isSubject ? " subject" : "") + (it.notSure ? " not-sure" : "");
+        if (!isSubject) {
+          b.type = "button";
+          b.addEventListener("click", function (e) {
+            if (!curSpec || S.phase !== "ask" || held) return;
+            S.ch.hi = idx; S.ch.prevHi = idx; markChoices(); askedAt = 0;
+            press(true);
+            if (e.detail > 0) b.blur();
+          });
+        }
+        var pic = document.createElement("div"); pic.className = "choice-pic";
+        var mesh = it.mesh || (it.shape ? meshFor(it.shape) : null);
+        var textOnly = false;
+        if (mesh) {
+          var cv = document.createElement("canvas"); pic.appendChild(cv);
+          tiles.push({ canvas: cv, ctx: cv.getContext("2d"), mesh: mesh, color: it.color || (it.shape ? SHAPES[it.shape].color : "#3fb6a8"),
+            still: it.shape ? SHAPES[it.shape].still || 0.6 : 0.6, tilt: it.tilt === undefined ? 0.42 : it.tilt, spinOff: i * 0.9 });
+        } else if (it.swatch) { var sw = document.createElement("span"); sw.className = "choice-swatch"; sw.style.background = it.swatch; pic.appendChild(sw); }
+        else if (it.emoji) { pic.textContent = it.emoji; pic.classList.add("emoji"); }
+        else if (it.icon) { pic.textContent = it.icon; pic.classList.add("icon"); }
+        else if (it.num !== undefined) { pic.textContent = it.num; pic.classList.add("num"); }
+        else textOnly = true;
+        var lab2 = document.createElement("span"); lab2.className = "choice-label";
+        lab2.textContent = it.num !== undefined && !isSubject && String(it.num) === it.label ? "" : it.label || "";
+        if (textOnly) { b.classList.add("text-only"); pic.hidden = true; }
+        if (!lab2.textContent) lab2.hidden = true;
+        b.appendChild(pic); b.appendChild(lab2);
+        if (!isSubject) b.setAttribute("aria-label", it.label);
+        box.appendChild(b);
+      });
+      layoutChoices();
+    }
+    markChoices();
+  }
+  function layoutChoices() {
+    var box = $("choices"), n = box.children.length, tall = innerHeight * 5 > innerWidth * 4, cols;
+    if (S.screen === "pick") cols = tall ? Math.min(n, 2) : n <= 4 ? n : Math.ceil(n / 2);
+    else if (tall) cols = n <= 3 ? n : n === 4 ? 2 : n <= 9 ? 3 : 4;
+    else cols = n <= 6 ? n : Math.ceil(n / 2);
+    box.style.setProperty("--n", String(cols));
+    box.style.setProperty("--rows", String(Math.ceil(n / cols)));
+  }
+  function markChoices() {
+    var k = 0, hi = S.ch ? S.ch.hi : -1;
+    Array.prototype.forEach.call($("choices").children, function (b) {
+      if (b.classList.contains("subject")) return;
+      var on = k === hi;
+      b.classList.toggle("is-lit", on && S.phase === "ask" && !held);
+      b.setAttribute("aria-current", on ? "true" : "false");
+      k++;
+    });
+  }
+  function choiceEls() { return Array.prototype.filter.call($("choices").children, function (b) { return !b.classList.contains("subject"); }); }
+  // A long blink belongs to the choice that was lit when the eyes closed.
+  function blinkPickAdjust(heldFor) {
+    if (!curSpec || !heldFor || !S.ch) return;
+    var closedAt = Date.now() - heldFor * 1000;
+    if (closedAt < askedAt + 350 && S.ch.prevHi !== S.ch.hi) { S.ch.hi = S.ch.prevHi; markChoices(); }
+  }
+  // Same look as the big shape, drawn small in each choice.
+  function drawTiles(t) {
+    if (!tiles.length || $("choices").hidden) return;
+    var hc = root.classList.contains("hc"), speed = [0, 0.28, 0.6][settings.spin] || 0;
+    tiles.forEach(function (tl) {
+      var r = tl.canvas.getBoundingClientRect(), w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+      if (tl.canvas.width !== w || tl.canvas.height !== h) { tl.canvas.width = w; tl.canvas.height = h; }
+      tl.ctx.clearRect(0, 0, w, h);
+      drawSolid(tl.ctx, w, h, tl.mesh, tl.color, tl.still + (speed ? t / 1000 * speed + tl.spinOff : 0), tl.tilt, hc);
+    });
+  }
+  // Every question with a right answer is judged the same way.
+  // fact: the sentence that gives the answer, e.g. "A cube has 6 faces."
+  function judge(i, item, target, fact, next) {
+    var right = i === target, un = null, verdict;
+    showMarks(target, item.notSure ? -1 : i);
+    if (right) { sound("good"); un = addPoint(); verdict = "Yes, that's right!"; }
+    else if (item.notSure) verdict = "That's okay.";
+    else { if (!lastTimedOut) sound("gentle"); verdict = "Good try."; }
+    if (un) later(function () { sound("level"); }, 700);
+    say(verdict + " " + fact + levelUpText(un), next, right ? 700 : 1300, { tone: right ? "right" : "try", verdict: verdict });
+  }
+
+  /* ---------- Pick the shape: picture choices ---------- */
+  var OBJECTS = [
+    { e: "🥫", name: "a can", shape: "cylinder" }, { e: "🥁", name: "a drum", shape: "cylinder" },
+    { e: "⚽", name: "a ball", shape: "sphere" }, { e: "🍊", name: "an orange", shape: "sphere" },
+    { e: "🎲", name: "a dice", shape: "cube" }, { e: "🧊", name: "an ice cube", shape: "cube" },
+    { e: "🍦", name: "an ice cream cone", shape: "cone" }, { e: "⛺", name: "a tent", shape: "triPrism" },
+    { e: "🧀", name: "a wedge of cheese", shape: "triPrism" }, { e: "📕", name: "a book", shape: "cuboid" },
+    { e: "🧱", name: "a brick", shape: "cuboid" }
+  ];
+  var PICK_PROPS = [
+    { p: "rolls", want: true, q: "Which one can roll?" },
+    { p: "rolls", want: false, q: "Which one can't roll?" },
+    { p: "point", want: true, q: "Which one comes to a point?" },
+    { p: "curved", want: true, q: "Which one has a curved surface?" },
+    { p: "curved", want: false, q: "Which one has only flat faces?" },
+    { p: "tri", want: true, q: "Which one has triangle faces?" },
+    { p: "square", want: true, q: "Which one has a square face?" }
+  ];
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function propOf(k, p) { var s = SHAPES[k]; return p === "curved" ? !!s.curved : s[p]; }
+  function makeShapeChoices(target, others, n) {
+    var list = shuffle([target].concat(shuffle(others).slice(0, n - 1)));
+    return { choices: list.map(function (k) { return { shape: k, label: cap(SHAPES[k].name) }; }), target: list.indexOf(target) };
+  }
+  function newPick() {
+    var list = unlocked(), n = Math.max(2, Math.min(4, settings.choices)), prev = S.pick ? S.pick.q.key : "";
+    var whats = ["faces", "edges", "vertices"].filter(function (w) { return settings[w]; });
+    var types = shuffle(["name", "name", "prop", "prop", "count", "number", "object", "object"]);
+    for (var tries = 0; tries < 40; tries++) {
+      var type = types[tries % types.length], q = null, c;
+      if (type === "name") {
+        var t = pick(list);
+        c = makeShapeChoices(t, list.filter(function (k) { return k !== t; }), n);
+        q = { text: "Which one is the " + SHAPES[t].name + "?", key: "name-" + t };
+      } else if (type === "prop") {
+        var pp = pick(PICK_PROPS);
+        var yes = list.filter(function (k) { return propOf(k, pp.p) === pp.want; });
+        var no = list.filter(function (k) { var v = propOf(k, pp.p); return v !== null && v !== pp.want; });
+        if (!yes.length || !no.length) continue;
+        c = makeShapeChoices(pick(yes), no, n);
+        q = { text: pp.q, key: "prop-" + pp.p + pp.want };
+      } else if (type === "count" && whats.length) {
+        var solidList = list.filter(function (k) { return !SHAPES[k].curved; });
+        var what = pick(whats), tk = pick(solidList.length ? solidList : ["cube"]);
+        var others = solidList.filter(function (k) { return SHAPES[k][what] !== SHAPES[tk][what]; });
+        if (!others.length) continue;
+        c = makeShapeChoices(tk, others, n);
+        q = { text: "Which one has " + SHAPES[tk][what] + " " + vword(what) + "?", key: "count-" + what + SHAPES[tk][what] };
+      } else if (type === "number" && whats.length) {
+        var sl = list.filter(function (k) { return !SHAPES[k].curved; });
+        var sk = pick(sl.length ? sl : ["cube"]), w2 = pick(whats), real = SHAPES[sk][w2], nums = [real], g = 0;
+        while (nums.length < n && g++ < 50) { var x = real + pick([-3, -2, -1, 1, 2, 3, 4]); if (x > 0 && nums.indexOf(x) < 0) nums.push(x); }
+        nums.sort(function (a, b) { return a - b; });
+        c = { choices: nums.map(function (v) { return { num: v, label: String(v) }; }), target: nums.indexOf(real) };
+        q = { text: "How many " + vword(w2) + " does this " + SHAPES[sk].name + " have?", key: "number-" + sk + w2, subject: { shape: sk }, what: w2 };
+      } else if (type === "object") {
+        var objs = OBJECTS.filter(function (o) { return list.indexOf(o.shape) >= 0; });
+        if (!objs.length) continue;
+        var ob = pick(objs);
+        c = makeShapeChoices(ob.shape, list.filter(function (k) { return k !== ob.shape; }), n);
+        q = { text: "Which shape is " + ob.name + "?", key: "object-" + ob.e, subject: { emoji: ob.e, label: cap(ob.name.replace(/^an? /, "")) } };
+      }
+      if (!q || (q.key === prev && tries < 20) || c.choices.length < 2) continue;
+      q.choices = c.choices; q.target = c.target;
+      S.pick = { q: q, id: uid() };
+      return;
+    }
+    var t2 = list[0];
+    c = makeShapeChoices(t2, list.slice(1), n);
+    S.pick = { q: { text: "Which one is the " + SHAPES[t2].name + "?", key: "name", choices: c.choices, target: c.target }, id: uid() };
+  }
+  function pickSpec() {
+    var p = S.pick;
+    return {
+      key: "pick:" + p.id, text: p.q.text, subject: p.q.subject, items: p.q.choices.concat([notSure()]),
+      pick: function (i, it) {
+        var t = p.q.choices[p.q.target];
+        var name = function (c) { return c.shape ? "the " + SHAPES[c.shape].name : c.label + " " + vword(p.q.what); };
+        var fact = i === p.q.target ? cap(name(t)) + "." : (it.notSure ? "" : "That's " + name(it) + ". ") + "The answer is " + name(t) + ".";
+        judge(i, it, p.q.target, fact, function () { newPick(); ask(true); });
+      }
+    };
+  }
+
+  /* ---------- Choices for Shape quiz, Count it, Build it and Explore ---------- */
+  function nChoices() { return Math.max(2, Math.min(4, settings.choices)); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function numChoices(real, n) {
+    var nums = [real], g = 0;
+    while (nums.length < n && g++ < 50) { var x = real + pick([-3, -2, -1, 1, 2, 3, 4]); if (x > 0 && nums.indexOf(x) < 0) nums.push(x); }
+    return nums.sort(function (a, b) { return a - b; });
+  }
+  var STATEMENTS = {
+    curved: ["It has a curved surface", "All its faces are flat"], rolls: ["It can roll", "It can't roll"],
+    point: ["It comes to a point", "It has no point"], tri: ["It has triangle faces", "It has no triangle faces"],
+    square: ["It has a square face", "It has no square faces"]
+  };
+  // Shape quiz as choices: the shape is shown big, the answers light up underneath.
+  function newQuizChoices(shape) {
+    var list = unlocked(), sh = SHAPES[shape], n = nChoices(), A = cap(aName(shape)), r = Math.random();
+    var whats = ["faces", "edges", "vertices"].filter(function (w) { return settings[w]; });
+    var q = { shape: shape, c: true, id: uid() };
+    if (r < 0.35 && list.length >= 2) {
+      var names = shuffle([shape].concat(shuffle(list.filter(function (k) { return k !== shape; })).slice(0, n - 1)));
+      q.text = "What is this shape?";
+      q.items = names.map(function (k) { return { label: cap(SHAPES[k].name) }; });
+      q.target = names.indexOf(shape);
+      q.fact = "It is " + aName(shape) + ".";
+    } else if (r < 0.7 && !sh.curved && whats.length) {
+      var what = pick(whats), real = sh[what], nums = numChoices(real, n);
+      q.text = "How many " + vword(what) + " does it have?";
+      q.items = nums.map(function (v) { return { num: v, label: String(v) }; });
+      q.target = nums.indexOf(real);
+      q.fact = A + " has " + real + " " + vword(what) + ".";
+    } else {
+      var avail = Object.keys(STATEMENTS).filter(function (p) { var v = propOf(shape, p); return v !== null && v !== undefined; });
+      var tp = pick(avail), others = shuffle(avail.filter(function (p) { return p !== tp; })).slice(0, n - 1);
+      var ps = shuffle([tp].concat(others));
+      q.text = "Which one is true about it?";
+      q.items = ps.map(function (p) { var v = !!propOf(shape, p); return { label: STATEMENTS[p][(p === tp) === v ? 0 : 1] }; });
+      q.target = ps.indexOf(tp);
+      q.fact = (propOf(shape, tp) ? PROPS[tp].yes : PROPS[tp].no).replace("{A}", A);
+    }
+    return q;
+  }
+  function quizSpec() {
+    var q = S.quiz;
+    if (!q.c) return null;
+    return {
+      key: "quiz:" + q.id, text: q.text, items: q.items.concat([notSure()]),
+      pick: function (i, it) {
+        $("shape-name").textContent = cap(SHAPES[q.shape].name);
+        judge(i, it, q.target, q.fact, function () { newQuiz(); ask(true); });
+      }
+    };
+  }
+  function countSpec() {
+    var c = S.count, real = SHAPES[c.shape][c.what], target = c.options.indexOf(real);
+    return {
+      key: "count:" + c.id, text: "How many " + vword(c.what) + " does " + aName(c.shape) + " have?",
+      items: c.options.map(function (v) { return { num: v, label: String(v) }; }).concat([notSure()]),
+      pick: function (i, it) {
+        showMarks(target, it.notSure ? -1 : i);
+        if (!it.notSure) { c.idx = i; answerCount(true); return; }
+        var name = aName(c.shape), w = vword(c.what);
+        say("That's okay. Let's count them together.", function () {
+          countTogether(function () { say(cap(name) + " has " + real + " " + w + ".", function () { newCount(); ask(true); }, 1200); });
+        }, 300, { tone: "try", verdict: "That's okay." });
+      }
+    };
+  }
+  var KINDS = [
+    { kind: "prism", label: "Tall: a prism", said: "It's tall now!" },
+    { kind: "pyramid", label: "Pointy: a pyramid", said: "It has a point now!" },
+    { kind: "flat", label: "Stay flat", said: "It can stay flat." }
+  ];
+  function buildSpec() {
+    var b = S.build, key = "build:" + (b.id || "") + ":";
+    if (b.running) return null;
+    var flatTilt = b.kind && b.kind !== "flat" ? 0.42 : 0.95, col = colorHex(b.color);
+    if (b.step === "sides") {
+      var sides = [3, 4, 5, 6, 7, 8];
+      return {
+        key: key + "sides", text: "How many sides?", intro: "Your program starts with a triangle.", start: b.sides - 3,
+        items: sides.map(function (n) { return { label: n + " · " + POLY[n], say: n + " sides", mesh: buildMesh({ sides: n, kind: null }), color: col, tilt: 0.95 }; }),
+        onHi: function (i) { b.sides = sides[i]; },
+        pick: function (i) { b.sides = sides[i]; b.step = "kind"; sound("tick"); say("Okay. " + cap(POLY[b.sides]) + ".", function () { ask(true); }, 200); }
+      };
+    }
+    if (b.step === "kind" || b.step === "kind2") {
+      return {
+        key: key + "kind", text: "Tall, pointy or flat?",
+        items: KINDS.map(function (k) { return { label: k.label, mesh: buildMesh({ sides: b.sides, kind: k.kind }), color: col, tilt: k.kind === "flat" ? 0.95 : 0.42 }; }),
+        onHi: function (i) { b.kind = KINDS[i].kind; },
+        pick: function (i) { b.kind = KINDS[i].kind; b.step = "paint"; sound("tick"); renderBuild(); say(KINDS[i].said, function () { ask(true); }, 300); }
+      };
+    }
+    if (b.step === "paint") {
+      return {
+        key: key + "paint", text: "Pick a colour.",
+        items: COLORS.map(function (c) { return { label: cap(c.name), mesh: buildMesh(b), color: c.hex, tilt: flatTilt }; }),
+        onHi: function (i) { b.colorIdx = i; },
+        pick: function (i) { b.colorIdx = i; b.color = COLORS[i].name; b.step = "spin"; sound("tick"); ask(true); }
+      };
+    }
+    if (b.step === "spin") {
+      return {
+        key: key + "spin", text: "Spin or still?",
+        items: [{ label: "Spin it", icon: "⟳" }, { label: "Keep it still", icon: "■" }],
+        onHi: function (i) { b.spin = i === 0; },
+        pick: function (i) { b.spin = i === 0; if (b.spin) sound("tick"); b.step = "run"; ask(true); }
+      };
+    }
+    if (b.step === "run") {
+      return {
+        key: key + "run", text: "Your program is ready.",
+        items: [{ label: "Run it line by line", icon: "▶" }, { label: "Show the shape now", icon: "⏭" }],
+        pick: function (i) { if (i === 0) runProgram(); else finishBuild(); }
+      };
+    }
+    if (b.step === "again") {
+      return {
+        key: key + "again", text: "What next?",
+        items: [{ label: "Build another shape", icon: "+" }, { label: "Back to games", icon: "⌂" }],
+        pick: function (i) { if (i === 0) { newBuild(); ask(true); } else startMode("menu"); }
+      };
+    }
+    return null;
+  }
+  var ACTION_TILES = {
+    info: { label: "Tell me about it", icon: "i" }, left: { label: "Turn left", icon: "↶" }, right: { label: "Turn right", icon: "↷" },
+    up: { label: "Tip up", icon: "↑" }, down: { label: "Tip down", icon: "↓" }, zin: { label: "Zoom in", icon: "+" },
+    zout: { label: "Zoom out", icon: "−" }, see: { label: "See through it", icon: "◐" }, next: { label: "Different shape", icon: "⇄" }
+  };
+  var PAGE = 4;
+  function exploreSpec() {
+    var x = S.explore, key = x.list[x.idx];
+    if (!x.inspect) {
+      var all = x.list, paged = all.length > PAGE + 1, page = paged ? (x.page || 0) : 0;
+      var slice = paged ? all.slice(page * PAGE, page * PAGE + PAGE) : all;
+      var items = slice.map(function (k) { return { shape: k, label: cap(SHAPES[k].name) }; });
+      if (paged) items.push({ label: "More shapes", icon: "…", more: true });
+      return {
+        key: "explore:list:" + page + ":" + all.length, text: "Which shape do you want to look at?", items: items,
+        onHi: function (i) { if (!items[i].more) x.idx = (paged ? page * PAGE : 0) + i; },
+        pick: function (i, it) {
+          if (it.more) { x.page = (page + 1) % Math.ceil(all.length / PAGE); ask(true); return; }
+          x.idx = (paged ? page * PAGE : 0) + i;
+          exploreOpen();
+        }
+      };
+    }
+    return {
+      key: "explore:look:" + key, text: "What do you want to do?", intro: x.info < 0 ? "Here is " + aName(key) + "." : "",
+      items: ACTIONS.map(function (a) {
+        var t = ACTION_TILES[a], label = t.label;
+        if (a === "info" && x.info >= 0) label = "Tell me more";
+        if (a === "see" && x.see) label = "Make it solid";
+        return { label: label, icon: t.icon };
+      }),
+      pick: function (i) { x.action = i; exploreAction(ACTIONS[i]); }
+    };
+  }
+
+  function drawSolid(c, w, h, m, color, a, tilt, hc) {
+    var ca = Math.cos(a), sa = Math.sin(a), ct = Math.cos(tilt), st = Math.sin(tilt);
+    var D = 7, scale = Math.min(w, h) * 0.36 / m.r, cx = w / 2, cy = h / 2;
+    var base = hexToRgb(hc ? "#ffffff" : color);
+    if (m.ball) {
+      var br = scale * m.ball * D / Math.sqrt(D * D - m.ball * m.ball);
+      var lift = function (k) { return "rgb(" + Math.round(Math.min(255, base[0] * k)) + "," + Math.round(Math.min(255, base[1] * k)) + "," + Math.round(Math.min(255, base[2] * k)) + ")"; };
+      var gr = c.createRadialGradient(cx - br * 0.38, cy - br * 0.42, br * 0.05, cx, cy, br);
+      gr.addColorStop(0, lift(hc ? 0.75 : 1.18)); gr.addColorStop(0.55, lift(hc ? 0.45 : 0.82)); gr.addColorStop(1, lift(hc ? 0.18 : 0.42));
+      c.beginPath(); c.arc(cx, cy, br, 0, Math.PI * 2); c.fillStyle = gr; c.fill();
+      return;
+    }
+    var P = m.v.map(function (p) {
+      var x = p[0] * ca + p[2] * sa, z = -p[0] * sa + p[2] * ca, y = p[1];
+      return [x, y * ct - z * st, y * st + z * ct];
+    });
+    var S2 = P.map(function (p) { var s = scale * D / (D - p[2]); return [cx + p[0] * s, cy - p[1] * s]; });
+    var front = {}, faces = [];
+    m.f.forEach(function (f, i) {
+      var pts = f.p.map(function (k) { return P[k]; }), n = newell(pts), cc = centroid(pts);
+      front[i] = dot(n, sub([0, 0, D], cc)) > 0;
+      if (front[i]) faces.push({ f: f, n: n, z: cc[2] });
+    });
+    faces.sort(function (p, q) { return p.z - q.z; });
+    c.lineJoin = "round";
+    faces.forEach(function (fc) {
+      var lit = hc ? 0.15 + 0.35 * Math.max(0, dot(fc.n, LIGHT)) : 0.38 + 0.62 * Math.max(0, dot(fc.n, LIGHT));
+      var col = "rgb(" + Math.round(base[0] * lit) + "," + Math.round(base[1] * lit) + "," + Math.round(base[2] * lit) + ")";
+      c.beginPath();
+      fc.f.p.forEach(function (k, j) { if (j) c.lineTo(S2[k][0], S2[k][1]); else c.moveTo(S2[k][0], S2[k][1]); });
+      c.closePath(); c.fillStyle = col; c.fill();
+      if (m.curved) { c.strokeStyle = col; c.lineWidth = 1.2 * dpr; c.stroke(); }
+    });
+    c.strokeStyle = hc ? "#ffffff" : "rgba(246,242,231,0.95)";
+    c.lineWidth = (m.curved ? 2 : 2.6) * dpr; c.lineCap = "round";
+    m.e.forEach(function (e, i) {
+      if (!m.adj[i].some(function (fi) { return front[fi]; })) return;
+      c.beginPath(); c.moveTo(S2[e[0]][0], S2[e[0]][1]); c.lineTo(S2[e[1]][0], S2[e[1]][1]); c.stroke();
+    });
+  }
+
+  function fmtSec(v) { return v + (v === 1 ? " second" : " seconds"); }
+  window.addEventListener("resize", function () { if (curSpec) layoutChoices(); });
 
   /* ---------- Panels ---------- */
   var openPanel = null, returnFocus = null;
@@ -1228,8 +1732,15 @@
   function applySettings() {
     root.classList.toggle("hc", !!settings.contrast);
     $("field-wait").hidden = !waitsForYes();
-    $("blink-help").hidden = settings.answer !== "blink";
-    $("blink-settings").hidden = settings.answer !== "blink";
+    $("blink-help").hidden = !isCam();
+    $("blink-settings").hidden = !isCam();
+    if (isCam()) {
+      var gi = gestureInfo();
+      $("blink-help-link").href = "../blink/?gesture=" + settings.answer;
+      $("bhold-name").textContent = settings.answer === "blink" ? "Long blink: eyes closed" : gi.meter;
+      $("bprogress-label").textContent = settings.answer === "blink" ? "Sounds while the eyes are closed" : "Sounds while holding the yes";
+      if (window.LongBlink && $("set-bhold")) { $("set-bhold").value = String(window.LongBlink.gestureConfig(window.LongBlink.loadSettings(), settings.answer).hold); $("set-bhold").dispatchEvent(new Event("show")); }
+    }
     syncBlink();
     $("btn-no").hidden = false;
     var w = { faces: "Faces", edges: "Edges", vertices: settings.vword === "corners" ? "Corners" : "Vertices" };
@@ -1255,6 +1766,10 @@
     bindChk("set-all", "allShapes"); bindChk("set-voice", "voice"); bindChk("set-fbvoice", "feedbackVoice"); bindChk("set-sounds", "sounds"); bindChk("set-contrast", "contrast");
     bindRange("set-wait", "wait", "wait-out", function (v) { return v + " seconds"; });
     bindRange("set-gap", "gap", "gap-out", function (v) { return v ? v + " s" : "Off"; });
+    bindRange("set-scantime", "scanTime", "scantime-out", fmtSec);
+    bindSel("set-style", "style");
+    $("set-style").addEventListener("change", function () { if (S.screen === "quiz") newQuiz(); if (S.screen === "count") newCount(); });
+    bindSel("set-choices", "choices", true); bindChk("set-saychoices", "sayChoices");
     bindRange("set-rate", "rate", "rate-out", function (v) { return v < 0.75 ? "Slow" : v > 1 ? "Fast" : "Normal"; });
     var vol = $("set-volume"); vol.value = String(settings.volume);
     vol.addEventListener("input", function () { settings.volume = Number(vol.value); saveSettings(); });
@@ -1265,9 +1780,15 @@
         var cur = window.LongBlink.loadSettings(); cur[key] = val; window.LongBlink.saveSettings(cur);
         if (blink) blink.reload();
       };
+      // The hold time belongs to the camera gesture in use (each gesture has its own).
       var hold = $("set-bhold"), holdOut = function () { $("bhold-out").textContent = Number(hold.value).toFixed(1) + " seconds"; };
-      hold.value = String(bs.hold); holdOut();
-      hold.addEventListener("input", function () { holdOut(); setBlink("hold", Number(hold.value)); });
+      hold.value = String(window.LongBlink.gestureConfig(bs, isCam() ? settings.answer : "blink").hold); holdOut();
+      hold.addEventListener("show", holdOut);
+      hold.addEventListener("input", function () {
+        holdOut();
+        var cur = window.LongBlink.loadSettings(); window.LongBlink.gestureConfig(cur, isCam() ? settings.answer : "blink").hold = Number(hold.value); window.LongBlink.saveSettings(cur);
+        if (blink) blink.reload();
+      });
       var prog = $("set-bprogress"); prog.checked = !!bs.progressSound;
       prog.addEventListener("change", function () { setBlink("progressSound", prog.checked); });
       var chk = $("set-bcheck"); chk.value = String(bs.check || 0);
@@ -1300,6 +1821,7 @@
     if (e.repeat) { e.preventDefault(); return; }
     var lower = k.length === 1 ? k.toLowerCase() : k;
     if (lower === "r") { e.preventDefault(); sayAgain(); return; }
+    if (lower === "p") { e.preventDefault(); setHeld(!held); return; }
     if (k === "Backspace" || lower === "u") { e.preventDefault(); undo(); return; }
     if (k === "Escape") { if (pseudoFs) toggleFullscreen(); return; }
     var yes = null;
@@ -1322,6 +1844,7 @@
   }
   bindAnswer("btn-yes", true);
   bindAnswer("btn-no", false);
+  $("btn-pause").addEventListener("click", function (e) { unlockAudio(); setHeld(!held); if (e.detail > 0) e.currentTarget.blur(); });
   el.question.addEventListener("click", sayAgain);
   $("btn-again").addEventListener("click", sayAgain);
   $("btn-undo").addEventListener("click", undo);
@@ -1411,8 +1934,9 @@
   var blink = null;
   function blinkStatus(text, kind) {
     var on = kind === "ready";
-    $("blink-status").textContent = on ? "Watching for a long blink" : text;
-    $("btn-blink-cam").textContent = on ? "Stop camera" : kind === "loading" ? "Starting…" : "Start camera";
+    var dev = gestureInfo().mic ? "microphone" : "camera";
+    $("blink-status").textContent = on ? gestureInfo().watch : text;
+    $("btn-blink-cam").textContent = on ? "Stop " + dev : kind === "loading" ? "Starting…" : "Start " + dev;
     $("btn-blink-cam").disabled = kind === "loading";
     if (!on) { $("blink-fill").style.width = "0"; $("blink-hold").style.width = "0"; }
   }
@@ -1423,7 +1947,7 @@
     $("blink-line").style.left = (st.threshold * 100).toFixed(1) + "%";
     $("blink-hold").style.width = Math.round(st.hold * 100) + "%";
     $("blink-hold").classList.toggle("is-blocked", st.phase === "blocked");
-    var text = st.pending ? "Yes? Not yes or Undo cancels it" : st.phase === "paused" ? "Paused" : !st.face ? "Looking for a face" : st.phase === "blocked" ? "Head moved, not counted" : st.moving ? "Head moving" : st.offPose ? "Head turned away" : st.phase === "holding" ? "Eyes closed…" : "Watching for a long blink";
+    var text = st.pending ? "Yes? Not yes or Undo cancels it" : st.phase === "paused" ? "Paused" : st.phase === "waiting" ? "Wait for the next question" : !st.face ? "Looking for a face" : st.phase === "blocked" ? "Head moved, not counted" : st.moving ? "Head moving" : st.offPose ? "Head turned away" : st.phase === "holding" ? gestureInfo().meter + "…" : gestureInfo().watch;
     if (text !== lastBlinkText) { lastBlinkText = text; $("blink-status").textContent = text; }
   }
   function startBlink() {
@@ -1432,16 +1956,17 @@
     if (!blink.isRunning()) blink.start().catch(function () {});
   }
   function syncBlink() {
-    var want = settings.answer === "blink" && !!window.LongBlink;
+    var want = isCam();
     $("blinkbar").hidden = !want;
     if (want && !blink) {
       // Start loading face tracking now, so the camera is ready sooner after the first tap.
       try { window.LongBlink.preload().catch(function () {}); } catch (e) { /* ignore */ }
       blink = window.LongBlink.create({
         video: $("blink-video"),
+        gesture: settings.answer, // this game's own choice of what counts as yes
         onYes: function (e) {
           dlog("long blink " + e.held.toFixed(2) + " s = yes" + (S.phase !== "ask" ? " (but not asking now: " + S.phase + ")" : ""));
-          setFeedback(""); press(true, true);
+          setFeedback(""); blinkPickAdjust(e.held); press(true, true);
         },
         onUpdate: blinkUpdate,
         onStatus: function (text, kind) { dlog("camera status: " + text); blinkStatus(text, kind); },
@@ -1451,9 +1976,11 @@
         audioContext: function () { return actx; }, // one sound engine for the game and the camera sounds
         onLog: function (t) { dlog("camera: " + t); },
         onCameras: showCameras,
+        // Only listen for a long blink when a press would count (not during feedback).
+        listening: function () { return !held && (!started || paused || openPanel || S.phase === "ask" || (S.screen === "code" && lab.isRunning())); },
         onIgnored: function (e) { if (e.length >= 0.25) dlog("blink " + e.length.toFixed(2) + " s not counted (" + e.reason + ")"); },
         // Only check a yes that will answer a question.
-        shouldCheck: function () { return started && !paused && S.phase === "ask" && !openPanel; },
+        shouldCheck: function () { return started && !held && !paused && S.phase === "ask" && !openPanel; },
         onPending: function (e) {
           stopWait();
           $("btn-undo").disabled = false;
@@ -1463,11 +1990,15 @@
           $("btn-undo").disabled = !undoStack.length;
           setFeedback("That yes was cancelled.");
           announce("That yes was cancelled.");
-          later(function () { if (S.phase === "ask") { setFeedback(""); startWait(); } }, 1200);
+          later(function () { if (S.phase === "ask" && !held) { setFeedback(""); startWait(); } }, 1200);
         }
       });
-      $("blinkbar").classList.toggle("no-video", blink.settings.showVideo === false);
       blink.cameras().then(function (list) { showCameras(list, ""); }); // known already if the camera was allowed before
+    }
+    if (want && blink) {
+      blink.setGesture(settings.answer, false);
+      $("blinkbar").classList.toggle("no-video", blink.settings.showVideo === false || !!gestureInfo().mic);
+      if (!blink.isRunning()) blinkStatus(gestureInfo().mic ? "Microphone off" : "Camera off", "stopped");
     }
     if (!want && blink && blink.isRunning()) blink.stop();
   }
@@ -1497,7 +2028,7 @@
   // The camera starts with the first tap or key (browsers ask for camera permission once).
   ["click", "keydown"].forEach(function (type) {
     document.addEventListener(type, function (e) {
-      if (settings.answer !== "blink" || !blink || blink.isRunning() || e.target === $("btn-blink-cam") || e.target === $("btn-blink-switch")) return;
+      if (!isCam() || !blink || blink.isRunning() || e.target === $("btn-blink-cam") || e.target === $("btn-blink-switch")) return;
       if (blinkTried) return;
       blinkTried = true; startBlink();
     }, true);
@@ -1505,7 +2036,7 @@
   var blinkTried = false;
   $("set-answer").addEventListener("change", function () {
     // Runs before the settings code saves the choice, so wait a moment.
-    setTimeout(function () { if (settings.answer === "blink") { blinkTried = true; startBlink(); } }, 0);
+    setTimeout(function () { if (isCam()) { blinkTried = true; startBlink(); } }, 0);
   });
 
   /* ---------- Start ---------- */
@@ -1518,7 +2049,7 @@
   if (MODES.some(function (m) { return m.id === startId; })) startMode(startId, false);
   else ask(true);
   // Until the first tap or key, browsers block speech, so show how to begin.
-  setFeedback("Press Yes, Not yes or Say again to begin.");
+  setFeedback(curSpec || (S.screen === "menu" && choiceMode()) ? "Press Pick this, Next or Say again to begin." : "Press Yes, Not yes or Say again to begin.");
   if (isStandalone()) { pseudoFs = true; updateFs(); }
   requestAnimationFrame(frame);
   window.ShapeExplorer = { state: function () { return S; }, view: view, blink: function () { return blink; } };

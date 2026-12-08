@@ -22,15 +22,28 @@
     var saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
     if (saved) Object.assign(settings, saved);
   } catch (e) { /* ignore */ }
+  // Link options (?calm=1, &dwell=1.5, &bongo=echo...) win for this visit only. linkOnly keeps what
+  // the device had saved before, so changing some other setting does not save the link's value
+  // for every activity. Changing that same setting in Settings makes it the device's choice again.
+  var linkOnly = {};
+  function fromLink(key, value) {
+    if (!(key in linkOnly)) linkOnly[key] = { before: settings[key] };
+    settings[key] = value;
+    linkOnly[key].link = value;
+  }
   function saveSettings() {
     writeMenuScan(settings.scan);
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
+    var keep = Object.assign({}, settings);
+    Object.keys(linkOnly).forEach(function (k) {
+      if (settings[k] !== linkOnly[k].link) delete linkOnly[k]; // changed in Settings: keep the new choice
+      else keep[k] = linkOnly[k].before;
+    });
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(keep)); } catch (e) { /* ignore */ }
   }
-  // Link options win for this visit only (they are not saved).
   var params = new URLSearchParams(location.search);
-  if (params.has("calm")) settings.calm = params.get("calm") === "1";
-  if (params.has("dwell")) settings.dwell = Math.max(0, parseFloat(params.get("dwell")) || 0);
-  if (params.has("sound")) settings.sound = params.get("sound") !== "0";
+  if (params.has("calm")) fromLink("calm", params.get("calm") === "1");
+  if (params.has("dwell")) fromLink("dwell", Math.max(0, parseFloat(params.get("dwell")) || 0));
+  if (params.has("sound")) fromLink("sound", params.get("sound") !== "0");
   // Menu switch scanning starts OFF each time someone lands on the site. Once turned on, it stays on
   // while moving between the home page and the menus in the same tab (sessionStorage), so a switch
   // user is not stranded. A link with ?scan=1 turns it on from the start.
@@ -39,7 +52,7 @@
   function writeMenuScan(on) { try { sessionStorage.setItem(MENU_SCAN_KEY, on ? "1" : "0"); } catch (e) {} }
   settings.scan = readMenuScan();
   if (params.has("scan")) { settings.scan = params.get("scan") !== "0"; writeMenuScan(settings.scan); }
-  if (params.has("size")) settings.size = Math.max(1, Math.min(2, parseFloat(params.get("size")) || 1));
+  if (params.has("size")) fromLink("size", Math.max(1, Math.min(2, parseFloat(params.get("size")) || 1)));
 
   var live = $("live");
   var announceTimer = null;
@@ -2133,7 +2146,7 @@
       label: "Echo game. A friendly monster plays a few drum beats. Then it is your turn to play them back on your drums: the big drum or the small drum, in the same order. Copy it and the monster cheers. If it is not quite the same, the monster says good try and plays it again."
     }
   };
-  if (params.has("bongo") && BONGO_MODES[params.get("bongo")]) settings.bongoMode = params.get("bongo");
+  if (params.has("bongo") && BONGO_MODES[params.get("bongo")]) fromLink("bongoMode", params.get("bongo"));
   function bongoMode() { return BONGO_MODES[settings.bongoMode] ? settings.bongoMode : "jam"; }
   function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
   function perfNow() { return performance.now() / 1000; }
@@ -3175,11 +3188,17 @@
     document.querySelectorAll(".card.is-scan").forEach(function (c) { c.classList.remove("is-scan"); });
   }
   function scanStep() {
+    if (window.FaceSwitch && FaceSwitch.holdsScan()) return; // the face switch moves the light itself
     var cards = document.querySelectorAll(".card");
     if (!cards.length) return;
+    lightCard((scanIndex + 1) % cards.length);
+  }
+  function lightCard(i) {
+    var cards = document.querySelectorAll(".card");
     if (scanIndex >= 0 && cards[scanIndex]) cards[scanIndex].classList.remove("is-scan");
-    scanIndex = (scanIndex + 1) % cards.length;
+    scanIndex = i;
     var c = cards[scanIndex];
+    if (!c) return;
     c.classList.add("is-scan");
     c.focus({ preventScroll: true });
     if (c.scrollIntoView) c.scrollIntoView({ block: "nearest" });
@@ -3187,9 +3206,18 @@
   function startScan() {
     stopScan();
     if (!settings.scan || current || openPanel) return;
-    scanStep();
-    scanTimer = setInterval(scanStep, (settings.scanSeconds || 2) * 1000);
+    lightCard(0);
+    scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.scanSeconds || 2) * 1000);
   }
+  // Face or sound switch: Forward, Back and Select move through the menu (shared/face-switch.js).
+  // In an activity there is nothing to move through, so every movement plays.
+  if (window.FaceSwitch) FaceSwitch.setScanner({
+    items: function () { return settings.scan && scanTimer && !current && !openPanel ? Array.prototype.slice.call(document.querySelectorAll(".card")) : []; },
+    index: function () { return scanIndex; },
+    go: function (i) { lightCard(i); },
+    select: function () { var c = document.querySelectorAll(".card")[scanIndex]; if (c) c.click(); },
+    resume: function () { clearInterval(scanTimer); if (settings.scan && !current && !openPanel) scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.scanSeconds || 2) * 1000); }
+  });
 
   // The Switch scanning button on the menu does the same as the Settings toggle.
   var btnScan = $("btn-scan");
@@ -3399,7 +3427,8 @@
       return;
     }
     if (e.key === "Tab") { // keep focus inside the open panel
-      var items = openPanel.querySelectorAll("button, input, select");
+      var items = Array.prototype.filter.call(openPanel.querySelectorAll("button, input, select"),
+        function (el) { return el.offsetParent !== null; }); // skip options hidden for this activity
       if (!items.length) return;
       var first = items[0], last = items[items.length - 1];
       if (e.shiftKey && (document.activeElement === first || document.activeElement === openPanel.querySelector("h2"))) {
@@ -3583,7 +3612,15 @@
   buildMenu();
   bindSettings();
   $("btn-menu").addEventListener("click", function () { showMenu(true); });
-  $("btn-settings").addEventListener("click", function (e) { showPanel("panel-settings", e.currentTarget); });
+  // Each activity shows only its own options (plus the ones for every activity); the menu shows
+  // the menu scanning options. Marked with data-for="bongo", "snow" or "menu" in index.html.
+  function showSettingsFor() {
+    var id = currentInfo ? currentInfo.id : "menu";
+    document.querySelectorAll("#panel-settings [data-for]").forEach(function (el) {
+      el.hidden = el.getAttribute("data-for").split(" ").indexOf(id) < 0;
+    });
+  }
+  $("btn-settings").addEventListener("click", function (e) { showSettingsFor(); showPanel("panel-settings", e.currentTarget); });
   $("btn-pictures").addEventListener("click", function (e) {
     if (!window.SensoryPictures || !currentInfo) return;
     window.SensoryPictures.opened();

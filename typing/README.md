@@ -29,12 +29,20 @@ Links look like this (you can also edit them by hand):
 
 - Wrong keys get a gentle "Try again" and nothing is taken away. After three wrong tries the
   game says where the key is ("T is in the top letter row, the fifth key from the left").
+- Row reminder: if no key is pressed for 6 seconds (Teacher setup: 6, 10, 15 or Never, link
+  `&row=6`), the keyboard row the key is in lights up and the voice says "It is in the top
+  letter row." Once per key; it takes the place of the first plain repeat.
+- Z is said "zed" (Canadian) by the computer voice and screen reader messages.
 - **Where is it?** lights up the key and says where it is, including the bumps on F and J.
 - VoiceOver and ChromeVox hear each target, each key pressed, and what is done in a word.
   Keys typed on a real keyboard go into a hidden typing box over the big letter, so screen
   readers pass the keys through.
 - Settings: Voice, Say each key I press, Sounds, Volume, Movement effects (off = calm mode),
   High contrast, Use the iPad's own keyboard.
+- When the monster is full it wobbles, then does a big BURP and every letter it ate flies out
+  of its mouth, then a happy dance. "Tickle the monster" (or tapping it) makes it giggle
+  (every 4th tickle is another burp). Settings: "Silly burp when the monster is full" (off =
+  a happy sigh). Sounds and screen reader messages still happen with Movement effects off.
 - The end screen shows how many keys were found on the first try, and which keys to practise.
 - Full screen hides everything except an Exit full screen button.
 

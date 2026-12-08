@@ -34,13 +34,25 @@
        onCancel: function () {}            // the partner cancelled that yes
        audioContext: function () { return ctx; }, // use the game's own sound engine (one engine per page)
        onLog: function (text) {},          // hear what the camera is doing (for finding problems)
-       onCameras: function (list, inUseId) {} // the cameras changed (plugged in, unplugged, named after permission)
+       listening: function () { return true; }, // false while the game can't take an answer
+       onCameras: function (list, inUseId) {}, // the cameras changed (plugged in, unplugged, named after permission)
+       pageSound: function () { return false; }, // "Any sound": true while the page plays its own sound (not counted)
+       onMeasure: function (m, t) {}         // every tracked frame's measurement (give it to other.feed(m, t))
      });
      blink.start();    // must follow a tap the first time on iPad (camera permission)
      blink.pause(true); blink.stop();
      blink.cancel();     // during a "Yes?" check: that wasn't a yes (returns true if one was cancelled)
      blink.confirmNow(); // during a "Yes?" check: count it now
-   Settings and calibration are shared by every game on the site (localStorage "ag-long-blink"). */
+   Settings and calibration are shared by every game on the site (localStorage "ag-long-blink").
+
+   Other gestures (also called FaceGesture): the same detector can count a different movement as
+   yes: open and close the mouth, raise the eyebrows, smile, purse the lips, nod, turn the head, or any sound into the microphone (no camera). See GESTURES below.
+     LongBlink.create({ gesture: "mouth", ... })  // this page's own choice (not saved)
+     blink.setGesture("smile")                    // choose and remember (site-wide); setGesture(g, false): this page only
+     blink.config()                               // { hold, sensitivity, calib } of the gesture in use; change, then blink.save()
+     blink.gestureInfo()                          // words for the page: name, meter, watch, ask, release, rest, doIt ...
+   Every gesture has its own hold time, sensitivity and calibration. In the state, level means
+   "how much of the gesture" (0 at rest .. 1 doing it fully). */
 (function () {
   "use strict";
 
@@ -50,6 +62,8 @@
 
   var DEFAULTS = {
     v: 2,                // settings version
+    gesture: "blink",    // what counts as yes: a key of GESTURES (Blink Yes page; a game can choose its own)
+    gest: null,          // hold, sensitivity and calibration of the other gestures: { mouth: {hold, sensitivity, calib}, ... }
     hold: 0.5,           // seconds the eyes must stay closed
     sensitivity: 5,      // 1 (eyes must be fully shut) .. 10 (half closed is enough)
     eyes: "both",        // "both" | "left" | "right" (left / right of the picture on screen)
@@ -74,8 +88,65 @@
     gentle: { speed: 0.9, turn: 70, yaw: 32, pitch: 24, settle: 250 },
     strict: { speed: 0.45, turn: 35, yaw: 20, pitch: 14, settle: 450 }
   };
-  // Without calibration, typical levels.
-  var TYPICAL = { blend: { open: 0.05, closed: 0.62 }, earL: { open: 0.30, closed: 0.10 }, earR: { open: 0.30, closed: 0.10 } };
+  // Without calibration, typical levels. For the other gestures "open" means at rest and
+  // "closed" means doing the gesture (the names come from the long blink).
+  var TYPICAL = {
+    blend: { open: 0.05, closed: 0.62 }, earL: { open: 0.30, closed: 0.10 }, earR: { open: 0.30, closed: 0.10 },
+    mouth: { open: 0.02, closed: 0.45 }, brows: { open: 0.08, closed: 0.6 }, smile: { open: 0.04, closed: 0.6 },
+    pucker: { open: 0.05, closed: 0.6 },
+    nod: { open: 0, closed: 20 }, turn: { open: 0, closed: 32 }, // degrees away from the usual head position
+    turnL: { open: 0, closed: 32 }, turnR: { open: 0, closed: 32 },
+    sound: { open: 0.22, closed: 0.55 } // loudness: 0 = -60 dB .. 1 = 0 dB
+  };
+
+  /* ---- Gestures ----
+     Each one is a face movement the student holds for the hold time to say yes, then lets go
+     before the next yes. They all use the same camera, face tracking, sounds, "Yes?" check,
+     calibration and hold time code. Every gesture has its own hold time, sensitivity and
+     calibration (the long blink keeps its own at the top of the settings, as before).
+     Words: meter = what the meter shows, ask = what to do (for the game's hint), release = what
+     happens before the next yes. head = a head movement (pitch: up/down, yaw: side to side). */
+  var GESTURES = {
+    blink:  { name: "Long blink", ask: "Long blink", meter: "Eyes closed", watch: "Watching for a long blink", release: "Waiting for eyes to open", hold: 0.5, minHold: 0.3, minRange: 0.15,
+              rest: "Eyes open, looking at the screen", restHelp: "Ask the student to look at the screen with their eyes open and relaxed.", doIt: "a long-blink yes", doHelp: "Ask the student for a long-blink yes, as long as it feels comfortable.", short: "Short blink" },
+    mouth:  { name: "Open and close the mouth", ask: "Open and close your mouth", meter: "Mouth open", watch: "Watching for an open mouth", release: "Waiting for the mouth to close", hold: 0.4, minHold: 0.15, minRange: 0.12,
+              rest: "Mouth closed and relaxed", restHelp: "Ask the student to keep their mouth closed and relaxed, looking at the screen.", doIt: "opening the mouth", doHelp: "Ask the student to open their mouth wide, hold it a moment, then close it." },
+    brows:  { name: "Raise the eyebrows", ask: "Raise your eyebrows", meter: "Eyebrows up", watch: "Watching for raised eyebrows", release: "Waiting for the eyebrows to come down", hold: 0.4, minHold: 0.15, minRange: 0.1,
+              rest: "Face relaxed", restHelp: "Ask the student to relax their face, looking at the screen.", doIt: "raised eyebrows", doHelp: "Ask the student to raise their eyebrows, hold a moment, then relax." },
+    smile:  { name: "Smile", ask: "Smile", meter: "Smile", watch: "Watching for a smile", release: "Waiting for the smile to relax", hold: 0.5, minHold: 0.15, minRange: 0.12,
+              rest: "Face relaxed", restHelp: "Ask the student to relax their face (no smile), looking at the screen.", doIt: "a big smile", doHelp: "Ask the student for a big smile, held a moment, then relax." },
+    // Puffed cheeks was tried and taken out (2026-12-02): MediaPipe's cheekPuff score hardly moves
+    // on real faces, so it never counted.
+    pucker: { name: "Purse the lips", ask: "Purse your lips", meter: "Lips pursed", watch: "Watching for pursed lips", release: "Waiting for the lips to relax", hold: 0.4, minHold: 0.15, minRange: 0.1,
+              rest: "Face relaxed", restHelp: "Ask the student to relax their face, looking at the screen.", doIt: "pursed lips", doHelp: "Ask the student to purse their lips (like a kiss), hold a moment, then relax." },
+    // Looking up (eyeLookUp scores) was tried and taken out (2026-12-02): it didn't count on a real iPad.
+    nod:    { name: "Nod (head down, then up)", ask: "Nod", meter: "Head down", watch: "Watching for a nod", release: "Waiting for the head to come back", hold: 0.25, minHold: 0.15, minRange: 8, head: "pitch", sens: 3,
+              rest: "Head still, looking at the screen", restHelp: "Ask the student to keep their head still, looking at the screen.", doIt: "a nod", doHelp: "Ask the student to nod: head down, then back up. Two or three nods are best." },
+    turn:   { name: "Turn the head to the side", ask: "Turn your head", meter: "Head turned", watch: "Watching for a head turn", release: "Waiting for the head to turn back", hold: 0.4, minHold: 0.2, minRange: 12, head: "yaw", sens: 3,
+              rest: "Head still, looking at the screen", restHelp: "Ask the student to keep their head still, looking at the screen.", doIt: "a head turn", doHelp: "Ask the student to turn their head to one side, then back. Either side counts." },
+    // One side only (for a game moved with two head turns: right = forward, left = back). "Left" and
+    // "right" are the student's own. The side comes from where the nose moves in the camera picture.
+    turnL:  { name: "Turn the head left", ask: "Turn your head left", meter: "Head turned left", watch: "Watching for a head turn left", release: "Waiting for the head to turn back", hold: 0.4, minHold: 0.2, minRange: 12, head: "yaw", side: "L", sens: 3,
+              rest: "Head still, looking at the screen", restHelp: "Ask the student to keep their head still, looking at the screen.", doIt: "a head turn to the left", doHelp: "Ask the student to turn their head to their left, then back to the middle." },
+    turnR:  { name: "Turn the head right", ask: "Turn your head right", meter: "Head turned right", watch: "Watching for a head turn right", release: "Waiting for the head to turn back", hold: 0.4, minHold: 0.2, minRange: 12, head: "yaw", side: "R", sens: 3,
+              rest: "Head still, looking at the screen", restHelp: "Ask the student to keep their head still, looking at the screen.", doIt: "a head turn to the right", doHelp: "Ask the student to turn their head to their right, then back to the middle." },
+    // Not the camera: the microphone. Any sound (voice, hum, a tap) loud enough for the hold time.
+    sound:  { name: "Any sound (microphone, no camera)", ask: "Make a sound", meter: "Sound", watch: "Listening for a sound", release: "Waiting for quiet", hold: 0.3, minHold: 0.1, minRange: 0.08, mic: true,
+              rest: "Quiet", restHelp: "Keep the room as quiet as it usually is during the game (no one talking) for 3 seconds.", doIt: "a sound", doHelp: "Ask the student to make their sound (voice, hum, tap) two or three times, with quiet in between.", short: "Short sound" }
+  };
+  var GESTURE_ORDER = ["blink", "mouth", "brows", "smile", "pucker", "nod", "turn", "turnL", "turnR", "sound"];
+  function validGesture(g) { return g && Object.prototype.hasOwnProperty.call(GESTURES, g) ? g : ""; }
+  // The hold time, sensitivity and calibration for one gesture (inside settings s).
+  function gestureConfig(s, g) {
+    g = validGesture(g) || validGesture(s.gesture) || "blink";
+    if (g === "blink") return s;
+    if (!s.gest || typeof s.gest !== "object") s.gest = {};
+    var G0 = GESTURES[g];
+    if (!s.gest[g]) s.gest[g] = { hold: G0.hold, sensitivity: G0.sens || 5, calib: null, v: 2 };
+    // Version 2 (2026-12-02): nod and head turn start less sensitive (they counted by mistake).
+    if (G0.head && s.gest[g].v !== 2) { s.gest[g].hold = G0.hold; s.gest[g].sensitivity = G0.sens; s.gest[g].v = 2; }
+    return s.gest[g];
+  }
 
   function loadSettings() {
     var s = {};
@@ -98,6 +169,16 @@
   function ear(lm, c1, c2, t1, b1, t2, b2) {
     var w = dist(lm[c1], lm[c2]); if (!w) return NaN;
     return (dist(lm[t1], lm[b1]) + dist(lm[t2], lm[b2])) / (2 * w);
+  }
+  // A one-side head turn: the degrees turned, or 0 when the head turned the other way. In the camera
+  // picture (not mirrored) the student's right is on the left, so turning to their right moves the
+  // nose to the left (nose offset goes down).
+  function sideTurn(pose, base, side) {
+    if (!(pose && base && isFinite(base.yaw))) return 0;
+    var d = Math.abs(pose.yaw - base.yaw);
+    var n = Number(pose.nose), n0 = isFinite(Number(base.nose)) ? Number(base.nose) : 0;
+    if (!isFinite(n)) return 0;
+    return (side === "R" ? n < n0 : n > n0) ? d : 0;
   }
   function poseFrom(matrix) {
     if (!matrix || !matrix.data || matrix.data.length < 16) return null;
@@ -123,12 +204,11 @@
   function measure(res, mirror) {
     if (!res || !res.faceLandmarks || !res.faceLandmarks.length) return null;
     var lm = res.faceLandmarks[0];
-    var bl = 0, br = 0;
+    var b = {};
     var cats = res.faceBlendshapes && res.faceBlendshapes[0] && res.faceBlendshapes[0].categories;
-    if (cats) cats.forEach(function (c) {
-      if (c.categoryName === "eyeBlinkLeft") bl = c.score;
-      else if (c.categoryName === "eyeBlinkRight") br = c.score;
-    });
+    if (cats) cats.forEach(function (c) { b[c.categoryName] = c.score; });
+    var sh = function (k) { return Number(b[k]) || 0; };
+    var bl = sh("eyeBlinkLeft"), br = sh("eyeBlinkRight");
     // Eye corners: 33/133 and 362/263. Lids: 159/145, 158/153 and 386/374, 385/380.
     var eA = ear(lm, 33, 133, 159, 145, 158, 153), eB = ear(lm, 362, 263, 386, 374, 385, 380);
     var aLeft = (lm[33].x + lm[133].x) < (lm[362].x + lm[263].x); // is eye A on the left of the camera picture?
@@ -137,11 +217,18 @@
     if (mirror === false) aLeft = !aLeft;
     var earLeftScreen = aLeft ? eB : eA, earRightScreen = aLeft ? eA : eB;
     var w = dist(lm[234], lm[454]) || 0.0001;
+    var pose = poseFrom(res.facialTransformationMatrixes && res.facialTransformationMatrixes[0]);
+    if (pose) pose.nose = (lm[1].x - (lm[234].x + lm[454].x) / 2) / w; // nose left (-) or right (+) of the face middle
     return {
       blend: (bl + br) / 2,
       earL: earLeftScreen, earR: earRightScreen,
+      // Other gestures (MediaPipe face blendshapes, 0 = not at all .. 1 = fully)
+      mouth: sh("jawOpen"),
+      brows: Math.max(sh("browInnerUp"), (sh("browOuterUpLeft") + sh("browOuterUpRight")) / 2),
+      smile: (sh("mouthSmileLeft") + sh("mouthSmileRight")) / 2,
+      pucker: sh("mouthPucker"),
       cx: lm[1].x, cy: lm[1].y, w: w,
-      pose: poseFrom(res.facialTransformationMatrixes && res.facialTransformationMatrixes[0])
+      pose: pose
     };
   }
 
@@ -230,23 +317,96 @@
     var CUE = 0.12; // seconds closed before the click and rising tone start (most quick blinks are over by then)
     var cueOn = false, pending = null;
     var smooth = null, prev = null, speedE = 0, turnE = 0, lastBigMove = -1e9;
+    var armed = false, calmStart = 0, calmLen = 0, calmEnd = 0; // head gestures
     var holdStart = 0, holdSpoiled = "", dipStart = 0, needOpen = false, openSince = 0, lastYes = -1e9, faceLostAt = 0;
 
     function status(text, kind) { if (opts.onStatus) opts.onStatus(text, kind || "info"); }
     // For finding problems: opts.onLog(text) hears what the camera is doing (Shape Explorer ?debug=1).
     function log(text) { if (opts.onLog) { try { opts.onLog(text); } catch (e) { /* ignore */ } } }
+    // Which gesture counts as yes. opts.gesture (or setGesture(g, false)) is this page's own choice;
+    // otherwise the site-wide saved choice.
+    var ownGesture = validGesture(opts.gesture);
+    var gesture = ownGesture || validGesture(settings.gesture) || "blink";
+    function G() { return GESTURES[gesture]; }
+    function C() { return gestureConfig(settings, gesture); }   // hold, sensitivity, calib of the gesture
+    function isHead() { return !!G().head; }
+    function isMic() { return !!G().mic; }
     function levels(sig) {
-      var c = settings.calib && settings.calib[sig];
-      return c && isFinite(c.open) && isFinite(c.closed) && Math.abs(c.closed - c.open) > 0.01 ? c : TYPICAL[sig];
+      if (sig === "sound") return { open: 0, closed: 1 }; // the sound meter shows the real loudness; the line is set directly
+      var c = gesture === "blink" ? settings.calib && settings.calib[sig] : C().calib;
+      var min = gesture === "blink" ? 0.01 : G().minRange * 0.5;
+      return c && isFinite(c.open) && isFinite(c.closed) && Math.abs(c.closed - c.open) > min ? c : TYPICAL[sig];
     }
-    function signal() { return settings.eyes === "left" ? "earL" : settings.eyes === "right" ? "earR" : "blend"; }
-    function normalize(sig, v) { var c = levels(sig); return clamp((v - c.open) / (c.closed - c.open), 0, 1); }
-    function threshold() { return clamp(0.78 - (settings.sensitivity - 1) * 0.05, 0.25, 0.85); }
-    function guard() { return GUARDS[settings.guard] || GUARDS.gentle; }
+    function signal() {
+      if (gesture !== "blink") return gesture;
+      return settings.eyes === "left" ? "earL" : settings.eyes === "right" ? "earR" : "blend";
+    }
+    // Head gestures: how far (degrees) the head is from where it usually is.
+    function headValue(pose, base) {
+      var ax = G().head;
+      if (!(pose && base && isFinite(base[ax]))) return 0;
+      if (G().side) return sideTurn(pose, base, G().side);
+      var d = pose[ax] - base[ax], dir = ax === "pitch" && C().calib && C().calib.dir;
+      return dir ? Math.max(0, d * dir) : Math.abs(d); // a calibrated nod only counts in its own direction
+    }
+    function normalize(sig, v, open) { var c = levels(sig); if (open == null) open = c.open; return clamp((v - open) / (c.closed - open), 0, 1); }
 
-    function step(m, t) {
-      var g = guard(), thr = threshold(), reopen = thr * 0.6;
-      st.threshold = thr;
+    /* ---- Following the student's own "eyes open" level and head position ----
+       Where the student looks changes how open the eyes look to the camera. Looking down at a
+       phone's screen (at a game's question or shape, below the camera) makes open eyes look half
+       closed, compared with calibration looking at the camera picture near the camera. Then the
+       eyes never looked "open again" after a yes, so no more yeses counted, and the head looked
+       "turned away". So the open level and the head position follow what has been usual over the
+       last few seconds (within limits). Calibration is still the starting point. */
+    var hist = { sig: "", v: [], t: [] }, openAdj = null, openAdjAt = 0;
+    var poseHist = [], poseBase = null, poseBaseAt = 0;
+    function usualOpen(sig, raw, t) {
+      var c = levels(sig);
+      if (isHead() || isMic()) return c.open; // a head gesture is measured from the usual head position already
+      if (hist.sig !== sig) { hist = { sig: sig, v: [], t: [] }; openAdj = null; }
+      hist.v.push(raw); hist.t.push(t);
+      while (hist.t.length && t - hist.t[0] > 8000) { hist.t.shift(); hist.v.shift(); }
+      if (t - openAdjAt > 500 && hist.v.length >= 12) {
+        openAdjAt = t;
+        var dir = c.closed > c.open ? 1 : -1, range = Math.abs(c.closed - c.open);
+        var q = quantile(hist.v, dir > 0 ? 0.2 : 0.8), drift = (q - c.open) * dir;
+        // Only when the usual open level has moved clearly towards closed; at most half way.
+        openAdj = drift > range * 0.1 ? c.open + dir * Math.min(drift, range * 0.5) : null;
+      }
+      return openAdj == null ? c.open : openAdj;
+    }
+    function usualPose(pose, eyesOpen, t) {
+      if (pose && eyesOpen) { poseHist.push({ t: t, p: pose }); }
+      while (poseHist.length && t - poseHist[0].t > 10000) poseHist.shift();
+      if (t - poseBaseAt > 500) {
+        poseBaseAt = t;
+        poseBase = poseHist.length >= 12 ? {
+          yaw: median(poseHist.map(function (e) { return e.p.yaw; })),
+          pitch: median(poseHist.map(function (e) { return e.p.pitch; })),
+          nose: median(poseHist.map(function (e) { return isFinite(e.p.nose) ? e.p.nose : 0; }))
+        } : null;
+      }
+      return poseBase;
+    }
+    function farFrom(pose, ref, g) { return !!(ref && (Math.abs(pose.yaw - ref.yaw) > g.yaw || Math.abs(pose.pitch - ref.pitch) > g.pitch)); }
+    // The sound line (how loud counts) is set directly: by calibration, dragging the line, or the slider.
+    function soundLine() { var v = Number(C().line); return isFinite(v) && v > 0 ? clamp(v, 0.05, 0.95) : 0.45; }
+    // Below this the gesture still counts as held (a short dip is not the end), and the student
+    // must come back below "reopen" before the next yes.
+    // (Sound: close to the line, so a noisy room just under the line still counts as quiet.)
+    function holdLevel(thr) { return isMic() ? thr - 0.04 : thr * 0.8; }
+    function reopenLevel(thr) { return isMic() ? Math.max(0.02, thr - 0.05) : thr * 0.6; }
+    function dipMs() { return isMic() ? 250 : 140; } // a voice has short gaps between sounds
+    function threshold() { if (isMic()) return soundLine(); return clamp(0.78 - ((Number(C().sensitivity) || 5) - 1) * 0.05, 0.25, 0.85); }
+    // A head gesture IS a head movement, so the movement guard doesn't apply to it.
+    function guard() { return isHead() || isMic() ? GUARDS.off : GUARDS[settings.guard] || GUARDS.gentle; }
+    function holdTime() { var h = Number(C().hold); return isFinite(h) && h > 0 ? h : G().hold; }
+
+    function step(m, t, talking) {
+      if (talking) { if (holdStart || (smooth != null && smooth >= threshold())) needOpen = true; holdStart = 0; dipStart = 0; st.hold = 0; cueOff(); st.face = true; return; }
+      var g = guard(), thr = threshold(), reopen = reopenLevel(thr);
+      st.threshold = thr; st.gesture = gesture; st.holdTime = holdTime();
+      if (m && isHead()) m[gesture] = headValue(m.pose, poseBase || (C().calib && C().calib.pose));
       if (collector) collector.push({ m: m, t: t });
       if (!m) {
         if (st.face) faceLostAt = t;
@@ -260,8 +420,10 @@
       st.face = true;
       var sig = signal();
       var raw = m[sig];
-      if (!isFinite(raw)) raw = m.blend, sig = "blend";
-      var lvl = normalize(sig, raw);
+      if (!isFinite(raw)) { if (gesture === "blink") raw = m.blend, sig = "blend"; else raw = levels(sig).open; }
+      var openLvl = usualOpen(sig, raw, t);
+      var lvl = normalize(sig, raw, openLvl);
+      st.open = openLvl; st.calibOpen = levels(sig).open;
       smooth = smooth === null ? lvl : smooth * 0.45 + lvl * 0.55;
       st.raw = raw; st.level = smooth;
 
@@ -277,43 +439,73 @@
       prev = { t: t, cx: m.cx, cy: m.cy, pose: m.pose };
       st.moving = speedE > g.speed || turnE > g.turn;
       if (st.moving) lastBigMove = t;
-      var cp = settings.calib && settings.calib.pose;
-      st.offPose = !!(cp && m.pose && (Math.abs(m.pose.yaw - cp.yaw) > g.yaw || Math.abs(m.pose.pitch - cp.pitch) > g.pitch));
+      var cp = (C().calib && C().calib.pose) || (settings.calib && settings.calib.pose);
+      // Turned away: far from the calibrated position AND from where the head has usually been lately.
+      var usual = m.pose ? usualPose(m.pose, smooth < reopen, t) : null;
+      st.offPose = !isHead() && !isMic() && !!(m.pose && cp && farFrom(m.pose, cp, g) && (!usual || farFrom(m.pose, usual, g)));
+      st.pose = m.pose;
 
       if (paused) { st.phase = "paused"; st.hold = 0; holdStart = 0; st.note = "Paused"; cueOff(); return; }
+
+      // The game isn't taking an answer right now (for example while it gives feedback). Don't count
+      // a blink (and don't play the "counted" pop), and the eyes must open before the next yes.
+      var listen = true;
+      try { listen = !opts.listening || opts.listening() !== false; } catch (e) { listen = true; }
+      if (!listen) {
+        if (holdStart || smooth >= thr) needOpen = true;
+        holdStart = 0; dipStart = 0; st.hold = 0; cueOff();
+        st.phase = "waiting"; st.note = "Waiting for the next question";
+        return;
+      }
 
       // After a yes the eyes must open again.
       if (needOpen) {
         if (smooth < reopen) { if (!openSince) openSince = t; if (t - openSince > 150) { needOpen = false; openSince = 0; } }
         else openSince = 0;
-        st.phase = "yes"; st.hold = needOpen ? 1 : 0; st.note = needOpen ? "Yes! Waiting for eyes to open" : "";
+        st.phase = "yes"; st.hold = needOpen ? 1 : 0; st.note = needOpen ? "Yes! " + G().release : "";
         if (needOpen) return;
       }
 
-      var closed = holdStart ? smooth >= thr * 0.8 : smooth >= thr;
+      // Head gestures: the head must have been still in its usual place just before (a deliberate
+      // movement, not drifting), and the yes counts when it comes back.
+      if (isHead()) {
+        if (smooth < reopen) { if (!calmStart) calmStart = t; }
+        else if (calmStart) { calmLen = t - calmStart; calmEnd = t; calmStart = 0; }
+      }
+      var closed = holdStart ? smooth >= holdLevel(thr) : smooth >= thr;
       if (closed) {
         dipStart = 0;
         if (!holdStart) {
-          holdStart = t; holdSpoiled = "";
+          holdStart = t; holdSpoiled = ""; armed = false;
           if (t - lastBigMove < g.settle) holdSpoiled = "head moved";
+          if (isHead() && (calmLen < 500 || t - calmEnd > 1200)) holdSpoiled = "head was not still first";
+          else if (isHead() && t - calmEnd > 500) holdSpoiled = "head moved too slowly (a nod or turn is quick)";
         }
         if (st.moving) holdSpoiled = "head moved";
         else if (st.offPose) holdSpoiled = "head turned away";
         var held = (t - holdStart) / 1000;
-        st.hold = clamp(held / settings.hold, 0, 1);
-        if (holdSpoiled) { st.phase = "blocked"; st.note = "Eyes closed, but the " + holdSpoiled + ". Not counted."; cueOff(); return; }
+        var hold = holdTime();
+        st.hold = clamp(held / hold, 0, 1);
+        if (holdSpoiled) { st.phase = "blocked"; st.note = G().meter + ", but the " + holdSpoiled + ". Not counted."; cueOff(); return; }
         if (t - lastYes < settings.gap * 1000 || pending) { st.phase = "wait"; st.note = pending ? "Checking the last yes." : "Just had a yes. Waiting a moment."; return; }
-        st.phase = "holding"; st.note = "Eyes closed " + held.toFixed(1) + " s";
-        if (held >= settings.hold && (settled || (finderAt && t - finderAt > 3000) || t - startedAt > 15000)) fire(t, held);
-        else if (!cueOn && held >= Math.min(CUE, settings.hold * 0.5)) { cueOn = true; cueStart(settings.hold - held); }
+        st.phase = "holding"; st.note = G().meter + " " + held.toFixed(1) + " s";
+        if (isHead() && held > hold + 3) { holdSpoiled = "head stayed there too long"; armed = false; return; }
+        if (held >= hold && (settled || (finderAt && t - finderAt > 3000) || t - startedAt > 15000)) {
+          if (!isHead()) fire(t, held);
+          else if (!armed) { armed = true; cueOff(); st.note = "Now back to the middle for yes"; }
+          else st.note = "Now back to the middle for yes";
+        }
+        else if (!cueOn && held >= Math.min(CUE, hold * 0.5)) { cueOn = true; cueStart(hold - held); }
       } else if (holdStart) {
         // A very short flicker open (tracking noise) does not end the hold.
         if (!dipStart) dipStart = t;
-        if (t - dipStart > 140) {
+        if (armed && smooth < reopen) { var hl = (dipStart - holdStart) / 1000; armed = false; dipStart = 0; fire(t, hl); return; }
+        if (t - dipStart > (armed ? 1000 : dipMs())) {
+          if (armed) { armed = false; holdStart = 0; dipStart = 0; st.hold = 0; st.phase = "open"; st.note = "Didn't come back to the middle. Not a yes."; return; }
           var len = (dipStart - holdStart) / 1000;
           holdStart = 0; dipStart = 0; st.hold = 0; cueOff();
           st.phase = "open";
-          st.note = holdSpoiled ? "Not counted: the " + holdSpoiled + "." : len < settings.hold ? "Short blink (" + len.toFixed(1) + " s). Not a yes." : "";
+          st.note = holdSpoiled ? "Not counted: the " + holdSpoiled + "." : len < holdTime() ? (G().short || "Too short") + " (" + len.toFixed(1) + " s). Not a yes." : "";
           if (opts.onIgnored) opts.onIgnored({ length: len, reason: holdSpoiled || "short" });
         }
       } else {
@@ -326,7 +518,7 @@
       st.phase = "yes"; st.hold = 1; st.note = "Yes!";
       cueOff();
       if (settings.progressSound) pop();
-      var e = { time: Date.now(), held: held, count: st.yesCount };
+      var e = { time: Date.now(), held: held, count: st.yesCount, gesture: gesture };
       var secs = Number(settings.check) || 0;
       if (secs > 0 && (!opts.shouldCheck || opts.shouldCheck())) {
         pending = { e: e, timer: setTimeout(commit, secs * 1000) };
@@ -496,8 +688,11 @@
         st.detectMs = Math.round(detectMs);
       }
       // A problem in one frame (for example with a sound) must never stop the camera watching.
-      try { step(measure(res, settings.mirror), t); } catch (e) { reportOnce(e); }
+      var mm = null;
+      try { mm = measure(res, settings.mirror); step(mm, t); } catch (e) { reportOnce(e); }
       try { if (opts.onUpdate) opts.onUpdate(st); } catch (e) { reportOnce(e); }
+      // Other detectors can watch for other movements on the same camera (see feed below).
+      if (opts.onMeasure) { try { opts.onMeasure(mm && settled ? Object.assign({}, mm) : null, t); } catch (e) { reportOnce(e); } }
     }
 
     /* ---- Keeping the camera going ----
@@ -509,6 +704,7 @@
     function playVideo() { try { var p = video.play(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } }
     function checkHealth() {
       if (!running || recovering || document.hidden) return;
+      if (isMic()) return;
       var now = performance.now();
       var track = stream && stream.getVideoTracks()[0];
       if (!track || track.readyState === "ended") { recover("camera", "The camera stopped."); return; }
@@ -540,7 +736,7 @@
         recovering = false;
         var t = performance.now();
         lastFrameAt = t; lastDetectOk = t; detectFails = 0; lastVideoTime = -1; nudgedAt = t;
-        status("Watching for a long blink", "ready");
+        status(G().watch, "ready");
       }).catch(function (err) {
         recovering = false;
         if (!running || (err && err.message === "stopped")) return;
@@ -624,7 +820,7 @@
         recovering = false;
         var t = performance.now();
         lastFrameAt = t; lastDetectOk = t; detectFails = 0; lastVideoTime = -1; nudgedAt = t;
-        status("Watching for a long blink", "ready");
+        status(G().watch, "ready");
         tellCameras();
       }).catch(function (err) {
         recovering = false;
@@ -695,6 +891,7 @@
     function start() {
       if (running) return Promise.resolve();
       unlockAudio();
+      if (isMic()) return startMic();
       status("Starting the camera…", "loading");
       st.phase = "loading";
       return openCamera().then(function (s) {
@@ -713,7 +910,7 @@
         tellCameras(); // the camera names can be read now that the camera is allowed
         loadFinder().then(function (f) { finder = f; finderAt = performance.now(); }).catch(function () { finder = null; settled = true; });
         st.phase = "noface"; st.note = "Looking for a face";
-        status("Watching for a long blink", "ready");
+        status(G().watch, "ready");
         document.addEventListener("visibilitychange", onVisibility);
         loop();
       }).catch(function (err) {
@@ -724,6 +921,78 @@
         throw new Error(msg);
       });
     }
+    /* ---- The microphone (the "Any sound" gesture) ----
+       Only the loudness is measured, many times a second, inside the browser. Nothing is recorded,
+       saved or sent. Echo cancellation keeps the game's own sounds out where the device can, and
+       nothing counts while the page is speaking (see listening below). */
+    var mic = null; // { stream, ctx, own, src, an, buf, timer }
+    function startMic() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        var e0 = new Error(location.protocol === "https:" || location.hostname === "localhost" ? "This browser cannot use the microphone." : "The microphone only works on a secure (https) page.");
+        status(e0.message, "error"); return Promise.reject(e0);
+      }
+      status("Starting the microphone…", "loading");
+      st.phase = "loading";
+      return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false }).then(function (s) {
+        var ctx = ready() ? actx : null, own = false;
+        if (!ctx) { var AC = window.AudioContext || window.webkitAudioContext; ctx = new AC(); own = true; if (!actx) actx = ctx; }
+        if (ctx.state === "suspended" && ctx.resume) ctx.resume();
+        var src = ctx.createMediaStreamSource(s), an = ctx.createAnalyser();
+        an.fftSize = 1024; src.connect(an); // not connected to the speakers
+        mic = { stream: s, ctx: ctx, own: own, src: src, an: an, buf: new Float32Array(an.fftSize), timer: 0 };
+        running = true; lastTs = 0; settled = true;
+        st.phase = "open"; st.note = "";
+        status(G().watch, "ready");
+        document.addEventListener("visibilitychange", onVisibility);
+        s.getAudioTracks().forEach(function (tr) {
+          tr.addEventListener("ended", function () { if (running && mic && mic.stream === s) giveUp("The microphone stopped."); });
+        });
+        mic.timer = setInterval(micTick, 33);
+      }).catch(function (err) {
+        stopMic();
+        var n = err && err.name;
+        var msg = n === "NotAllowedError" || n === "SecurityError" ? "The microphone is blocked. Allow the microphone for this page in the browser settings, then try again."
+          : n === "NotFoundError" ? "No microphone was found." : n === "NotReadableError" ? "The microphone is busy. Close other apps that use it, then try again."
+          : (err && err.message) || "Something went wrong starting the microphone.";
+        status(msg, "error");
+        throw new Error(msg);
+      });
+    }
+    // Echo cancellation is off: on an iPhone it turns other sound down and changes the levels. So the
+    // page's own sounds are left out by not listening while they play (speech, pop, chime).
+    var speakingUntil = 0, env = 0;
+    function muteFor(sec) { speakingUntil = Math.max(speakingUntil, performance.now() + sec * 1000 + 250); }
+    function micTick() {
+      if (!running || !mic) return;
+      if (mic.ctx.state === "suspended" && mic.ctx.resume) mic.ctx.resume();
+      var b = mic.buf, sum = 0;
+      if (mic.an.getFloatTimeDomainData) mic.an.getFloatTimeDomainData(b);
+      else { var u = new Uint8Array(b.length); mic.an.getByteTimeDomainData(u); for (var j = 0; j < u.length; j++) b[j] = (u[j] - 128) / 128; }
+      for (var i = 0; i < b.length; i++) sum += b[i] * b[i];
+      var rms = Math.sqrt(sum / b.length), db = 20 * Math.log10(rms || 1e-6);
+      var t = performance.now(); if (t <= lastTs) t = lastTs + 1; lastTs = t;
+      // Spoken words from this page (questions, "Yes?") are not the student's sound.
+      if (window.speechSynthesis && speechSynthesis.speaking) speakingUntil = t + 400;
+      // The page's own game sounds (a page can tell us: opts.pageSound() true while it plays sound).
+      try { if (opts.pageSound && opts.pageSound()) speakingUntil = t + 250; } catch (e) { /* ignore */ }
+      // Rises at once, falls gently, so the short gaps in a voice or hum don't end the sound.
+      var lvl = clamp((db + 60) / 60, 0, 1);
+      env = Math.max(lvl, env - 0.02);
+      var m = { sound: env, cx: 0, cy: 0, w: 1, pose: null, db: db };
+      var talk = t < speakingUntil;
+      try { if (talk) { step(null, t, true); } else step(m, t); } catch (e) { reportOnce(e); }
+      if (talk) { st.level = env; st.phase = "waiting"; st.note = "Not listening while the page makes a sound"; }
+      try { if (opts.onUpdate) opts.onUpdate(st); } catch (e) { reportOnce(e); }
+    }
+    function stopMic() {
+      if (!mic) return;
+      clearInterval(mic.timer);
+      try { mic.src.disconnect(); } catch (e) { /* ignore */ }
+      mic.stream.getTracks().forEach(function (tr) { tr.stop(); });
+      if (mic.own && mic.ctx !== actx && mic.ctx.close) { try { mic.ctx.close(); } catch (e) { /* ignore */ } }
+      mic = null;
+    }
+
     function stopStream() {
       if (stream) stream.getTracks().forEach(function (tr) { tr.stop(); });
       stream = null;
@@ -731,12 +1000,13 @@
     }
     function stop() {
       running = false; cancelAnimationFrame(raf); clearInterval(watchdog); recovering = false; camGen++;
+      stopMic();
       document.removeEventListener("visibilitychange", onVisibility);
       stopStream();
       holdStart = 0; needOpen = false; st.phase = "off"; st.face = false; st.hold = 0; st.level = 0;
       cueOff(); cancel();
       if (opts.onUpdate) opts.onUpdate(st);
-      status("Camera off", "stopped");
+      status(isMic() ? "Microphone off" : "Camera off", "stopped");
     }
     // Leaving the tab turns the camera off; coming back turns it on again.
     var hiddenStop = false;
@@ -755,23 +1025,42 @@
         setTimeout(function () { collector = null; resolve(list); }, ms);
       });
     }
+    // Head gestures: measure each frame from the calibrated head position.
+    function fromPose(list, pose) {
+      if (!isHead()) return list;
+      return list.map(function (e) {
+        if (!e.m) return e;
+        var m = Object.assign({}, e.m), ax = G().head;
+        m[gesture] = !(m.pose && pose) ? 0 : G().side ? sideTurn(m.pose, pose, G().side) : Math.abs(m.pose[ax] - pose[ax]); // both ways while calibrating (one side for turnL / turnR)
+        return { m: m, t: e.t };
+      });
+    }
+    // Step 1: at rest (for the long blink: eyes open).
     function calibrateOpen(ms) {
       return collect(ms || 3000).then(function (list) {
         var faces = list.map(function (e) { return e.m; }).filter(Boolean);
         if (faces.length < Math.max(5, list.length * 0.6)) return { ok: false, reason: "face" };
-        // Use the most-open moments, so a blink during this step doesn't spoil it.
+        // Use the most-open (most at rest) moments, so a blink during this step doesn't spoil it.
         var pick = function (k, q) { return quantile(faces.map(function (f) { return f[k]; }).filter(isFinite), q); };
         var poses = faces.map(function (f) { return f.pose; }).filter(Boolean);
-        return {
-          ok: true, frames: list,
+        var res = {
+          ok: true, gesture: gesture, frames: list,
           blend: pick("blend", 0.3), earL: pick("earL", 0.7), earR: pick("earR", 0.7),
-          pose: poses.length ? { yaw: median(poses.map(function (p) { return p.yaw; })), pitch: median(poses.map(function (p) { return p.pitch; })), roll: median(poses.map(function (p) { return p.roll; })) } : null
+          pose: poses.length ? { yaw: median(poses.map(function (p) { return p.yaw; })), pitch: median(poses.map(function (p) { return p.pitch; })), roll: median(poses.map(function (p) { return p.roll; })), nose: median(poses.map(function (p) { return isFinite(p.nose) ? p.nose : 0; })) } : null
         };
+        if (gesture !== "blink") {
+          if (isHead()) { if (!res.pose) return { ok: false, reason: "face" }; res[gesture] = 0; res.frames = fromPose(list, res.pose); }
+          else if (isMic()) res[gesture] = pick(gesture, 0.9); // the louder moments of the room noise
+          else res[gesture] = pick(gesture, 0.3);
+        }
+        return res;
       });
     }
-    // The student gives one or more long blinks during this time. We take the most-closed moments.
+    // Step 2: the student gives one or more yeses (long blinks, or the gesture) during this time.
+    // We take the strongest moments.
     function calibrateClosed(open, ms) {
       return collect(ms || 8000).then(function (all) {
+        all = fromPose(all, open.pose);
         var list = all.map(function (e) { return e.m; });
         var faces = list.filter(Boolean);
         if (faces.length < 8) return { ok: false, reason: "face" };
@@ -786,46 +1075,96 @@
           }
           return best;
         };
-        var res = { ok: true, frames: all, blend: sustained("blend", true), earL: sustained("earL", false), earR: sustained("earR", false) };
-        if (!(res.blend - open.blend > 0.15)) return { ok: false, reason: "closed" };
+        var res = { ok: true, gesture: gesture, frames: all, blend: sustained("blend", true), earL: sustained("earL", false), earR: sustained("earR", false) };
+        if (gesture === "blink") { if (!(res.blend - open.blend > 0.15)) return { ok: false, reason: "closed" }; return res; }
+        res[gesture] = sustained(gesture, true);
+        if (!(res[gesture] - open[gesture] > G().minRange)) return { ok: false, reason: "closed" };
+        if (isMic()) return res;
+        if (G().head === "pitch" && open.pose) {
+          // Which way the student nods (down, or up): the side of the biggest moves.
+          var ds = [];
+          all.forEach(function (e) { if (e.m && e.m.pose && e.m[gesture] > res[gesture] * 0.5) ds.push(e.m.pose.pitch - open.pose.pitch); });
+          var md = median(ds); res.dir = md > 0 ? 1 : md < 0 ? -1 : 0;
+        }
+        // Ask for a little less than the strongest moment, so an ordinary yes reaches it.
+        res[gesture] = open[gesture] + (res[gesture] - open[gesture]) * 0.85;
         return res;
       });
     }
-    // How long each eyes-closed stretch lasted (seconds), using the new calibration levels.
+    // How long each eyes-closed (or gesture) stretch lasted (seconds), using the new calibration levels.
     function closedRuns(frames, open, closed) {
       var sig = signal(), lo = open[sig], hi = closed[sig];
-      if (!isFinite(lo) || !isFinite(hi) || Math.abs(hi - lo) < 0.01) { sig = "blend"; lo = open.blend; hi = closed.blend; }
+      if (isMic()) { lo = 0; hi = 1; }
+      if (gesture === "blink" && (!isFinite(lo) || !isFinite(hi) || Math.abs(hi - lo) < 0.01)) { sig = "blend"; lo = open.blend; hi = closed.blend; }
+      if (!isFinite(lo) || !isFinite(hi) || hi === lo) return [];
       var thr = threshold(), runs = [], start = 0, last = 0, dip = 0;
       (frames || []).forEach(function (e) {
         var v = e.m ? e.m[sig] : NaN;
-        var shut = isFinite(v) && clamp((v - lo) / (hi - lo), 0, 1) >= (start ? thr * 0.8 : thr);
+        var shut = isFinite(v) && clamp((v - lo) / (hi - lo), 0, 1) >= (start ? holdLevel(thr) : thr);
         if (shut) { if (!start) start = e.t; last = e.t; dip = 0; }
         else if (start) {
           if (!dip) dip = e.t;
-          if (e.t - dip > 140) { runs.push((last - start) / 1000 + 0.033); start = 0; dip = 0; }
+          if (e.t - dip > dipMs()) { runs.push((last - start) / 1000 + 0.033); start = 0; dip = 0; }
         }
       });
       if (start) runs.push((last - start) / 1000 + 0.033);
       return runs;
     }
-    // Suggest a hold time from the long blinks in step 2 and the ordinary blinks in step 1.
+    // Suggest a hold time from the yeses in step 2 and the ordinary movements (blinks) in step 1.
     function suggestHold(open, closed) {
+      var lo = G().minHold;
       var longs = closedRuns(closed.frames, open, closed);
       var longest = longs.length ? Math.max.apply(null, longs) : 0;
-      if (longest < 0.25) return null;
+      if (longest < Math.min(0.25, lo + 0.05)) return null;
       longs = longs.filter(function (x) { return x >= longest * 0.5; });
       var shortest = Math.min.apply(null, longs);
       var normal = closedRuns(open.frames, open, closed);
       var normalMax = normal.length ? Math.max.apply(null, normal) : 0;
-      var h = Math.max(shortest * 0.6, normalMax + 0.15, 0.3);
-      h = Math.min(h, Math.max(0.3, shortest - 0.1));
-      h = clamp(Math.round(h * 10) / 10, 0.3, 3);
+      var h = Math.max(shortest * 0.6, normalMax + 0.15, lo);
+      h = Math.min(h, Math.max(lo, shortest - 0.1));
+      h = clamp(Math.round(h * 10) / 10, lo, 3);
       return { hold: h, longBlink: Math.round(shortest * 10) / 10, count: longs.length, normalMax: Math.round(normalMax * 10) / 10 };
     }
     function applyCalibration(open, closed) {
-      var mk = function (k) { return { open: open[k], closed: closed[k] }; };
-      settings.calib = { blend: mk("blend"), earL: mk("earL"), earR: mk("earR"), pose: open.pose, at: new Date().toISOString() };
-      saveSettings(settings);
+      var at = new Date().toISOString();
+      if (gesture === "blink") {
+        var mk = function (k) { return { open: open[k], closed: closed[k] }; };
+        settings.calib = { blend: mk("blend"), earL: mk("earL"), earR: mk("earR"), pose: open.pose, at: at };
+      } else if (isMic()) {
+        // The line goes a bit under half way from the room's noise to the student's sound.
+        var noise = open.sound, loud = closed.sound;
+        C().calib = { noise: noise, sound: loud, at: at };
+        C().line = Math.round(clamp(noise + (loud - noise) * 0.45, 0.05, 0.95) * 100) / 100;
+      } else {
+        C().calib = { open: open[gesture], closed: closed[gesture], pose: open.pose, dir: closed.dir || 0, at: at };
+      }
+      persist(function (cur) {
+        if (gesture === "blink") cur.calib = settings.calib;
+        else { var gc = gestureConfig(cur, gesture); gc.calib = C().calib; if (isMic()) gc.line = C().line; }
+      });
+      hist = { sig: "", v: [], t: [] }; openAdj = null;
+    }
+    // Save a change, keeping changes made on other pages (for example another tab) to other settings.
+    function persist(change) {
+      var cur = loadSettings(); change(cur); saveSettings(cur);
+      // Keep this page's copy of the other gestures' settings in step.
+      settings.gest = cur.gest;
+    }
+    function setGesture(g, save) {
+      g = validGesture(g) || "blink";
+      if (save === false) ownGesture = g;
+      else { ownGesture = ""; settings.gesture = g; persist(function (cur) { cur.gesture = g; }); }
+      if (g === gesture) return;
+      var wasMic = isMic(), wasRunning = running;
+      gesture = g;
+      if (wasRunning && wasMic !== isMic()) { stop(); start().catch(function () {}); }
+      // Start fresh: the levels mean something else now.
+      smooth = null; holdStart = 0; dipStart = 0; needOpen = false; openSince = 0; st.hold = 0; st.level = 0;
+      hist = { sig: "", v: [], t: [] }; openAdj = null; poseHist = []; poseBase = null; poseBaseAt = 0;
+      cueOff(); cancel();
+      st.gesture = g; st.holdTime = holdTime();
+      if (running && !recovering) status(G().watch, "ready");
+      if (opts.onUpdate) opts.onUpdate(st);
     }
 
     /* Sound */
@@ -860,6 +1199,7 @@
     }
     var tone = null; // the rising tone while the eyes are closed
     function cueStart(left) {
+      if (isMic()) return; // the microphone would hear the tone and keep the "sound" going
       if (!settings.progressSound || !ready() || vol() <= 0) return;
       try {
         var now = actx.currentTime, v = vol() / 100;
@@ -889,14 +1229,17 @@
     }
     function pop() {
       if (!ready() || vol() <= 0) return;
+      if (isMic()) muteFor(0.15);
       try { var now = actx.currentTime, v = vol() / 100; note(420, now, 0.14, v * 0.35, "sine", 1250); } catch (e) { /* ignore */ }
     }
     function askSound() {
       if (!ready() || vol() <= 0) return;
+      if (isMic()) muteFor(0.5);
       try { var now = actx.currentTime, v = vol() / 100 * 0.18; note(587.33, now, 0.22, v); note(880, now + 0.16, 0.3, v); } catch (e) { /* ignore */ }
     }
     function chime() {
       if (!ready() || vol() <= 0) return;
+      if (isMic()) muteFor(0.85);
       var now = actx.currentTime, vol0 = vol() / 100 * 0.3;
       [[523.25, 0], [659.25, 0.12], [783.99, 0.24]].forEach(function (n) {
         var o = actx.createOscillator(), g = actx.createGain();
@@ -924,6 +1267,7 @@
       save: function () { saveSettings(settings); },
       reload: function () {
         Object.assign(settings, loadSettings());
+        if (!ownGesture && validGesture(settings.gesture) && settings.gesture !== gesture) setGesture(settings.gesture, true);
         var f = fixedTurn(), k = (settings.autoRotBy || {})[cameraId()];
         setRot(f >= 0 ? f : k != null ? Number(k) : Number(settings.autoRot) || 0); applyPreview();
       },
@@ -937,7 +1281,24 @@
       // Another video element showing the same camera (it is turned and mirrored the same way).
       addPreview: function (el) { if (el && previews.indexOf(el) < 0) previews.push(el); applyPreview(); },
       rotation: function () { return rot; },
-      resetCalibration: function () { settings.calib = null; saveSettings(settings); },
+      resetCalibration: function () {
+        if (gesture === "blink") settings.calib = null; else C().calib = null;
+        persist(function (cur) { if (gesture === "blink") cur.calib = null; else gestureConfig(cur, gesture).calib = null; });
+      },
+      // Which face movement counts as yes (a key of LongBlink.GESTURES). save false: only on this page.
+      gesture: function () { return gesture; },
+      setGesture: setGesture,
+      gestureInfo: function () { return G(); },
+      // The hold time, sensitivity and calibration of the gesture in use (change, then save()).
+      config: function () { return C(); },
+      // The sound line (0..1 of the meter): how loud counts as yes.
+      line: function () { return soundLine(); },
+      setLine: function (v) {
+        var x = Math.round(clamp(Number(v) || 0.45, 0.05, 0.95) * 100) / 100;
+        C().line = x; persist(function (cur) { gestureConfig(cur, gesture).line = x; });
+        st.threshold = x; if (opts.onUpdate) opts.onUpdate(st);
+        return x;
+      },
       calibrateOpen: calibrateOpen,
       calibrateClosed: calibrateClosed,
       applyCalibration: applyCalibration,
@@ -958,7 +1319,9 @@
           return useCamera(n.deviceId).then(function () { return n; });
         });
       },
-      // For testing without a camera: feed one measurement (or null for no face).
+      // Watch for this detector's movement in measurements from another detector's camera
+      // (opts.onMeasure there). Several movements, one camera. Also for testing without a camera.
+      feed: function (m, t) { step(m, t); if (opts.onUpdate) opts.onUpdate(st); },
       _feed: function (m, t) { step(m, t); if (opts.onUpdate) opts.onUpdate(st); }
     };
   }
@@ -981,5 +1344,43 @@
     return list.length;
   }
 
-  window.LongBlink = { create: create, fillCameraSelect: fillCameraSelect, loadSettings: loadSettings, saveSettings: saveSettings, DEFAULTS: DEFAULTS, preload: loadLandmarker };
+  // Fill a <select> with the gestures (for a "Yes is" chooser).
+  function fillGestureSelect(sel, chosen) {
+    if (!sel) return;
+    sel.innerHTML = "";
+    GESTURE_ORDER.forEach(function (g) {
+      var op = document.createElement("option"); op.value = g; op.textContent = GESTURES[g].name; sel.appendChild(op);
+    });
+    sel.value = validGesture(chosen) || "blink";
+  }
+
+  // Let the adult drag the line on a meter (track element) to set how loud counts (sound only).
+  // getDetector() returns the detector; onChange(line) after each change.
+  function bindLineDrag(track, getDetector, onChange) {
+    if (!track) return;
+    var dragging = false;
+    function active() { var d = getDetector(); return d && d.gestureInfo && d.gestureInfo().mic ? d : null; }
+    function setFrom(e) {
+      var d = active(); if (!d) return;
+      var r = track.getBoundingClientRect(); if (!r.width) return;
+      var v = d.setLine((e.clientX - r.left) / r.width);
+      if (onChange) onChange(v);
+    }
+    track.addEventListener("pointerdown", function (e) {
+      if (!active()) return;
+      dragging = true; try { track.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+      setFrom(e); e.preventDefault();
+    });
+    track.addEventListener("pointermove", function (e) { if (dragging) setFrom(e); });
+    ["pointerup", "pointercancel"].forEach(function (k) { track.addEventListener(k, function () { dragging = false; }); });
+  }
+
+  window.LongBlink = {
+    bindLineDrag: bindLineDrag,
+    create: create, fillCameraSelect: fillCameraSelect, fillGestureSelect: fillGestureSelect,
+    loadSettings: loadSettings, saveSettings: saveSettings, DEFAULTS: DEFAULTS, preload: loadLandmarker,
+    GESTURES: GESTURES, GESTURE_ORDER: GESTURE_ORDER, gestureConfig: gestureConfig, validGesture: validGesture
+  };
+  // The same detector under a name that says what it does now.
+  window.FaceGesture = window.LongBlink;
 })();

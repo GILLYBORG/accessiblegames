@@ -150,6 +150,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/></svg>
         <span>Switch scanning: <span class="state" id="scan-state">Off</span></span>
       </button>
+      <button type="button" class="tool" id="btn-face" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M7.5 10.2c.8-.9 2-.9 2.8 0M13.7 10.2c.8-.9 2-.9 2.8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 14.5c2.2 2.4 5.8 2.4 8 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span>Face or sound switch: <span class="state" id="face-state">Off</span></span>
+      </button>
       <button type="button" class="tool" id="btn-talk" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
         <span>Read names aloud: <span class="state" id="talk-state">Off</span></span>
@@ -177,6 +181,12 @@
         <span class="scan-tag" aria-hidden="true">Press to play</span>
         <span class="text"><span class="name">Monster Keys<span class="sr-only">.</span></span>
         <span class="about">Find the letter on the keyboard.</span></span>
+      </a></li>
+      <li><a class="card" href="kitchen/?base=pizza" style="--accent:#e63946">
+        <img src="home/thumbs/kitchen.jpg" alt="" width="800" height="600">
+        <span class="scan-tag" aria-hidden="true">Press to play</span>
+        <span class="text"><span class="name">Pizza Kitchen<span class="sr-only">.</span></span>
+        <span class="about">Make a pizza and bake it in the oven.</span></span>
       </a></li>
       <!-- Not ready yet: remove these comment marks to show it again.
       <li><a class="card" href="blend/" style="--accent:#2fb36a">
@@ -233,6 +243,24 @@
     </section>
 
     <!--
+      Music activities. Add cards the same way as above.
+    -->
+    <!-- On the testing page for now (testing/). Remove these comment marks to show it again.
+    <section class="section" aria-labelledby="h-music">
+      <h2 id="h-music">Music</h2>
+      <p class="lead">Beats, sounds and scratching.</p>
+      <ul class="games" aria-labelledby="h-music">
+        <li><a class="card" href="dj/" style="--accent:#ff7ab8">
+          <img src="home/thumbs/dj.jpg" alt="" width="800" height="600">
+          <span class="scan-tag" aria-hidden="true">Press to play</span>
+          <span class="text"><span class="name">DJ Booth<span class="sr-only">.</span></span>
+          <span class="about">Play a beat and scratch the record, even with your own voice.</span></span>
+        </a></li>
+      </ul>
+    </section>
+    -->
+
+    <!--
       Communication and access tools: tools that help a student answer (like Blink Yes),
       and games built to be played with those tools. Add cards the same way as above.
     -->
@@ -287,6 +315,7 @@
   </button>
 </div>
 
+<script src="shared/face-switch.js?v=20261203d"></script>
 <script>
 (function () {
   "use strict";
@@ -358,8 +387,12 @@
     scanIndex = -1;
   }
   function scanStep() {
+    if (window.FaceSwitch && FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    lightCard((scanIndex + 1) % cards.length);
+  }
+  function lightCard(i) {
     if (cards[scanIndex]) cards[scanIndex].classList.remove("is-scan");
-    scanIndex = (scanIndex + 1) % cards.length;
+    scanIndex = i;
     var c = cards[scanIndex];
     c.classList.add("is-scan");
     c.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -368,9 +401,17 @@
   function startScan() {
     stopScan();
     if (!settings.scan || document.hidden) return;
-    scanStep();
-    scanTimer = setInterval(scanStep, settings.speed * 1000);
+    lightCard(0);
+    scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.speed) * 1000);
   }
+  // Face or sound switch: Forward, Back and Select move through the games (shared/face-switch.js).
+  if (window.FaceSwitch) FaceSwitch.setScanner({
+    items: function () { return settings.scan && scanTimer && !qrOpen && !opening ? cards : []; },
+    index: function () { return scanIndex; },
+    go: function (i) { lightCard(i); },
+    select: function () { if (cards[scanIndex]) openCard(cards[scanIndex]); },
+    resume: function () { clearInterval(scanTimer); if (settings.scan && !document.hidden) scanTimer = setInterval(scanStep, ((window.FaceSwitch && window.FaceSwitch.scanSeconds()) || settings.speed) * 1000); }
+  });
   btnScan.addEventListener("click", function () {
     settings.scan = !settings.scan; save(); showScan();
     announce(settings.scan ? "Switch scanning on. Press your switch when your game lights up." : "Switch scanning off.");
@@ -385,9 +426,29 @@
     setTimeout(function () { location.href = card.href; }, settings.talk ? 600 : 0);
   }
 
+  /* ---------- Face or sound switch (shared/face-switch.js) ---------- */
+  // A face movement or a sound works like a switch press. Off until an adult turns it on here
+  // (it lasts while this tab is open). It needs scanning, so turning it on turns scanning on.
+  var btnFace = document.getElementById("btn-face");
+  function showFace() {
+    var on = window.FaceSwitch ? FaceSwitch.active() : "";
+    document.getElementById("face-state").textContent = on ? FaceSwitch.label() : "Off";
+  }
+  if (window.FaceSwitch) {
+    if (FaceSwitch.active()) { settings.scan = true; writeMenuScan(true); }
+    btnFace.addEventListener("click", function (e) { FaceSwitch.openChooser(e.detail > 0 ? null : btnFace); });
+    FaceSwitch.onChange(function (g) {
+      showFace();
+      if (g && !settings.scan) { settings.scan = true; save(); showScan(); }
+      announce(g ? "Face or sound switch on: " + FaceSwitch.label() + ". Switch scanning is on." : "Face or sound switch off.");
+      if (g) setTimeout(startScan, 1200);
+    });
+  } else btnFace.hidden = true;
+  showFace();
+
   // After a tap or click on a top button, move focus off it, so the next switch or Space press
   // opens the lit game instead of pressing that button again (which turned scanning off).
-  [btnScan, btnTalk].forEach(function (b) {
+  [btnScan, btnTalk, btnFace].forEach(function (b) {
     b.addEventListener("click", function (e) { if (e.detail > 0) b.blur(); });
   });
 
@@ -405,7 +466,7 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Tab" && scanTimer) stopScan(); });
 
   // Coming back with the browser Back button: start fresh.
-  window.addEventListener("pageshow", function () { opening = false; settings.scan = readMenuScan(); showScan(); showTalk(); startScan(); });
+  window.addEventListener("pageshow", function () { opening = false; settings.scan = readMenuScan(); showScan(); showTalk(); showFace(); startScan(); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) stopScan(); else if (!qrOpen) startScan(); });
 
   /* ---------- Big QR code ---------- */

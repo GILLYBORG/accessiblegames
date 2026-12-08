@@ -44,8 +44,11 @@
     if (saved && typeof saved === "object") Object.assign(settings, saved);
   } catch (e) { /* storage unavailable: use defaults */ }
 
+  // Face or sound switch on (shared/face-switch.js): one press needs scanning. Not saved.
+  var faceScan = !!(window.FaceSwitch && window.FaceSwitch.active()) && !settings.scanning;
+  if (faceScan) settings.scanning = true;
   function saveSettings() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(faceScan ? Object.assign({}, settings, { scanning: false }) : settings)); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Elements ---------- */
@@ -376,6 +379,7 @@
     });
   }
   function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
     if (scan.phase === "row") {
       scan.row = (scan.row + 1) % cfg.rows;
     } else {
@@ -392,7 +396,7 @@
   }
   function restartScanTimer() {
     clearInterval(scan.timer);
-    scan.timer = setInterval(scanTick, Math.max(0.5, Number(settings.scanSeconds) || 2) * 1000);
+    scan.timer = setInterval(scanTick, Math.max(0.5, (window.FaceSwitch && window.FaceSwitch.scanSeconds()) || Number(settings.scanSeconds) || 2) * 1000);
   }
   function startScan() {
     stopScan();
@@ -413,6 +417,15 @@
     fitBoard();
   }
   function pauseScan() { clearInterval(scan.timer); scan.timer = null; }
+  // Face or sound switch, Move and pick (shared/face-switch.js): Forward and Back go square by square
+  // (no rows), Select opens the lit square. With one movement the rows and squares light up as before.
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () { return window.FaceSwitch.mode() === "step" && settings.scanning && !openPanel ? tiles : []; },
+    index: function () { return scan.phase === "cell" ? scan.row * cfg.columns + scan.col : -1; },
+    go: function (i) { var rc = rowCol(i); scan.phase = "cell"; scan.row = rc.r; scan.col = rc.c; paintScan(); },
+    select: function () { scan.phase = "cell"; scanSelect(); },
+    resume: function () { restartScanTimer(); }
+  });
   function scanSelect() {
     ensureAudio();
     if (scan.phase === "row") {
