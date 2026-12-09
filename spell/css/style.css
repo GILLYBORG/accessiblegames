@@ -138,7 +138,7 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 
 .board, .controls { display: grid; gap: clamp(5px, 1vmin, 10px); }
 .board { flex: 1 1 auto; min-height: 0; grid-template-columns: repeat(var(--cols, 6), 1fr); grid-auto-rows: 1fr; }
-.controls { flex: 0 0 clamp(54px, 11vmin, 110px); grid-template-columns: repeat(2, 1fr); }
+.controls { display: contents; }
 /* Word guesses: one row above the letters. */
 .guesses { flex: 0 0 clamp(52px, 10vmin, 100px); display: grid; gap: clamp(5px, 1vmin, 10px); grid-template-columns: repeat(var(--n, 3), 1fr); }
 .guesses .empty { grid-column: 1 / -1; align-self: center; color: var(--muted); font: 700 clamp(1rem, 2.8vmin, 1.5rem)/1.2 var(--font); padding-left: 6px; }
@@ -147,7 +147,7 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .key-word .sym-pic { flex: none; height: 82%; max-height: 1.9em; width: auto; aspect-ratio: 1; background: #fff; border-radius: 8px; padding: 2px; }
 .key-word span { overflow: hidden; text-overflow: ellipsis; }
 /* Speak: one tall button, the last column, beside every letter row. */
-.board { grid-template-columns: repeat(var(--cols, 6), 1fr) 1.3fr; }
+.board { grid-template-columns: repeat(var(--cols, 12), 1fr) 2.6fr; }
 .key-speak { grid-column: -2 / -1; grid-row: 1 / -1; flex-direction: column; gap: 0.4em; background: #5b2a86; border-color: #b98ae6; font-size: clamp(1.1rem, 3.6vmin, 2.2rem); }
 .key-speak svg { width: 1.8em; height: 1.8em; }
 
@@ -200,3 +200,13 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .speed-now small { color: var(--muted); font: 700 0.75rem/1.2 var(--font); }
 #speed-slower { background: #ffe14d; border-color: #ffe14d; color: #000; }
 #speed-faster { background: #2fbf71; border-color: #2fbf71; color: #000; }
+
+/* Letters are two grid columns wide (see renderBoard). */
+.board > .row > .key { grid-column: span 2; }
+
+/* Scan speed strip sits beside the letters only, lined up with the top letter row, and compact. */
+.letters-row { flex: 1 1 auto; min-height: 0; display: flex; gap: clamp(5px, 1vmin, 10px); }
+.letters-row .board { flex: 1 1 auto; min-width: 0; }
+.speed-strip { flex: 0 0 clamp(58px, 7.5vmin, 80px); justify-content: flex-start; gap: 6px; }
+.speed-btn { flex: 0 0 auto; min-height: clamp(56px, 9vmin, 84px); }
+.speed-btn svg { width: 22px; height: 22px; }
