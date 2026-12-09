@@ -701,6 +701,18 @@
     if (document.hidden) { stopScan(); if (synth) synth.cancel(); } else startScan();
   });
 
+  /* ---------- Room for the face or sound switch panel ----------
+     Its panel sits in the bottom-left corner of the screen. Open, it would cover X and Z, so the
+     board moves up to make room. Made small, it is a little circle that fits under the Slower /
+     Faster buttons, so the board keeps its full size. */
+  function fitFaceSwitch() {
+    var f = document.querySelector(".fsw");
+    var open = f && !f.hidden && f.getClientRects().length > 0 && !f.classList.contains("is-collapsed");
+    var pad = open ? (f.offsetHeight + 16) + "px" : "";
+    if ($("stage").style.paddingBottom !== pad) $("stage").style.paddingBottom = pad;
+  }
+  if (window.FaceSwitch) setInterval(fitFaceSwitch, 400);
+
   /* ---------- Start ---------- */
   showGroups();
   paintScanButton();
