@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209d">
+<link rel="stylesheet" href="css/style.css?v=20261209e">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -151,16 +151,23 @@
         <div class="field">
           <label for="set-width">Line thickness</label>
           <select id="set-width">
-            <option value="6">Thin</option>
-            <option value="10">Medium</option>
-            <option value="16">Thick</option>
-            <option value="24">Extra thick</option>
+            <option value="thin">Thin</option>
+            <option value="medium">Medium</option>
+            <option value="thick">Thick</option>
+            <option value="huge">Extra thick</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-look">Line look</label>
+          <select id="set-look">
+            <option value="metal">Liquid metal (shiny, in the instrument's colour)</option>
+            <option value="neon">Neon glow</option>
           </select>
         </div>
         <label class="toggle" for="set-calm">
           <input type="checkbox" id="set-calm">
           <span class="toggle-track" aria-hidden="true"></span>
-          <span class="toggle-text">Calm: softer glow and smaller sparkles</span>
+          <span class="toggle-text">Calm: softer glow, smaller sparkles, no moving shine</span>
         </label>
       </section>
 
@@ -249,8 +256,8 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="../loops/js/sounds.js?v=20261206a"></script>
-<script src="js/instruments.js?v=20261209d"></script>
-<script src="js/hands.js?v=20261209d"></script>
-<script src="js/draw-tune.js?v=20261209d"></script>
+<script src="js/instruments.js?v=20261209e"></script>
+<script src="js/hands.js?v=20261209e"></script>
+<script src="js/draw-tune.js?v=20261209e"></script>
 </body>
 </html>
