@@ -1,4 +1,4 @@
-/* Draw a Tune: draw a line and hear it as music.
+/* Drawn To Sound: draw a line and hear it as music.
 
    A light (the playhead) sweeps from left to right and plays every line it crosses. Higher on the
    page is a higher note. Lines snap to the notes of a pleasant scale (js/instruments.js), so any

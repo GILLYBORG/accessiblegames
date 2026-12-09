@@ -1,4 +1,4 @@
-# Draw a Tune
+# Drawn To Sound
 
 Draw a line and hear it as music. A light sweeps from left to right and plays every line it
 crosses: higher on the page is a higher note. Lines snap to the notes of a pleasant scale, so any

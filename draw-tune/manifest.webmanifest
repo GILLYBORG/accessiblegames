@@ -1,6 +1,6 @@
 {
-  "name": "Draw a Tune",
-  "short_name": "Draw a Tune",
+  "name": "Drawn To Sound",
+  "short_name": "Drawn To Sound",
   "description": "Draw a line and hear it played as music.",
   "display": "fullscreen",
   "orientation": "any",
