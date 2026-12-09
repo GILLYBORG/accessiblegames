@@ -139,6 +139,11 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .board, .controls { display: grid; gap: clamp(5px, 1vmin, 10px); }
 .board { flex: 1 1 auto; min-height: 0; grid-template-columns: repeat(var(--cols, 6), 1fr); grid-auto-rows: 1fr; }
 .controls { flex: 0 0 clamp(54px, 11vmin, 110px); grid-template-columns: repeat(2, 1fr); }
+/* Word guesses: one row above the letters. */
+.guesses { flex: 0 0 clamp(52px, 10vmin, 100px); display: grid; gap: clamp(5px, 1vmin, 10px); grid-template-columns: repeat(var(--n, 3), 1fr); }
+.guesses .empty { grid-column: 1 / -1; align-self: center; color: var(--muted); font: 700 clamp(1rem, 2.8vmin, 1.5rem)/1.2 var(--font); padding-left: 6px; }
+.key-word { background: #f6f2e7; color: #101a33; border-color: #f6f2e7; font: 900 clamp(1.2rem, 4.4vmin, 2.6rem)/1 var(--round); letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
+.row-lit .key-word { background: #c9d6ff; }
 /* Speak: one tall button, the last column, beside every letter row. */
 .board { grid-template-columns: repeat(var(--cols, 6), 1fr) 1.3fr; }
 .key-speak { grid-column: -2 / -1; grid-row: 1 / -1; flex-direction: column; gap: 0.4em; background: #5b2a86; border-color: #b98ae6; font-size: clamp(1.1rem, 3.6vmin, 2.2rem); }

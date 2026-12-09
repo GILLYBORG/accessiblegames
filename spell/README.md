@@ -6,6 +6,9 @@ A spelling board for students who use a switch, a long blink (Blink Yes), a face
 After each letter, the letters that most often come next move to the top row, so a switch user reaches them in fewer steps
 (after T H, E comes first). Space moves up when a word is likely finished. The teacher can choose a fixed order instead.
 
+- Word guesses: after the first letter, up to 4 common words that start that way show above the letters
+  (the first row when scanning). Picking one finishes the word and adds a space. `?words=0-4`.
+- Speak is a tall button in the last column; when scanning, it lights at the end of every row.
 - Works offline in the browser. Nothing that is spelled is saved or sent; it is gone after a refresh.
   The voice uses only voices on the device.
 - Switch scanning: rows then letters, or one at a time. After each pick the light starts again at the top row.

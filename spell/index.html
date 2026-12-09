@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209b">
+<link rel="stylesheet" href="css/style.css?v=20261209c">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101a33">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -46,6 +46,7 @@
   <main class="stage" id="stage">
     <!-- What has been spelled. Kept in memory only: it is gone after a refresh. -->
     <div class="message" id="message" role="textbox" aria-readonly="true" aria-label="Your message" aria-multiline="true"><span id="message-text"></span><span class="caret" aria-hidden="true"></span></div>
+    <div class="guesses" id="guesses" role="group" aria-label="Word guesses"></div>
     <div class="board" id="board" role="group" aria-label="Letters, most likely first"></div>
     <div class="controls" id="controls" role="group" aria-label="Message buttons">
       <button type="button" class="key key-tool" data-act="delete">
@@ -100,6 +101,13 @@
             <option value="7">7</option><option value="9">9</option>
           </select>
         </div>
+        <div class="field">
+          <label for="set-words">Word guesses</label>
+          <select id="set-words" aria-describedby="words-desc">
+            <option value="0">Off</option><option value="2">2 words</option><option value="3">3 words</option><option value="4">4 words</option>
+          </select>
+        </div>
+        <p class="help" id="words-desc">After the first letter, the most common words that start that way show above the letters. Picking one finishes the word and adds a space. With row scanning, the word guesses are the first row. Link: ?words=3 (0 = off)</p>
         <p class="help">Fewer letters in a row make the top row (the most likely letters) quicker to scan. Link: ?cols=5</p>
       </section>
 
@@ -195,7 +203,7 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
-<script src="js/letter-model.js?v=20261208a"></script>
-<script src="js/speller.js?v=20261209b"></script>
+<script src="js/letter-model.js?v=20261209c"></script>
+<script src="js/speller.js?v=20261209c"></script>
 </body>
 </html>
