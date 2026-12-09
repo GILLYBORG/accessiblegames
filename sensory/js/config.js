@@ -5,7 +5,7 @@
  * pictures or sound files are needed. You can add your own pictures later:
  * see "pictures" under Bubbles and Look and Bloom below.
  *
- * Link straight to one activity with ?activity=fish, fireworks, snow, bongo, trails, bubbles, lamp or bloom.
+ * Link straight to one activity with ?activity=fish, fireworks, snow, bongo, trails, bubbles, lamp, bloom or sing.
  * Add &calm=1 for calm mode, &dwell=1.5 to turn on eye gaze dwell, or &scan=1
  * to turn on switch scanning on the menu from the start.
  * Example: .../sensory/?activity=bloom&dwell=1.5
@@ -88,6 +88,17 @@ window.SENSORY_CONFIG = {
       // Optional: your own flower pictures, used instead of the drawn flowers.
       pictures: [],
       ownPictures: "Your pictures grow as flowers where you tap or look."
+    },
+    {
+      id: "sing",
+      name: "Sing and See",
+      hint: "Sing, hum, clap or play. The picture listens and answers.",
+      label: "Sing and see. The picture listens through the microphone and answers any voice, hum, clap or instrument with light and colour.",
+      // Being tested: not on the menu yet, open it with ?activity=sing (it is on the testing page).
+      // Delete this line to show it on the menu.
+      testing: true
+      // The picture (Ripples, Garden or Sun) and how easily it hears are picked in Settings,
+      // or with a link: ?activity=sing&sing=garden&sens=3 (sens 1 to 4)
     }
   ],
 
@@ -153,6 +164,9 @@ window.SENSORY_CONFIG = {
     teacherLock: false, // true hides the Home button so students stay in the Sensory Room (hold 3 s in Settings to turn off)
     snowSound: "wind", // Snow Globe sound: "wind", "music" (wind and music box) or "bells" (wind and sleigh bells)
     bongoMode: "jam",  // Bongo Drums game: "jam", "band", "roll" (drumroll), "animals" or "echo"
+    singStyle: "ripples", // Sing and See picture: "ripples", "garden" or "sun"
+    singSens: 2,     // Sing and See, how easily it hears: 1 a little, 2 normal, 3 a lot, 4 the most
+    singMeter: false, // Sing and See: show a loudness bar (handy for setting it up)
     bongoSwitch: "turns", // a switch press plays the drums in turn ("turns"), both together ("both"), or "two": Space is the big drum, Enter the small one
     useMine: true,   // use pictures added with "Add your own picture" when there are any
     keepPictures: false // false: added pictures are forgotten when the page closes (safer on shared devices)

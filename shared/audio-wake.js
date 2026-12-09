@@ -60,7 +60,8 @@
 
   function onGesture() {
     wake.lastGesture = Date.now();
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* ignore */ }
+    // A page that is listening to the microphone sets AudioWake.recording: "playback" would turn it off.
+    try { if (navigator.audioSession) navigator.audioSession.type = wake.recording ? "play-and-record" : "playback"; } catch (e) { /* ignore */ }
     wakeAll(true);
   }
   ["pointerdown", "touchstart", "mousedown", "keydown", "pointerup", "touchend", "click"].forEach(function (type) {

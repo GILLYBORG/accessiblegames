@@ -115,7 +115,8 @@
   var unlocked = false;
   function unlockAudio() {
     setupAudio();
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* ignore */ }
+    // While Sing and See listens, the iPad must stay in "play-and-record" ("playback" turns the microphone off).
+    try { if (navigator.audioSession) navigator.audioSession.type = micInUse() ? "play-and-record" : "playback"; } catch (e) { /* ignore */ }
     try { if (actx && actx.state !== "running" && actx.resume) { var rp = actx.resume(); if (rp && rp.catch) rp.catch(function () {}); } } catch (e) { /* ignore */ }
     if (!actx || (unlocked && actx.state === "running")) return;
     unlocked = true;
@@ -3020,7 +3021,636 @@
     };
   }
 
-  var MAKERS = { bongo: Bongos, snow: SnowGlobe, fish: FishTank, trails: LightPainting, bubbles: BubbleFloat, lamp: ColourLamp, bloom: LookAndBloom, fireworks: Fireworks };
+  /* =====================================================================
+     Sing and See (id "sing"): the picture answers any sound the microphone
+     hears: a voice, a hum, a clap, a drum or an instrument. Louder sounds make
+     bigger, brighter changes; higher notes sit higher and change the colour
+     (low = red, high = purple). Three pictures, picked in Settings:
+     Ripples, Garden and Sun. A tap, a look or a switch press makes a
+     "pretend sound", so everyone can play, with or without a voice.
+     PRIVACY: the microphone is only measured, many times a second, on this
+     device (how loud, how high). Nothing is recorded, saved or sent, and the
+     microphone is turned off when you leave the activity or hide the page.
+     It plays no sound of its own (that would feed back into the microphone).
+     ===================================================================== */
+  var SING_STYLES = { ripples: 1, garden: 1, sun: 1 };
+  function singStyle() { return SING_STYLES[settings.singStyle] ? settings.singStyle : "ripples"; }
+  // How loud (in dB) a sound must be to count, for each "How easily it hears" choice.
+  var SING_FLOOR = { 1: -38, 2: -48, 3: -58, 4: -68 };
+  function singFloor() { return SING_FLOOR[settings.singSens] || SING_FLOOR[2]; }
+  var SING_HINTS = {
+    ripples: "Make a sound and watch the ripples. High notes go up, low notes go down.",
+    garden: "Sing, hum or play to grow the flowers. Low notes grow the red ones, high notes the purple ones.",
+    sun: "Sing and the sun shines. High notes lift it up, low notes bring it down."
+  };
+  if (params.has("sing") && SING_STYLES[params.get("sing")]) fromLink("singStyle", params.get("sing"));
+  if (params.has("sens")) fromLink("singSens", clamp(Math.round(parseFloat(params.get("sens")) || 2), 1, 4));
+
+  // The microphone (kept outside the activity so a style change does not ask again).
+  var singMic = null, singState = "off", singTriedAt = 0, singWanted = false, singErrorAt = 0;
+  function micInUse() { return !!singMic || singState === "asking"; }
+  // iPad Safari: "playback" (used so sound works on silent) cannot use the microphone.
+  function micSession(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* ignore */ } }
+  function micFlag(on) { if (window.AudioWake) window.AudioWake.recording = on; }
+  function singStartMic() {
+    if (singMic || singState === "asking") return;
+    singTriedAt = Date.now();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      singState = "none"; singErrorAt = Date.now();
+      announce("This browser cannot use the microphone here. Tapping still makes the picture move.");
+      return;
+    }
+    setupAudio();
+    singWanted = true;
+    singState = "asking";
+    micFlag(true);
+    micSession("play-and-record");
+    var gum = function (c) { return navigator.mediaDevices.getUserMedia(c); };
+    // Plain, unprocessed sound, so instruments and soft hums come through as they are.
+    gum({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false })["catch"](function (err) {
+      if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) throw err;
+      return gum({ audio: true, video: false });
+    }).then(function (stream) {
+      if (singState !== "asking" || !actx) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      try {
+        var src = actx.createMediaStreamSource(stream), an = actx.createAnalyser(), sink = actx.createGain();
+        an.fftSize = 2048;
+        an.smoothingTimeConstant = 0.55;
+        sink.gain.value = 0; // silent: Safari only measures sound that goes somewhere
+        src.connect(an); an.connect(sink); sink.connect(actx.destination);
+        singMic = { stream: stream, src: src, an: an, sink: sink,
+                    time: new Float32Array(an.fftSize), bytes: null, freq: new Uint8Array(an.frequencyBinCount) };
+      } catch (e) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        singState = "error"; singErrorAt = Date.now(); micFlag(false); micSession("playback");
+        return;
+      }
+      singState = "on";
+      if (actx.state !== "running" && actx.resume) { try { actx.resume(); } catch (e) { /* ignore */ } }
+      announce("Listening. Sing, hum, clap or play.");
+      stream.getAudioTracks().forEach(function (tr) {
+        tr.addEventListener("ended", function () { if (singMic && singMic.stream === stream) { singStopMic(); singWanted = false; } });
+      });
+    }, function (err) {
+      micFlag(false);
+      micSession("playback");
+      if (singState !== "asking") return;
+      var n = err && err.name;
+      singState = n === "NotFoundError" ? "none" : n === "NotAllowedError" || n === "SecurityError" ? "blocked" : "error";
+      singWanted = false;
+      singErrorAt = Date.now();
+      announce(singState === "blocked" ? "The microphone is blocked for this page. Tapping still makes the picture move."
+             : singState === "none" ? "No microphone was found. Tapping still makes the picture move."
+             : "The microphone could not start. Tapping still makes the picture move.");
+    });
+  }
+  function singStopMic() {
+    var m = singMic;
+    singMic = null;
+    if (m) {
+      try { m.src.disconnect(); m.an.disconnect(); m.sink.disconnect(); } catch (e) { /* ignore */ }
+      m.stream.getTracks().forEach(function (t) { t.stop(); }); // the microphone light goes off
+    }
+    if (singState === "on" || singState === "asking") singState = "off";
+    micFlag(false);
+    micSession("playback");
+  }
+
+  function SingAndSee() {
+    var snd = { level: 0, raw: 0, pitchT: 0.5, pitched: false, hue: 140, onset: false, clap: false, bands: new Float32Array(24) };
+    var ambient = -95, avgRaw = 0, lastOnset = 0, pitchSm = -1, nowT = 0, style = singStyle();
+    var fake = { cur: 0, held: false, until: 0, pitchT: 0.5, x: -1, y: -1, kick: false };
+    var dec = null, nsdf = null, bandEdges = null, edgesFor = 0;
+
+    function toT(hz) { return clamp(Math.log(hz / 90) / Math.log(10), 0, 1); } // 90 Hz to 900 Hz
+
+    // The note's pitch (autocorrelation, McLeod style). Returns null when there is no clear note.
+    function detectPitch(buf, sr) {
+      var step = sr > 30000 ? 2 : 1, n = Math.min(1024, Math.floor(buf.length / step)), i;
+      if (!dec || dec.length !== n) { dec = new Float32Array(n); nsdf = new Float32Array(n); }
+      for (i = 0; i < n; i++) dec[i] = buf[i * step];
+      var fs = sr / step;
+      var minLag = Math.max(2, Math.floor(fs / 1100)), maxLag = Math.min(Math.floor(n / 2) - 1, Math.ceil(fs / 70));
+      var m = n - maxLag, e0 = 0, el = 0;
+      for (i = 0; i < m; i++) e0 += dec[i] * dec[i];
+      if (e0 < 1e-7) return null;
+      for (i = minLag; i < minLag + m; i++) el += dec[i] * dec[i];
+      for (var lag = minLag; lag <= maxLag; lag++) {
+        var r = 0;
+        for (i = 0; i < m; i++) r += dec[i] * dec[i + lag];
+        nsdf[lag] = 2 * r / (e0 + el + 1e-12);
+        if (lag + m < n) el += dec[lag + m] * dec[lag + m] - dec[lag] * dec[lag];
+      }
+      // Peaks after the first dip below zero; take the first one close to the best.
+      var peaks = [], below = false, bestV = 0, curLag = -1, curV = -1;
+      for (lag = minLag; lag <= maxLag; lag++) {
+        var v = nsdf[lag];
+        if (v < 0) {
+          if (curLag > 0) { peaks.push([curLag, curV]); curLag = -1; curV = -1; }
+          below = true;
+          continue;
+        }
+        if (below && v > curV) { curV = v; curLag = lag; }
+      }
+      if (curLag > 0) peaks.push([curLag, curV]);
+      peaks.forEach(function (p) { if (p[1] > bestV) bestV = p[1]; });
+      if (bestV < 0.5) return null;
+      var pick1 = null;
+      for (i = 0; i < peaks.length; i++) if (peaks[i][1] >= bestV * 0.88) { pick1 = peaks[i]; break; }
+      var L = pick1[0], a = nsdf[L - 1] || 0, b = nsdf[L], c = L + 1 <= maxLag ? nsdf[L + 1] : b;
+      var den = a - 2 * b + c, shift = den ? clamp(0.5 * (a - c) / den, -0.5, 0.5) : 0;
+      return { hz: fs / (L + shift), clarity: pick1[1] };
+    }
+    function makeEdges(sr, bins) {
+      bandEdges = [];
+      var binHz = sr / 2 / bins;
+      for (var k = 0; k <= 24; k++) bandEdges.push(Math.max(1, Math.round(80 * Math.pow(6000 / 80, k / 24) / binHz)));
+      edgesFor = sr;
+    }
+
+    function listen(dt) {
+      var raw = 0, pitched = false, pT = -1, i;
+      for (i = 0; i < 24; i++) snd.bands[i] *= Math.max(0, 1 - dt * 6);
+      if (singMic && actx) {
+        var an = singMic.an, b = singMic.time;
+        if (an.getFloatTimeDomainData) an.getFloatTimeDomainData(b);
+        else {
+          if (!singMic.bytes) singMic.bytes = new Uint8Array(an.fftSize);
+          an.getByteTimeDomainData(singMic.bytes);
+          for (i = 0; i < b.length; i++) b[i] = (singMic.bytes[i] - 128) / 128;
+        }
+        var sum = 0;
+        for (i = 0; i < b.length; i++) sum += b[i] * b[i];
+        var db = 20 * Math.log(Math.sqrt(sum / b.length) || 1e-7) / Math.LN10;
+        // The room's steady background noise: learnt quickly when it gets quieter, very slowly when louder.
+        if (db < ambient) ambient += (db - ambient) * Math.min(1, dt * 3);
+        else ambient += (db - ambient) * Math.min(1, dt * 0.012);
+        var floor = Math.max(singFloor(), Math.min(ambient + 6, singFloor() + 14));
+        raw = clamp((db - floor) / 36, 0, 1);
+        if (raw > 0.03) {
+          var p = detectPitch(b, actx.sampleRate);
+          if (p && p.clarity > 0.62 && p.hz > 70 && p.hz < 1100) { pitched = true; pT = toT(p.hz); }
+        }
+        // Loudness in 24 bands, low to high, for the Sun's rays.
+        an.getByteFrequencyData(singMic.freq);
+        var f = singMic.freq;
+        if (edgesFor !== actx.sampleRate) makeEdges(actx.sampleRate, f.length);
+        var gate = raw > 0.02 ? 0.35 + 0.65 * raw : 0;
+        var wsum = 0, msum = 0;
+        for (var k = 0; k < 24; k++) {
+          var lo = bandEdges[k], hi = Math.max(lo + 1, bandEdges[k + 1]), mx = 0;
+          for (var j = lo; j < hi && j < f.length; j++) if (f[j] > mx) mx = f[j];
+          var v = clamp((mx / 255 - 0.3) / 0.6, 0, 1) * gate;
+          if (v > snd.bands[k]) snd.bands[k] = v;
+          wsum += v * k; msum += v;
+        }
+        if (!pitched && msum > 0.2) pT = clamp(wsum / msum / 23 * 1.3 - 0.1, 0, 1); // noisy sounds: colour by brightness
+      }
+      // The pretend sound from a tap, a look or a switch.
+      var want = fake.held || nowT < fake.until ? 0.8 : 0;
+      fake.cur += (want - fake.cur) * Math.min(1, dt * (want > fake.cur ? 10 : 3));
+      if (fake.cur > 0.02 && fake.cur >= raw) {
+        raw = fake.cur; pitched = true; pT = fake.pitchT;
+        for (i = 0; i < 24; i++) {
+          var d = (i / 23 - fake.pitchT) * 4.5;
+          var fv = fake.cur * (Math.exp(-d * d) * 0.9 + 0.15 * Math.max(0, Math.sin(nowT * 7 + i)));
+          if (fv > snd.bands[i]) snd.bands[i] = fv;
+        }
+      }
+      var attack = calm() ? 5 : 16, release = calm() ? 1.3 : 2.8;
+      snd.level += (raw - snd.level) * Math.min(1, dt * (raw > snd.level ? attack : release));
+      snd.raw = raw;
+      snd.pitched = pitched && pT >= 0;
+      if (pT >= 0 && raw > 0.03) pitchSm = pitchSm < 0 ? pT : pitchSm + (pT - pitchSm) * Math.min(1, dt * (calm() ? 4 : 10));
+      snd.pitchT = pitchSm < 0 ? 0.5 : pitchSm;
+      snd.hue = snd.pitchT * 285;
+      // A sudden sound: a clap, a drum hit, the start of a note.
+      snd.onset = false;
+      if ((fake.kick || (raw > 0.3 && raw - avgRaw > 0.22)) && nowT - lastOnset > 0.28) {
+        snd.onset = true; snd.clap = !fake.kick && !pitched; lastOnset = nowT;
+      }
+      fake.kick = false;
+      avgRaw += (raw - avgRaw) * Math.min(1, dt * 6);
+    }
+
+    function pretend(x, y, seconds, held) {
+      fake.held = !!held;
+      fake.until = nowT + (seconds || 0);
+      fake.kick = true;
+      fake.x = x; fake.y = y;
+      if (x == null) { fake.pitchT = style === "garden" ? leastGrownT() : pick([0.1, 0.3, 0.5, 0.7, 0.9]) + rand(-0.05, 0.05); fake.x = fake.y = -1; }
+      else fake.pitchT = posToT(x, y);
+    }
+    function posToT(x, y) { return style === "garden" ? clamp(x / W, 0, 1) : clamp((0.84 - y / H) / 0.66, 0, 1); }
+    function wantMic() {
+      if (singMic || singState === "asking") return;
+      if (singState === "off" || Date.now() - singTriedAt > 5000) singStartMic();
+    }
+
+    /* ---------- Ripples ---------- */
+    var rings = [], drops = [], orb = { x: 0.5, y: 0.6, acc: 0, ph: 0 };
+    function ring(x, y, hue, s, big) {
+      var max = calm() ? 14 : 34;
+      if (rings.length >= max) rings.shift();
+      var u = unit();
+      rings.push({ x: x, y: y, r: (big ? 26 : 10) * u, hue: hue, a: (0.25 + 0.55 * s) * (calm() ? 0.7 : 1),
+                   w: (2 + 7 * s) * u * (big ? 1.5 : 1), v: (45 + 160 * s) * u * (big ? 1.5 : 1), life: 0, big: big });
+    }
+    function updateRipples(dt) {
+      orb.ph += dt * 0.12;
+      var tx = 0.5 + Math.sin(orb.ph) * 0.22, ty = 0.84 - snd.pitchT * 0.66;
+      if (fake.x >= 0 && fake.cur > 0.05) { tx = fake.x / W; ty = fake.y / H; } // the light follows the finger
+      orb.x += (tx - orb.x) * Math.min(1, dt * 2);
+      orb.y += (ty - orb.y) * Math.min(1, dt * (snd.level > 0.05 ? 3 : 0.4));
+      orb.acc += snd.level * (calm() ? 2.5 : 6) * dt;
+      while (orb.acc >= 1) { orb.acc -= 1; ring(orb.x * W, orb.y * H, snd.hue + rand(-12, 12), snd.level, false); }
+      if (snd.onset) {
+        ring(orb.x * W, orb.y * H, snd.clap ? 45 : snd.hue, Math.max(0.6, snd.raw), true);
+        if (snd.clap) {
+          var n = calm() ? 4 : 9;
+          for (var i = 0; i < n; i++) {
+            var a = rand(-Math.PI * 0.95, -Math.PI * 0.05), sp = rand(160, 320) * unit();
+            drops.push({ x: orb.x * W, y: orb.y * H, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, hue: rand(30, 60) });
+          }
+          announceSometimes("Splash!");
+        }
+      }
+      for (var k = rings.length - 1; k >= 0; k--) {
+        var r = rings[k];
+        r.life += dt; r.r += r.v * dt; r.v *= Math.max(0, 1 - dt * 0.3);
+        if (r.life > (calm() ? 5 : 4)) rings.splice(k, 1);
+      }
+      for (k = drops.length - 1; k >= 0; k--) {
+        var d = drops[k];
+        d.life += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 420 * unit() * dt;
+        if (d.life > 0.9) { ring(d.x, d.y, d.hue, 0.3, false); drops.splice(k, 1); } // lands with a little ripple
+      }
+    }
+    function drawRipples(g, time) {
+      var bg = g.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#030b1c"); bg.addColorStop(1, "#0a2240");
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      // calm water: a few slow shimmering lines
+      g.lineWidth = 2;
+      for (var i = 0; i < 9; i++) {
+        var y = H * (0.12 + i * 0.1) + Math.sin(time * 0.4 + i) * 6;
+        g.strokeStyle = "rgba(120,170,255," + (0.05 + 0.04 * snd.level) + ")";
+        g.beginPath();
+        for (var x = 0; x <= W; x += W / 16) g.lineTo(x, y + Math.sin(x / W * 6 + time * 0.7 + i) * 5);
+        g.stroke();
+      }
+      g.globalCompositeOperation = "lighter";
+      var life = calm() ? 5 : 4, S = sat(), Lt = light();
+      rings.forEach(function (r) {
+        var f = 1 - r.life / life, a = r.a * f * f;
+        if (a <= 0.01) return;
+        g.lineWidth = r.w * (0.5 + 0.5 * f);
+        g.strokeStyle = r.big && r.hue === 45 ? "hsla(45,90%,80%," + a + ")" : "hsla(" + Math.round(r.hue) + "," + S + "%," + Lt + "%," + a + ")";
+        g.beginPath(); g.arc(r.x, r.y, r.r, 0, TAU); g.stroke();
+        g.lineWidth = Math.max(1, r.w * 0.35);
+        g.strokeStyle = "hsla(" + Math.round(r.hue) + "," + S + "%," + Lt + "%," + a * 0.45 + ")";
+        g.beginPath(); g.arc(r.x, r.y, r.r * 0.78, 0, TAU); g.stroke();
+      });
+      drops.forEach(function (d) {
+        var s = 12 * unit();
+        g.drawImage(glow(d.hue, S, 70), d.x - s, d.y - s, s * 2, s * 2);
+      });
+      var s2 = (34 + 120 * snd.level) * unit() * (calm() ? 0.8 : 1);
+      g.globalAlpha = 0.35 + 0.6 * snd.level;
+      g.drawImage(glow(snd.hue, S, Lt), orb.x * W - s2, orb.y * H - s2, s2 * 2, s2 * 2);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+    }
+
+    /* ---------- Garden ---------- */
+    var HUES = [[350, "red"], [25, "orange"], [52, "yellow"], [130, "green"], [188, "turquoise"], [228, "blue"], [285, "purple"]];
+    var CALM_HUES = [HUES[0], HUES[2], HUES[3], HUES[5], HUES[6]];
+    var plants = [], sparks = [], party = 0, lastSlot = -1, plantsCalm = null;
+    function makePlants() {
+      plantsCalm = calm();
+      var list = calm() ? CALM_HUES : HUES;
+      plants = list.map(function (h, i) {
+        return { hue: h[0], name: h[1], grow: 0, tall: [0.5, 0.42, 0.56, 0.46, 0.58, 0.44, 0.52][i % 7], sway: 0, swayV: 0, open: false, lit: 0 };
+      });
+      party = 0; lastSlot = -1;
+    }
+    function leastGrownT() {
+      if (!plants.length) return 0.5;
+      var best = 0;
+      plants.forEach(function (p, i) { if (p.grow < plants[best].grow) best = i; });
+      return plants.length > 1 ? best / (plants.length - 1) : 0.5;
+    }
+    function updateGarden(dt) {
+      if (plantsCalm !== calm()) makePlants();
+      var N = plants.length, i;
+      plants.forEach(function (p) { p.lit *= Math.max(0, 1 - dt * 3); });
+      if (!party) {
+        if (snd.level > 0.04) {
+          var slot = snd.pitched ? Math.round(snd.pitchT * (N - 1)) : lastSlot >= 0 ? lastSlot : Math.round(leastGrownT() * (N - 1));
+          var p = plants[clamp(slot, 0, N - 1)];
+          p.lit = Math.max(p.lit, snd.level);
+          p.grow = Math.min(1, p.grow + snd.level * (calm() ? 0.18 : 0.32) * dt);
+          p.swayV += rand(-1, 1) * snd.level * dt * 6;
+          if (!p.open && p.grow > 0.62) { p.open = true; announceSometimes("A " + p.name + " flower opened."); }
+          if (Math.random() < snd.level * dt * (calm() ? 6 : 14)) {
+            var x = (plants.indexOf(p) + 0.5) / N * W, y = H * 0.9 - p.grow * p.tall * H;
+            sparks.push({ x: x + rand(-20, 20) * unit(), y: y, vx: rand(-20, 20), vy: -rand(30, 70), life: 0, max: rand(1.5, 3), hue: p.hue });
+          }
+          lastSlot = slot;
+        } else if (snd.level < 0.01) lastSlot = -1;
+        if (snd.onset) plants.forEach(function (q) { q.swayV += rand(-1, 1) * 1.5 * (calm() ? 0.5 : 1); });
+        var all = true;
+        for (i = 0; i < N; i++) if (plants[i].grow < 1) all = false;
+        if (all) {
+          party = 0.001;
+          announce("The whole garden is in bloom!");
+          for (i = 0; i < (calm() ? 14 : 36); i++) {
+            sparks.push({ x: rand(0, W), y: H * rand(0.5, 0.9), vx: rand(-25, 25), vy: -rand(30, 90), life: 0, max: rand(3, 6), hue: rand(40, 70) });
+          }
+        }
+      } else {
+        party += dt;
+        if (party > 9) { // the flowers close and go back to seeds, then it starts again
+          var done = true;
+          plants.forEach(function (q) { q.grow = Math.max(0, q.grow - dt * 0.3); if (q.grow > 0) done = false; if (q.grow < 0.5) q.open = false; });
+          if (done) party = 0;
+        }
+      }
+      plants.forEach(function (q) {
+        q.swayV += (-q.sway * 7 - q.swayV * 2.2) * dt;
+        q.sway += q.swayV * dt;
+      });
+      for (i = sparks.length - 1; i >= 0; i--) {
+        var s = sparks[i];
+        s.life += dt; s.x += (s.vx + Math.sin(s.life * 3 + i) * 15) * dt; s.y += s.vy * dt;
+        if (s.life > s.max) sparks.splice(i, 1);
+      }
+      if (sparks.length > 120) sparks.splice(0, sparks.length - 120);
+    }
+    function drawGarden(g, time) {
+      var bg = g.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#08142e"); bg.addColorStop(0.75, "#13284a"); bg.addColorStop(1, "#173a2c");
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      // ground
+      var ground = H * 0.9;
+      g.fillStyle = "#0d2a1c";
+      g.beginPath(); g.moveTo(0, H);
+      for (var x = 0; x <= W; x += W / 24) g.lineTo(x, ground + Math.sin(x / W * 7) * H * 0.012);
+      g.lineTo(W, H); g.closePath(); g.fill();
+      var N = plants.length, S = calm() ? 55 : 85, L = calm() ? 58 : 64;
+      var head = Math.min(W / N * 0.36, H * 0.11);
+      plants.forEach(function (p, i) {
+        var bx = (i + 0.5) / N * W, h = p.grow * p.tall * H, tipX = bx + p.sway * 30 * unit() + Math.sin(time * 0.7 + i) * 3 * p.grow, tipY = ground - h;
+        // the glow under the flower that is growing now
+        if (p.lit > 0.02) {
+          g.globalCompositeOperation = "lighter";
+          g.globalAlpha = Math.min(0.8, p.lit);
+          var gs = head * 1.6;
+          g.drawImage(glow(p.hue, S, 50), bx - gs, ground - gs * 0.6, gs * 2, gs * 1.2);
+          g.globalAlpha = 1;
+          g.globalCompositeOperation = "source-over";
+        }
+        // seed
+        g.fillStyle = "hsl(" + p.hue + ",35%,32%)";
+        g.beginPath(); g.ellipse(bx, ground + 2, head * 0.3, head * 0.14, 0, 0, TAU); g.fill();
+        if (h < 2) return;
+        // stem and leaves
+        g.strokeStyle = "hsl(130," + (calm() ? 35 : 55) + "%,38%)";
+        g.lineWidth = Math.max(3, head * 0.12);
+        g.lineCap = "round";
+        g.beginPath(); g.moveTo(bx, ground); g.quadraticCurveTo(bx + p.sway * 10 * unit(), ground - h * 0.5, tipX, tipY); g.stroke();
+        if (p.grow > 0.22) {
+          var lf = Math.min(1, (p.grow - 0.22) / 0.3) * head * 0.6;
+          g.fillStyle = "hsl(130," + (calm() ? 35 : 55) + "%,40%)";
+          g.beginPath(); g.ellipse(bx + lf * 0.6, ground - h * 0.35, lf, lf * 0.35, -0.5, 0, TAU); g.fill();
+          g.beginPath(); g.ellipse(bx - lf * 0.6, ground - h * 0.55, lf, lf * 0.35, 0.5, 0, TAU); g.fill();
+        }
+        // bud, then the flower opens
+        var openT = easeOut((p.grow - 0.55) / 0.45), s = head * (0.35 + 0.65 * openT);
+        g.save();
+        g.translate(tipX, tipY);
+        g.rotate(p.sway * 0.25);
+        g.globalCompositeOperation = "lighter";
+        g.globalAlpha = 0.25 + 0.5 * openT + 0.25 * p.lit;
+        g.drawImage(glow(p.hue, S, 45), -s * 2, -s * 2, s * 4, s * 4);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = "source-over";
+        if (openT <= 0) {
+          g.fillStyle = "hsl(" + p.hue + "," + S + "%," + (L - 18) + "%)";
+          g.beginPath(); g.ellipse(0, -s * 0.2, s * 0.32, s * 0.5, 0, 0, TAU); g.fill();
+        } else {
+          var petals = 7;
+          for (var k = 0; k < petals; k++) {
+            g.save();
+            g.rotate(k / petals * TAU + time * 0.05);
+            var grad = g.createLinearGradient(0, 0, 0, -s);
+            grad.addColorStop(0, "hsl(" + p.hue + "," + S + "%," + (L - 22) + "%)");
+            grad.addColorStop(1, "hsl(" + (p.hue + 12) + "," + S + "%," + L + "%)");
+            g.fillStyle = grad;
+            g.beginPath(); g.ellipse(0, -s * 0.5 * openT, s * 0.24, s * 0.5 * Math.max(0.3, openT), 0, 0, TAU); g.fill();
+            g.restore();
+          }
+          g.fillStyle = "hsl(45," + (calm() ? 60 : 95) + "%,62%)";
+          g.beginPath(); g.arc(0, 0, s * 0.2, 0, TAU); g.fill();
+        }
+        g.restore();
+      });
+      g.globalCompositeOperation = "lighter";
+      sparks.forEach(function (sp) {
+        var f = 1 - sp.life / sp.max, z = 8 * unit();
+        g.globalAlpha = Math.max(0, f) * 0.8;
+        g.drawImage(glow(sp.hue, 80, 62), sp.x - z, sp.y - z, z * 2, z * 2);
+      });
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+    }
+
+    /* ---------- Sun ---------- */
+    var trail = [], sun = { y: 0.5, r: 0, rot: 0 };
+    function updateSun(dt) {
+      sun.y += ((0.84 - snd.pitchT * 0.66) - sun.y) * Math.min(1, dt * (snd.level > 0.05 ? 3 : 0.4));
+      sun.r += (snd.level - sun.r) * Math.min(1, dt * 6);
+      sun.rot += dt * (0.05 + 0.25 * snd.level) * (calm() ? 0.5 : 1);
+      trail.push({ age: 0, y: sun.y, l: snd.level, h: snd.hue });
+      for (var i = trail.length - 1; i >= 0; i--) { trail[i].age += dt; if (trail[i].age > 5) trail.splice(i, 1); }
+      if (snd.onset) ring(W / 2, sun.y * H, snd.clap ? 45 : snd.hue, Math.max(0.6, snd.raw), true);
+      for (i = rings.length - 1; i >= 0; i--) {
+        var r = rings[i];
+        r.life += dt; r.r += r.v * dt * 1.4;
+        if (r.life > 3) rings.splice(i, 1);
+      }
+    }
+    function drawSun(g, time) {
+      var bg = g.createRadialGradient(W / 2, H * 0.5, 0, W / 2, H * 0.5, Math.max(W, H) * 0.7);
+      bg.addColorStop(0, "#160d33"); bg.addColorStop(1, "#05061a");
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      var u = unit(), S = sat(), Lt = light(), cx = W / 2, cy = sun.y * H;
+      g.globalCompositeOperation = "lighter";
+      g.lineCap = "butt"; // round ends pile up into white where the short pieces overlap
+      // the path of the voice, flowing out to both sides
+      for (var side = -1; side <= 1; side += 2) {
+        for (var i = 1; i < trail.length; i++) {
+          var a = trail[i - 1], b = trail[i];
+          if (b.l < 0.03 && a.l < 0.03) continue;
+          var fa = 1 - b.age / 5;
+          g.strokeStyle = "hsla(" + Math.round(b.h) + "," + S + "%," + Lt + "%," + (0.1 + 0.45 * b.l) * fa * (calm() ? 0.7 : 1) + ")";
+          g.lineWidth = (3 + 22 * b.l) * u;
+          g.beginPath();
+          g.moveTo(cx + side * a.age / 5 * W * 0.55, a.y * H);
+          g.lineTo(cx + side * b.age / 5 * W * 0.55, b.y * H);
+          g.stroke();
+        }
+      }
+      g.lineCap = "round";
+      // rays: low sounds at the bottom, high sounds at the top, on both sides
+      var R = (55 + 45 * sun.r) * u * (calm() ? 0.85 : 1);
+      for (var k = 0; k < 48; k++) {
+        var band = k < 24 ? k : 47 - k, v = snd.bands[band];
+        var ang = Math.PI / 2 + (k + 0.5) / 48 * TAU + Math.sin(sun.rot) * 0.15;
+        var len = R * (0.25 + v * (calm() ? 1.2 : 1.9));
+        g.strokeStyle = "hsla(" + Math.round(band / 23 * 285) + "," + S + "%," + Lt + "%," + (0.25 + 0.6 * v) + ")";
+        g.lineWidth = Math.max(3, R * 0.11);
+        g.beginPath();
+        g.moveTo(cx + Math.cos(ang) * R * 1.08, cy + Math.sin(ang) * R * 1.08);
+        g.lineTo(cx + Math.cos(ang) * (R * 1.08 + len), cy + Math.sin(ang) * (R * 1.08 + len));
+        g.stroke();
+      }
+      rings.forEach(function (r) {
+        var f = 1 - r.life / 3;
+        g.lineWidth = r.w * f;
+        g.strokeStyle = "hsla(" + Math.round(r.hue) + "," + S + "%,70%," + r.a * f * f + ")";
+        g.beginPath(); g.arc(r.x, cy, r.r + R, 0, TAU); g.stroke();
+      });
+      var gs = R * (2.2 + sun.r);
+      g.globalAlpha = 0.45 + 0.4 * sun.r;
+      g.drawImage(glow(snd.hue, S, 50), cx - gs, cy - gs, gs * 2, gs * 2);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+      var body = g.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.1, cx, cy, R);
+      body.addColorStop(0, "hsl(" + Math.round(snd.hue) + "," + S + "%,86%)");
+      body.addColorStop(1, "hsl(" + Math.round(snd.hue) + "," + S + "%," + (Lt - 8) + "%)");
+      g.fillStyle = body;
+      g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fill();
+      // a friendly face that opens its mouth with the sound
+      g.fillStyle = "rgba(20,10,40,0.75)";
+      g.beginPath(); g.arc(cx - R * 0.32, cy - R * 0.15, R * 0.09, 0, TAU); g.arc(cx + R * 0.32, cy - R * 0.15, R * 0.09, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(cx, cy + R * 0.3, R * 0.22, R * (0.04 + 0.2 * sun.r), 0, 0, TAU); g.fill();
+    }
+
+    /* ---------- What is on top: the microphone note, light and loudness bar ---------- */
+    function wrapText(g, text, maxW) {
+      var words = text.split(" "), lines = [], line = "";
+      words.forEach(function (w) {
+        var t = line ? line + " " + w : w;
+        if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+      });
+      if (line) lines.push(line);
+      return lines;
+    }
+    function drawMicIcon(g, x, y, s, colour) {
+      g.strokeStyle = colour; g.fillStyle = colour; g.lineWidth = Math.max(2, s * 0.12); g.lineCap = "round";
+      g.beginPath(); g.ellipse(x, y - s * 0.18, s * 0.2, s * 0.32, 0, 0, TAU); g.fill();
+      g.beginPath(); g.arc(x, y - s * 0.12, s * 0.36, 0.1 * Math.PI, 0.9 * Math.PI); g.stroke();
+      g.beginPath(); g.moveTo(x, y + s * 0.24); g.lineTo(x, y + s * 0.42); g.stroke();
+    }
+    function drawOverlay(g, time) {
+      var px = clamp(Math.min(W, H) * 0.045, 18, 34), font = "'Atkinson Hyperlegible', Verdana, sans-serif";
+      var showNote = !singMic && (singState === "off" || singState === "asking" || Date.now() - singErrorAt < 9000);
+      if (showNote) {
+        var title = singState === "asking" ? "Waiting for the microphone…"
+          : singState === "blocked" ? "The microphone is blocked."
+          : singState === "none" ? "No microphone was found."
+          : singState === "error" ? "The microphone could not start."
+          : "Tap, or press a switch, to turn on the microphone.";
+        var sub = singState === "asking" ? "If a box asks, choose Allow."
+          : singState === "off" ? "Then sing, hum, clap or play. Nothing is recorded."
+          : singState === "blocked" ? "An adult can allow the microphone for this page in the browser settings. Tapping still makes the picture move."
+          : "Tapping still makes the picture move.";
+        var maxW = Math.min(W * 0.84, px * 22);
+        g.font = "700 " + px + "px " + font;
+        var l1 = wrapText(g, title, maxW);
+        g.font = "400 " + Math.round(px * 0.72) + "px " + font;
+        var l2 = wrapText(g, sub, maxW);
+        var icon = px * 2.2, lh1 = px * 1.25, lh2 = px * 0.95;
+        var boxH = icon + lh1 * l1.length + lh2 * l2.length + px * 1.6, boxW = maxW + px * 1.6;
+        var bx = (W - boxW) / 2, by = (H - boxH) / 2;
+        g.fillStyle = "rgba(6,10,30,0.82)";
+        g.beginPath();
+        if (g.roundRect) g.roundRect(bx, by, boxW, boxH, px * 0.7); else g.rect(bx, by, boxW, boxH);
+        g.fill();
+        g.strokeStyle = "rgba(255,255,255,0.35)"; g.lineWidth = 2; g.stroke();
+        var pulse = singState === "asking" ? 0.6 + 0.4 * Math.sin(time * 4) : 1;
+        g.globalAlpha = pulse;
+        drawMicIcon(g, W / 2, by + px * 0.8 + icon * 0.45, icon, "#ffffff");
+        g.globalAlpha = 1;
+        g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = "#ffffff";
+        var ty = by + px * 0.8 + icon;
+        g.font = "700 " + px + "px " + font;
+        l1.forEach(function (t) { g.fillText(t, W / 2, ty); ty += lh1; });
+        g.font = "400 " + Math.round(px * 0.72) + "px " + font;
+        g.fillStyle = "#d8e2ff";
+        l2.forEach(function (t) { g.fillText(t, W / 2, ty); ty += lh2; });
+        g.textAlign = "start"; g.textBaseline = "alphabetic";
+      }
+      // A small "Listening" light in the corner, so everyone can see when the microphone is on.
+      if (singMic) {
+        var s = clamp(Math.min(W, H) * 0.05, 22, 38), x = W - s * 1.6, y = H - s * 1.6;
+        g.fillStyle = "rgba(0,0,0,0.45)";
+        g.beginPath(); g.arc(x, y, s * 0.8, 0, TAU); g.fill();
+        g.strokeStyle = "rgba(120,255,170," + (0.35 + 0.65 * snd.raw) + ")";
+        g.lineWidth = 3;
+        g.beginPath(); g.arc(x, y, s * (0.8 + 0.25 * snd.raw), 0, TAU); g.stroke();
+        drawMicIcon(g, x, y, s * 0.9, "#ffffff");
+      }
+      if (settings.singMeter && (singMic || fake.cur > 0.02)) {
+        var mw = Math.min(W * 0.32, 320), mh = 16, mx = 18, my = H - 30;
+        g.font = "700 16px " + font; g.fillStyle = "#ffffff"; g.fillText("Loudness", mx, my - 8);
+        g.fillStyle = "rgba(255,255,255,0.18)"; g.fillRect(mx, my, mw, mh);
+        g.fillStyle = "#5dff9b"; g.fillRect(mx, my, mw * snd.raw, mh);
+        g.strokeStyle = "rgba(255,255,255,0.6)"; g.lineWidth = 2; g.strokeRect(mx, my, mw, mh);
+      }
+    }
+
+    function restyle() {
+      style = singStyle();
+      rings = []; drops = []; trail = []; sparks = [];
+      if (style === "garden") makePlants();
+    }
+    var lastReal = 0;
+    var api = {
+      hint: SING_HINTS[style],
+      label: "Sing and see. The picture listens through the microphone. Sing, hum, clap or play an instrument and it answers with light and colour: higher notes go higher, louder sounds make bigger changes. A tap or a switch press makes it move too. Nothing is recorded.",
+      restyle: function () { restyle(); api.hint = SING_HINTS[style]; return api.hint; },
+      start: function () {
+        restyle();
+        if (singWanted) singStartMic(); // turned on earlier in this visit: carry on listening
+      },
+      stop: function () { singStopMic(); }, // leaving the activity or hiding the page turns the microphone off
+      down: function (id, x, y) { wantMic(); pretend(x, y, 0.3, true); },
+      move: function (id, x, y) { if (id === "hover") return; fake.x = x; fake.y = y; fake.pitchT = posToT(x, y); },
+      up: function (id) { if (id === "hover") return; fake.held = false; fake.until = nowT + 0.3; },
+      dwell: function (x, y) { wantMic(); pretend(x, y, 1.5, false); },
+      press: function () { wantMic(); pretend(null, null, 1.2, false); },
+      hold: function (on) { if (on) fake.held = true; else { fake.held = false; fake.until = Math.max(fake.until, nowT + 0.3); } },
+      update: function () {
+        // Real seconds (not slowed in calm mode) for listening.
+        var t = performance.now() / 1000, dt = lastReal ? Math.min(0.1, t - lastReal) : 0.016;
+        lastReal = t; nowT += dt;
+        if (singWanted && !singMic && singState === "off" && !document.hidden) singStartMic(); // back on the page
+        if (style !== singStyle()) restyle();
+        listen(dt);
+        var vdt = dt * (calm() ? 0.75 : 1);
+        if (style === "garden") updateGarden(vdt); else if (style === "sun") updateSun(vdt); else updateRipples(vdt);
+      },
+      draw: function (g, time) {
+        if (style === "garden") drawGarden(g, time); else if (style === "sun") drawSun(g, time); else drawRipples(g, time);
+        drawOverlay(g, time);
+      }
+    };
+    return api;
+  }
+
+  var MAKERS = { sing: SingAndSee, bongo: Bongos, snow: SnowGlobe, fish: FishTank, trails: LightPainting, bubbles: BubbleFloat, lamp: ColourLamp, bloom: LookAndBloom, fireworks: Fireworks };
 
   /* ---------- Running an activity ---------- */
   var current = null, currentInfo = null, running = false, lastT = 0, clock = 0;
@@ -3246,6 +3876,9 @@
 
   /* ---------- Menu ---------- */
   var ART = {
+    sing: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><radialGradient id="o9"><stop offset="0" stop-color="#d6fff0"/><stop offset=".3" stop-color="#5dffb4" stop-opacity=".8"/><stop offset="1" stop-color="#5dffb4" stop-opacity="0"/></radialGradient></defs><rect width="160" height="90" fill="#06142c"/>' +
+      '<g fill="none" stroke-width="3"><circle cx="80" cy="42" r="14" stroke="#5dffb4" stroke-opacity=".8"/><circle cx="80" cy="42" r="26" stroke="#3fd0ff" stroke-opacity=".55"/><circle cx="80" cy="42" r="40" stroke="#9b6bff" stroke-opacity=".35"/><circle cx="80" cy="42" r="55" stroke="#ff5f8f" stroke-opacity=".2"/></g>' +
+      '<circle cx="80" cy="42" r="16" fill="url(#o9)"/><path d="M12 78q8-10 16 0t16 0 16 0 16 0" fill="none" stroke="#ffd65c" stroke-width="3" stroke-linecap="round"/></svg>',
     bongo: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><linearGradient id="b8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d0f33"/><stop offset=".65" stop-color="#341545"/><stop offset="1" stop-color="#3d2412"/></linearGradient><linearGradient id="w8" x1="0" x2="1"><stop offset="0" stop-color="#3d1a08"/><stop offset=".3" stop-color="#a85a24"/><stop offset=".45" stop-color="#dc9450"/><stop offset=".65" stop-color="#9a4c1c"/><stop offset="1" stop-color="#331505"/></linearGradient><radialGradient id="k8" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fbf1d8"/><stop offset=".7" stop-color="#ecd6a6"/><stop offset="1" stop-color="#c9a66b"/></radialGradient></defs><rect width="160" height="90" fill="url(#b8)"/><rect y="70" width="160" height="20" fill="#5a3418"/>' +
       '<rect x="66" y="58" width="26" height="7" fill="#6e3412"/><path d="M24 50L29 82Q47 90 65 82L70 50Z" fill="url(#w8)"/><path d="M92 54L96 80Q110 86 124 80L128 54Z" fill="url(#w8)"/>' +
       '<ellipse cx="47" cy="50" rx="23" ry="9.5" fill="url(#k8)" stroke="#d9dce1" stroke-width="2.5"/><ellipse cx="110" cy="54" rx="18" ry="7.5" fill="url(#k8)" stroke="#d9dce1" stroke-width="2.5"/>' +
@@ -3285,6 +3918,7 @@
     var list = $("cards");
     cfg.activities.forEach(function (a) {
       if (!MAKERS[a.id] && !a.href) return;
+      if (a.testing) return; // still being tested: reached by its link (see the testing page), not shown on the menu
       var li = document.createElement("li");
       var b = document.createElement("button");
       b.type = "button";
@@ -3487,6 +4121,24 @@
     if (bSwitch) {
       bSwitch.value = settings.bongoSwitch || "turns";
       bSwitch.addEventListener("change", function () { settings.bongoSwitch = bSwitch.value; saveSettings(); });
+    }
+    var singSt = $("set-sing-style"), singSens = $("set-sing-sens"), singMeter = $("set-sing-meter");
+    if (singSt) {
+      singSt.value = singStyle();
+      singSt.addEventListener("change", function () {
+        settings.singStyle = singSt.value; saveSettings();
+        if (current && current.restyle && currentInfo && currentInfo.id === "sing") {
+          $("status").textContent = currentInfo.name + ": " + current.restyle(); // the microphone keeps listening
+        }
+      });
+    }
+    if (singSens) {
+      singSens.value = String(settings.singSens || 2);
+      singSens.addEventListener("change", function () { settings.singSens = parseInt(singSens.value, 10); saveSettings(); });
+    }
+    if (singMeter) {
+      singMeter.checked = !!settings.singMeter;
+      singMeter.addEventListener("change", function () { settings.singMeter = singMeter.checked; saveSettings(); });
     }
     var snowSnd = $("set-snow-sound");
     if (snowSnd) {
