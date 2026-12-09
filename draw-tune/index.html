@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209j">
+<link rel="stylesheet" href="css/style.css?v=20261209l">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -236,6 +236,14 @@
           </select>
         </div>
         <p class="help" id="steady-desc">Steadier smooths out wobbles; quicker keeps up with fast moves.</p>
+        <div class="field">
+          <label for="set-engine">The hand finder runs on</label>
+          <select id="set-engine" aria-describedby="engine-desc">
+            <option value="auto">The graphics chip when it can (faster)</option>
+            <option value="cpu">The main processor (works on every computer)</option>
+          </select>
+        </div>
+        <p class="help" id="engine-desc">If no hand is ever found (some interactive whiteboards and older computers), choose the main processor. It also switches by itself if the hand finder gets stuck.</p>
         <label class="toggle" for="set-show-cam">
           <input type="checkbox" id="set-show-cam">
           <span class="toggle-track" aria-hidden="true"></span>
@@ -275,8 +283,8 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="../loops/js/sounds.js?v=20261206a"></script>
-<script src="js/instruments.js?v=20261209j"></script>
-<script src="js/hands.js?v=20261209j"></script>
-<script src="js/draw-tune.js?v=20261209j"></script>
+<script src="js/instruments.js?v=20261209l"></script>
+<script src="js/hands.js?v=20261209l"></script>
+<script src="js/draw-tune.js?v=20261209l"></script>
 </body>
 </html>

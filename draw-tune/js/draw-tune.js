@@ -27,7 +27,7 @@
   var SKEY = "draw-tune-settings";
   var DEFAULTS = {
     scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
-    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, hands: 1, camera: "", turn: "auto", turnBy: {}, preload: true, beat: false, beatStyle: "simple",
+    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, hands: 1, engine: "auto", camera: "", turn: "auto", turnBy: {}, preload: true, beat: false, beatStyle: "simple",
     inst: "bells", fsTipSeen: false
   };
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
@@ -43,6 +43,7 @@
   if (instById(q.get("inst"))) fromLink.inst = q.get("inst");
   if (/^(surprise|play|scan)$/.test(q.get("press") || "")) fromLink.press = q.get("press");
   if (q.get("scan") === "1") fromLink.press = "scan";
+  if (q.get("cpu") === "1") fromLink.engine = "cpu";
   if (/^[124]$/.test(q.get("hands") || "")) fromLink.hands = Number(q.get("hands"));
   if (q.get("beat") === "1" || q.get("beat") === "0") fromLink.beat = q.get("beat") === "1";
   if (/^(simple|bouncy|march|gentle)$/.test(q.get("beatstyle") || "")) fromLink.beatStyle = q.get("beatstyle");
@@ -284,8 +285,11 @@
   var wrap = $("canvas-wrap"), canvas = $("canvas"), g = canvas.getContext("2d");
   var W = 0, H = 0, DPR = 1;
   function fit() {
-    DPR = Math.min(2, window.devicePixelRatio || 1);
     W = wrap.clientWidth; H = wrap.clientHeight;
+    // Sharp, but not more than about 3 million pixels: big screens (interactive whiteboards, 4K)
+    // otherwise spend so long painting the lines that the hand finder falls behind.
+    DPR = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3e6 / Math.max(1, W * H)));
+    DPR = Math.max(DPR, 0.75);
     canvas.width = Math.max(1, Math.round(W * DPR)); canvas.height = Math.max(1, Math.round(H * DPR));
   }
   window.addEventListener("resize", fit);
@@ -604,7 +608,7 @@
   function camStart() {
     handOn = true; showCamBtn();
     window.TuneHands.start({
-      video: video, onHands: onHands, numHands: handCount(), cameraId: chosenCamera(), turnFor: turnFor, onTurn: onTurn,
+      video: video, onHands: onHands, numHands: handCount(), cpu: settings.engine === "cpu", cameraId: chosenCamera(), turnFor: turnFor, onTurn: onTurn,
       onStatus: function (text, kind) {
         camStatus(text);
         if (kind === "ready") {
@@ -1020,6 +1024,10 @@
     announce(handCount() === 1 ? "One hand can draw." : handCount() + " hands can draw, each with its own instrument.");
   });
   sel("set-steady", "steady", false);
+  sel("set-engine", "engine", false, function () {
+    window.TuneHands.useCPU(settings.engine === "cpu");
+    announce(settings.engine === "cpu" ? "The hand finder uses the main processor." : "The hand finder uses the graphics chip when it can.");
+  });
   sel("set-beat-style", "beatStyle", false);
   chk("set-show-cam", "showCam", showCamBtn);
   chk("set-preload", "preload", function () { if (settings.preload) preloadHands(); });
@@ -1079,7 +1087,7 @@
   function preloadHands() {
     if (!settings.preload || !window.TuneHands || window.TuneHands.isReady()) return;
     if (navigator.connection && navigator.connection.saveData) return;
-    var go = function () { window.TuneHands.preload(handCount()).catch(function () { /* it loads when the button is pressed instead */ }); };
+    var go = function () { window.TuneHands.preload(handCount(), settings.engine === "cpu").catch(function () { /* it loads when the button is pressed instead */ }); };
     if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 1500);
   }
 
