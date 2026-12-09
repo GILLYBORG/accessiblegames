@@ -186,3 +186,15 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .field input[type="text"] { min-height: 54px; padding: 0 12px; font: inherit; color: var(--fg); background: #000; border: 3px solid var(--edge); border-radius: 12px; }
 .share-url { width: 100%; min-height: 48px; padding: 0 10px; font: inherit; font-size: 0.85rem; color: var(--fg); background: #000; border: 2px solid var(--edge); border-radius: 10px; }
 .prof-link { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 3px solid var(--focus); border-radius: 12px; }
+
+/* Scan speed strip: left of the board, shown while scanning (for the adult, not scanned). */
+.board-wrap { flex: 1 1 auto; min-height: 0; display: flex; gap: clamp(5px, 1vmin, 10px); }
+.board-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: clamp(6px, 1.2vmin, 12px); }
+.speed-strip { flex: 0 0 clamp(64px, 9vmin, 96px); display: flex; flex-direction: column; gap: 8px; }
+.speed-strip[hidden] { display: none !important; }
+.speed-btn { flex: 1 1 0; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border: 3px solid #6a7186; border-radius: 14px; background: #2c2f3d; color: #fff; font: 800 clamp(0.8rem, 1.8vmin, 1rem)/1.1 var(--round); cursor: pointer; touch-action: manipulation; }
+.speed-btn svg { width: 28px; height: 28px; }
+.speed-btn:disabled { opacity: 0.4; cursor: default; }
+.speed-now { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; padding: 8px 2px; border-radius: 12px; background: #000; color: #ffe14d; font: 900 clamp(1.1rem, 3vmin, 1.6rem)/1.1 var(--round); }
+.speed-now small { color: var(--muted); font: 700 0.75rem/1.2 var(--font); }
