@@ -27,7 +27,7 @@
   var SKEY = "draw-tune-settings";
   var DEFAULTS = {
     scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
-    width: 10, calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: 0,
+    width: 10, calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: 0, beat: false, beatStyle: "simple",
     inst: "bells", fsTipSeen: false
   };
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
@@ -43,6 +43,8 @@
   if (instById(q.get("inst"))) fromLink.inst = q.get("inst");
   if (/^(surprise|play|scan)$/.test(q.get("press") || "")) fromLink.press = q.get("press");
   if (q.get("scan") === "1") fromLink.press = "scan";
+  if (q.get("beat") === "1" || q.get("beat") === "0") fromLink.beat = q.get("beat") === "1";
+  if (/^(simple|bouncy|march|gentle)$/.test(q.get("beatstyle") || "")) fromLink.beatStyle = q.get("beatstyle");
   if (q.get("scan") === "0" && settings.press === "scan") fromLink.press = "surprise";
   // Face or sound switch with Forward / Back / Select needs the buttons to scan.
   if (window.FaceSwitch && window.FaceSwitch.active() && window.FaceSwitch.mode && window.FaceSwitch.mode() === "step") fromLink.press = "scan";
@@ -68,7 +70,7 @@
 
   /* ---------- Sound engine ---------- */
   var AC = window.AudioContext || window.webkitAudioContext;
-  var ctx = null, master = null;
+  var ctx = null, master = null, beatOut = null, noiseBuf = null;
   // The engine starts on the first touch or key, not when the page loads: an iPhone or iPad only lets
   // Web Audio through its silent switch when the page asks for "playback" before the engine is made.
   function initEngine() {
@@ -85,6 +87,9 @@
     dry.gain.value = 0.85; wet.gain.value = 0.28;
     verb.buffer = roomEcho(ctx, 2.2);
     master.connect(dry); dry.connect(comp);
+    // The drum beat skips the room echo (drums sound muddy with it).
+    beatOut = ctx.createGain(); beatOut.connect(comp);
+    noiseBuf = window.LOOP_NOISE ? window.LOOP_NOISE(ctx) : null;
     master.connect(verb); verb.connect(wet); wet.connect(comp);
     comp.connect(ctx.destination);
     applyVolume();
@@ -126,6 +131,7 @@
   function applyVolume() {
     if (!master) return;
     master.gain.setTargetAtTime(Math.pow(settings.volume / 100, 1.6) * 0.9, ctx.currentTime, 0.03);
+    if (beatOut) beatOut.gain.setTargetAtTime(Math.pow(settings.volume / 100, 1.6) * 0.5, ctx.currentTime, 0.03);
   }
   function playNote(inst, row, hold, t) {
     initEngine();
@@ -193,6 +199,31 @@
     plan = p;
   }
 
+  /* ---------- The beat: drums in time with the light (the drum sounds are Loop Grid's) ----------
+     The sweep is 2 bars of 4 beats; each step is a sixteenth note. Patterns are for one bar (16 steps). */
+  var BEATS = {
+    simple: { boom: [0, 8], clap: [4, 12], tss: [0, 2, 4, 6, 8, 10, 12, 14] },
+    bouncy: { boom: [0, 6, 10], clap: [4, 12], tss: [0, 2, 4, 6, 8, 10, 12, 14, 15] },
+    march: { boom: [0, 4, 8, 12], clap: [], tss: [2, 6, 10, 14] },
+    gentle: { boom: [0], clap: [], tss: [0, 4, 8, 12] }
+  };
+  function playBeat(s, t) {
+    if (!settings.beat || !beatOut || !window.LOOP_PLAY) return;
+    var pat = BEATS[settings.beatStyle] || BEATS.simple, k = s % 16;
+    Object.keys(pat).forEach(function (id) { if (pat[id].indexOf(k) >= 0) window.LOOP_PLAY(id, ctx, beatOut, t, noiseBuf); });
+  }
+  function showBeat() {
+    var b = $("btn-beat");
+    b.setAttribute("aria-pressed", settings.beat ? "true" : "false");
+    $("beat-label").textContent = settings.beat ? "Beat on" : "Beat off";
+  }
+  $("btn-beat").addEventListener("click", function () {
+    change("beat", !settings.beat);
+    showBeat();
+    if (settings.beat && !playing) play();
+    announce(settings.beat ? "The beat is on." : "The beat is off.");
+  });
+
   /* ---------- Player (a lookahead scheduler on the audio clock) ---------- */
   var playing = false, step = 0, nextAt = 0, timer = null, visQueue = [], head = { step: -1, at: 0 };
   function stepDur() { return settings.sweep / STEPS; }
@@ -201,6 +232,7 @@
     if (ctx.currentTime > nextAt + 0.5) nextAt = ctx.currentTime + 0.05; // after a pause: do not catch up
     while (nextAt < ctx.currentTime + 0.12) {
       var s = step;
+      playBeat(s, nextAt);
       (plan[s] || []).forEach(function (n) { window.TUNE_PLAY(n.inst, ctx, master, nextAt, window.TUNE_FREQ(notes()[n.row]), n.hold); });
       visQueue.push({ step: s, at: nextAt, notes: plan[s] || [] });
       nextAt += stepDur();
@@ -708,7 +740,7 @@
 
   /* ---------- Switch: a press draws a surprise line or starts and stops the music; or scanning ---------- */
   var scan = { timer: null, i: -1 };
-  function scanItems() { return ["btn-play", "btn-surprise", "btn-clear", "btn-cam", "btn-video", "btn-next-cam"].map($).filter(function (b) { return !b.hidden; }).concat(instBtns); }
+  function scanItems() { return ["btn-play", "btn-beat", "btn-surprise", "btn-clear", "btn-cam", "btn-video", "btn-next-cam"].map($).filter(function (b) { return !b.hidden; }).concat(instBtns); }
   function paintScan() {
     Array.prototype.forEach.call(document.querySelectorAll(".scan-on"), function (el) { el.classList.remove("scan-on"); });
     if (!scanning() || scan.i < 0) return;
@@ -849,6 +881,7 @@
   sel("set-scan-speed", "scanSeconds", true);
   sel("set-pen", "pen", false);
   sel("set-steady", "steady", false);
+  sel("set-beat-style", "beatStyle", false);
   chk("set-show-cam", "showCam", showCamBtn);
   var turnBox = $("set-turn");
   turnBox.checked = Number(settings.turn) === 180;
@@ -903,6 +936,7 @@
   /* ---------- Start ---------- */
   fit();
   showPlay();
+  showBeat();
   showCamBtn();
   applyPressMode();
   requestAnimationFrame(frame);

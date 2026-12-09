@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209c">
+<link rel="stylesheet" href="css/style.css?v=20261209d">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -54,6 +54,10 @@
       <button type="button" class="btn btn-big btn-play" id="btn-play" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path class="ic-play" d="M7 4.5v15l13-7.5z" fill="currentColor"/><rect class="ic-stop" x="5.5" y="5.5" width="13" height="13" rx="2" fill="currentColor"/></svg>
         <span id="play-label">Play</span>
+      </button>
+      <button type="button" class="btn btn-big btn-beat" id="btn-beat" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><ellipse cx="12" cy="8" rx="8" ry="3" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M4 8v8c0 1.7 3.6 3 8 3s8-1.3 8-3V8M15 2.5 19 6M9 2.5 5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span id="beat-label">Beat off</span>
       </button>
       <button type="button" class="btn btn-big" id="btn-surprise">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 15c2-6 4-9 6-4s3 8 5.5 2 3.5-9 7.5-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
@@ -115,6 +119,16 @@
           <label for="set-volume">Volume: <span id="volume-out"></span></label>
           <input type="range" id="set-volume" min="10" max="100" step="10">
         </div>
+        <div class="field">
+          <label for="set-beat-style">Beat (the drum button)</label>
+          <select id="set-beat-style" aria-describedby="beat-desc">
+            <option value="simple">Simple (boom, clap)</option>
+            <option value="bouncy">Bouncy</option>
+            <option value="march">March</option>
+            <option value="gentle">Gentle (soft shaker)</option>
+          </select>
+        </div>
+        <p class="help" id="beat-desc">Drums that play along with the light. Link for one visit: ?beat=1&amp;beatstyle=bouncy</p>
         <label class="toggle" for="set-hear">
           <input type="checkbox" id="set-hear">
           <span class="toggle-track" aria-hidden="true"></span>
@@ -234,8 +248,9 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
-<script src="js/instruments.js?v=20261209c"></script>
-<script src="js/hands.js?v=20261209c"></script>
-<script src="js/draw-tune.js?v=20261209c"></script>
+<script src="../loops/js/sounds.js?v=20261206a"></script>
+<script src="js/instruments.js?v=20261209d"></script>
+<script src="js/hands.js?v=20261209d"></script>
+<script src="js/draw-tune.js?v=20261209d"></script>
 </body>
 </html>
