@@ -119,6 +119,12 @@
           <span class="toggle-text">Switch scanning</span>
         </label>
         <p class="help">The light moves by itself. A switch, Space, Enter or a tap anywhere picks what is lit. After each letter the light starts again at the top row. Link: ?scan=1</p>
+        <label class="toggle" for="set-speak-every">
+          <input type="checkbox" id="set-speak-every">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Speak after every row</span>
+        </label>
+        <p class="help">On: the light stops on Speak after each row (and after the letters inside a row). Off: Speak comes once, after all the letter rows. Link: ?speakrow=0</p>
         <div class="field">
           <label for="set-style">How the light moves</label>
           <select id="set-style">
@@ -204,6 +210,6 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="js/letter-model.js?v=20261209c"></script>
-<script src="js/speller.js?v=20261209c"></script>
+<script src="js/speller.js?v=20261209d"></script>
 </body>
 </html>

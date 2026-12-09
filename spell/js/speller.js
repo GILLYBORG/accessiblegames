@@ -19,7 +19,7 @@
   /* ---------- Settings (the teacher's choices, kept on this device; the message is never kept) ---------- */
   var SKEY = "ag-spell-settings";
   var DEFAULTS = {
-    order: "smart", first: "usual", cols: 6, words: 3,
+    order: "smart", first: "usual", cols: 6, words: 3, speakEvery: true,
     scanning: false, style: "rows", speed: 2, loops: 2,
     sayLit: true, sayPick: true, sayWord: true, rate: 0.85,
     letterCase: "upper", fsTipSeen: false
@@ -45,6 +45,7 @@
   linkNum("speed", "speed", 0.5, 10);
   linkNum("loops", "loops", 1, 5);
   linkBool("scan", "scanning");
+  linkBool("speakrow", "speakEvery");
   linkBool("saylit", "sayLit");
   linkBool("saypick", "sayPick");
   linkBool("sayword", "sayWord");
@@ -257,13 +258,27 @@
      again at the top, where the most likely letters now are. */
   var scan = { phase: "row", row: 0, cell: -1, passes: 0, timer: null, hold: false };
   function guessKeys() { return guessRow.hidden ? [] : Array.prototype.slice.call(guessRow.querySelectorAll(".key")); }
-  function groups() { return (guessKeys().length ? [guessRow] : []).concat(rows, [speakKey, controls]); }
+  // Rows to scan. With "Speak after every row" (default), Speak is a stop after each row.
+  function groups() {
+    var list = [];
+    (guessKeys().length ? [guessRow] : []).concat(rows).forEach(function (g) { list.push(g); if (settings.speakEvery) list.push(speakKey); });
+    if (!settings.speakEvery) list.push(speakKey);
+    return list.concat([controls]);
+  }
   function cellsOf(g) {
     if (g === speakKey) return [speakKey];
     var keys = Array.prototype.slice.call(g.querySelectorAll(".key"));
     return g === controls ? keys : keys.concat([speakKey]);
   }
-  function allKeys() { return guessKeys().concat(letterKeys, [speakKey], cellsOf(controls)); }
+  function allKeys() {
+    var list = [];
+    (guessKeys().length ? [guessRow] : []).concat(rows).forEach(function (g) {
+      list = list.concat(Array.prototype.slice.call(g.querySelectorAll(".key")));
+      if (settings.speakEvery) list.push(speakKey);
+    });
+    if (!settings.speakEvery) list.push(speakKey);
+    return list.concat(cellsOf(controls));
+  }
   function clearLight() {
     Array.prototype.forEach.call(document.querySelectorAll(".is-scan, .row-lit"), function (el) { el.classList.remove("is-scan", "row-lit"); });
   }
@@ -329,13 +344,21 @@
     pick(el);
     afterPick();
   }
+  var resumeToken = 0;
   function afterPick() {
     if (settings.scanning) {
       // Give the voice a moment before the light moves on; start again at the top row.
       scan.phase = settings.style === "one" ? "cell" : "row"; scan.row = 0; scan.cell = settings.style === "one" ? 0 : -1; scan.passes = 0;
       clearInterval(scan.timer);
-      setTimeout(function () { if (!scan.timer && settings.scanning && !openPanel) { paintScan(); restartTimer(); } }, 450);
       scan.timer = null;
+      // Wait until the voice has finished (a whole sentence after Speak), so the light's voice does not cut it off.
+      var waited = 0, token = ++resumeToken;
+      (function resume() {
+        if (token !== resumeToken) return;
+        var busy = synth && (synth.speaking || synth.pending);
+        if (waited < 450 || (busy && waited < 60000)) { waited += 150; setTimeout(resume, 150); return; }
+        if (!scan.timer && settings.scanning && !openPanel) { paintScan(); restartTimer(); }
+      })();
       clearLight();
     }
   }
@@ -435,6 +458,7 @@
   sel("set-style", "style"); sel("set-speed", "speed"); sel("set-loops", "loops");
   sel("set-rate", "rate"); sel("set-case", "letterCase");
   chk("set-scanning", "scanning", paintScanButton);
+  chk("set-speak-every", "speakEvery");
   chk("set-say-lit", "sayLit"); chk("set-say-pick", "sayPick"); chk("set-say-word", "sayWord");
   function paintScanButton() {
     $("btn-scan").setAttribute("aria-pressed", settings.scanning ? "true" : "false");
