@@ -225,11 +225,27 @@
     var n = err && err.name;
     if (n === "NotAllowedError" || n === "SecurityError") return "The camera is blocked. Allow the camera for this page in the browser settings, then try again.";
     if (n === "NotFoundError" || n === "OverconstrainedError") return "No camera was found.";
-    if (n === "NotReadableError") return "Another app is using the camera. Close it, then try again.";
+    if (n === "NotReadableError") return "Another app (or another tab) is using the camera. Close it, then try again.";
+    if (n === "AbortError" || n === "TimeoutError") return "The camera took too long to start. Unplug it, plug it in again, wait a few seconds, then press Draw in the air.";
     return (err && err.message) || "The camera could not start.";
   }
 
+  var camLevel = {}; // camera -> which picture size worked (this visit)
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  // getUserMedia that gives up after a while; a camera that answers later is turned off again.
+  function withTimeout(p, ms) {
+    var done = false;
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () { done = true; var e = new Error("The camera took too long to start."); e.name = "TimeoutError"; reject(e); }, ms);
+      p.then(function (stream) {
+        clearTimeout(t);
+        if (done) { stream.getTracks().forEach(function (k) { k.stop(); }); return; }
+        resolve(stream);
+      }, function (err) { clearTimeout(t); if (!done) reject(err); });
+    });
+  }
   function start(opts) {
+    var hadCamera = !!(st && st.stream);
     stop();
     if (opts.cpu && !forceCPU) useCPU(true);
     var my = st = { turn: 0, autoTurn: false, onTurn: opts.onTurn, turnFor: opts.turnFor, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: warmT, lastVideoTime: -1, onHands: opts.onHands || function () {} };
@@ -245,15 +261,39 @@
     status("Starting the camera…", "loading");
     var finder = load(); // at the same time as the camera (it is usually ready already)
     finder.catch(function () {});
-    // A sharper picture helps the hand finder when the hand is small or far away.
-    var v = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
-    if (opts.cameraId) v.deviceId = { exact: opts.cameraId }; else v.facingMode = "user";
-    return navigator.mediaDevices.getUserMedia({ video: v, audio: false }).catch(function (err) {
-      // The chosen camera is not plugged in: use the usual one.
-      if (opts.cameraId && err && (err.name === "OverconstrainedError" || err.name === "NotFoundError")) {
-        return navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-      }
-      throw err;
+    // A sharper picture helps the hand finder when the hand is small or far away. Some USB webcams
+    // (on Windows above all) time out at that size, so then it tries a smaller picture, then
+    // whatever the camera likes. What worked is remembered for this visit.
+    var tries = [
+      { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+      { width: { ideal: 640 }, height: { ideal: 480 } },
+      {}
+    ];
+    var key = opts.cameraId || "front", first = camLevel[key] || 0;
+    function ask(i, useId) {
+      var v = Object.assign({}, tries[i]);
+      if (useId && opts.cameraId) v.deviceId = { exact: opts.cameraId }; else v.facingMode = "user";
+      if (i > first) log("camera: trying a simpler picture (" + (i === 1 ? "640x480" : "camera's own") + ")");
+      return withTimeout(navigator.mediaDevices.getUserMedia({ video: v, audio: false }), 12000).then(function (stream) {
+        camLevel[key] = i;
+        return stream;
+      }, function (err) {
+        if (st !== my) throw err;
+        log("camera did not start: " + (err && (err.name + " " + err.message)));
+        // The chosen camera is not plugged in: use the usual one.
+        if (useId && opts.cameraId && err && (err.name === "OverconstrainedError" || err.name === "NotFoundError")) return ask(0, false);
+        // Timed out, or still busy (Windows lets go of a camera a moment after it is stopped): wait, then try simpler.
+        if (i < tries.length - 1 && err && /Abort|NotReadable|Timeout|TrackStart/i.test(err.name || "")) {
+          status("The camera is slow to start. Trying again…", "loading");
+          return wait(800).then(function () { if (st !== my) throw new Error("stopped"); return ask(i + 1, useId); });
+        }
+        throw err;
+      });
+    }
+    // Changing camera: give the old one a moment to be let go first (Windows needs it).
+    return wait(hadCamera ? 400 : 0).then(function () {
+      if (st !== my) throw new Error("stopped");
+      return ask(first, true);
     }).then(function (stream) {
       if (st !== my) { stream.getTracks().forEach(function (t) { t.stop(); }); throw new Error("stopped"); }
       my.stream = stream;
