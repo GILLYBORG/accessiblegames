@@ -19,7 +19,7 @@
   /* ---------- Settings (the teacher's choices, kept on this device; the message is never kept) ---------- */
   var SKEY = "ag-spell-settings";
   var DEFAULTS = {
-    order: "smart", first: "usual", cols: 6,
+    order: "smart", first: "usual", cols: 6, words: 3,
     scanning: false, style: "rows", speed: 2, loops: 2,
     sayLit: true, sayPick: true, sayWord: true, rate: 0.85,
     letterCase: "upper", fsTipSeen: false
@@ -41,6 +41,7 @@
   linkPick("style", "style", ["rows", "one"]);
   linkPick("case", "letterCase", ["upper", "lower"]);
   linkNum("cols", "cols", 3, 9);
+  linkNum("words", "words", 0, 4);
   linkNum("speed", "speed", 0.5, 10);
   linkNum("loops", "loops", 1, 5);
   linkBool("scan", "scanning");
@@ -85,6 +86,15 @@
     return list.sort(function (a, b) { return score[b] - score[a]; });
   }
 
+  /* ---------- Word guesses: common words that start with what is spelled so far ---------- */
+  var WORDS = String(window.WORD_LIST || "").split(" ").filter(Boolean).map(function (w) { return { shown: w, plain: w.replace(/'/g, "") }; });
+  function wordGuesses() {
+    var word = currentWord(), n = Number(settings.words) || 0, out = [];
+    if (!word || !n) return out;
+    for (var i = 0; i < WORDS.length && out.length < n; i++) if (WORDS[i].plain.indexOf(word) === 0) out.push(WORDS[i].shown);
+    return out;
+  }
+
   /* ---------- Voice (device voices only, so nothing is sent anywhere) ---------- */
   var synth = window.speechSynthesis || null, voice = null, speechUnlocked = false, lastUtter = null;
   var GOOD_NAMES = /\b(ava|samantha|allison|susan|zoe|evan|nathan|noelle|joelle|nicky|tom|serena|karen|daniel|kate|moira|tessa|aria|jenny|guy|michelle)\b/i;
@@ -124,12 +134,14 @@
     } catch (e) { /* ignore */ }
   }
   // What the voice says for a letter. Most voices say a lone "A" as "uh"; Z is "zed" (Canadian).
-  function spoken(ch) { return ch === SPACE ? "space" : ch === "A" ? "ay" : ch === "Z" ? "zed" : ch; }
+  // Lower case on purpose: iPad voices say "capital B" for "B".
+  function spoken(ch) { return ch === SPACE ? "space" : ch === "A" ? "ay" : ch === "Z" ? "zed" : ch.toLowerCase(); }
   function announce(t) { var el = $("live"); el.textContent = ""; setTimeout(function () { el.textContent = t; }, 50); }
 
   /* ---------- Drawing ---------- */
-  var board = $("board"), controls = $("controls");
-  var letterKeys = [], rows = [];
+  var board = $("board"), controls = $("controls"), guessRow = $("guesses");
+  var letterKeys = [], rows = [], speakKey = null;
+  var SPEAK_HTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Speak</span>';
   function shown(ch) { return settings.letterCase === "lower" ? ch.toLowerCase() : ch; }
   function renderBoard() {
     var order = letterOrder(), cols = Number(settings.cols) || 6;
@@ -145,6 +157,11 @@
       else { b.textContent = shown(ch); b.setAttribute("aria-label", ch === "Z" ? "Zed" : ch); }
       row.appendChild(b); letterKeys.push(b);
     });
+    // Speak: a tall button in the last column, beside all the letter rows.
+    speakKey = document.createElement("button");
+    speakKey.type = "button"; speakKey.className = "key key-tool key-speak"; speakKey.setAttribute("data-act", "speak");
+    speakKey.innerHTML = SPEAK_HTML;
+    board.insertBefore(speakKey, board.firstChild);
     var rowCount = Math.ceil(order.length / cols);
     board.style.gridTemplateRows = "repeat(" + rowCount + ", 1fr)";
   }
@@ -158,7 +175,21 @@
     msg.scrollTop = msg.scrollHeight;
     $("delete-label").textContent = !text && cleared ? "Undo clear" : "Delete";
   }
-  function render() { renderBoard(); renderMessage(); }
+  function renderGuesses() {
+    var n = Number(settings.words) || 0, list = wordGuesses();
+    guessRow.hidden = !n;
+    guessRow.style.setProperty("--n", n || 3);
+    guessRow.innerHTML = "";
+    if (!list.length) { var e = document.createElement("span"); e.className = "empty"; e.setAttribute("aria-hidden", "true"); e.textContent = "Word guesses show here after the first letter."; guessRow.appendChild(e); return; }
+    list.forEach(function (w) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "key key-word"; b.setAttribute("data-word", w);
+      b.textContent = settings.letterCase === "lower" ? w : w.toUpperCase();
+      b.setAttribute("aria-label", w);
+      guessRow.appendChild(b);
+    });
+  }
+  function render() { renderGuesses(); renderBoard(); renderMessage(); }
 
   /* ---------- Spelling ---------- */
   function addLetter(ch) {
@@ -172,7 +203,7 @@
       text += ch.toLowerCase();
       if (settings.sayPick) say(spoken(ch));
     }
-    announce(ch === SPACE ? "Space" : ch);
+    announce(ch === SPACE ? "space" : spoken(ch));
     render();
   }
   function act(what) {
@@ -187,15 +218,28 @@
       render();
     }
   }
+  function pickWord(w) {
+    cleared = "";
+    text = text.slice(0, text.length - currentWord().length) + w + " ";
+    say(w);
+    announce(w);
+    render();
+  }
   function pick(el) {
     if (!el) return;
     el.classList.add("picked");
-    if (el.hasAttribute("data-ch")) addLetter(el.getAttribute("data-ch"));
+    if (el.hasAttribute("data-word")) pickWord(el.getAttribute("data-word"));
+    else if (el.hasAttribute("data-ch")) addLetter(el.getAttribute("data-ch"));
     else act(el.getAttribute("data-act"));
   }
   board.addEventListener("click", function (e) {
     var k = e.target.closest(".key"); if (!k) return;
     if (settings.scanning && e.detail > 0 && !faceTap()) { switchPress(); return; } // a tap with scanning on = switch press
+    pick(k); afterPick();
+  });
+  guessRow.addEventListener("click", function (e) {
+    var k = e.target.closest(".key"); if (!k) return;
+    if (settings.scanning && e.detail > 0 && !faceTap()) { switchPress(); return; }
     pick(k); afterPick();
   });
   controls.addEventListener("click", function (e) {
@@ -207,13 +251,19 @@
 
   /* ---------- Switch scanning ----------
      Rows: the light goes down the rows (letter rows, then Speak/Delete/Clear). A press opens the row;
-     the light goes along it; a press picks. After `loops` times along the row with no press it goes
-     back to the rows. One: the light goes over every key in turn. After each pick the light starts
+     the light goes along it (and on to Speak, at the end of every row); a press picks. After `loops`
+     times along the row with no press it goes back to the rows. Speak is also its own stop after the
+     letter rows. One: the light goes over every key in turn. After each pick the light starts
      again at the top, where the most likely letters now are. */
   var scan = { phase: "row", row: 0, cell: -1, passes: 0, timer: null, hold: false };
-  function groups() { return rows.concat([controls]); }
-  function cellsOf(g) { return Array.prototype.slice.call(g.querySelectorAll(".key")); }
-  function allKeys() { return letterKeys.concat(cellsOf(controls)); }
+  function guessKeys() { return guessRow.hidden ? [] : Array.prototype.slice.call(guessRow.querySelectorAll(".key")); }
+  function groups() { return (guessKeys().length ? [guessRow] : []).concat(rows, [speakKey, controls]); }
+  function cellsOf(g) {
+    if (g === speakKey) return [speakKey];
+    var keys = Array.prototype.slice.call(g.querySelectorAll(".key"));
+    return g === controls ? keys : keys.concat([speakKey]);
+  }
+  function allKeys() { return guessKeys().concat(letterKeys, [speakKey], cellsOf(controls)); }
   function clearLight() {
     Array.prototype.forEach.call(document.querySelectorAll(".is-scan, .row-lit"), function (el) { el.classList.remove("is-scan", "row-lit"); });
   }
@@ -224,10 +274,11 @@
   }
   function sayItem(el) {
     if (!settings.sayLit || !el) return;
+    if (el === guessRow) { say(guessKeys().map(function (k) { return k.getAttribute("data-word"); }).join(", ")); return; }
     if (el.classList.contains("row") || el === controls) {
-      var names = cellsOf(el).map(function (k) { return k.hasAttribute("data-ch") ? spoken(k.getAttribute("data-ch")) : k.textContent.trim(); });
+      var names = (el === controls ? cellsOf(el) : el.querySelectorAll(".key").length ? Array.prototype.slice.call(el.querySelectorAll(".key")) : []).map(function (k) { return k.hasAttribute("data-ch") ? spoken(k.getAttribute("data-ch")) : k.textContent.trim(); });
       say(el === controls ? names.join(", ") : names.join(" "));
-    } else say(el.hasAttribute("data-ch") ? spoken(el.getAttribute("data-ch")) : el.textContent.trim());
+    } else say(el.hasAttribute("data-ch") ? spoken(el.getAttribute("data-ch")) : el.getAttribute("data-word") || el.textContent.trim());
   }
   function paintScan(speak) {
     clearLight();
@@ -267,6 +318,7 @@
   }
   function switchPress() {
     if (!settings.scanning || openPanel) return;
+    if (settings.style !== "one" && scan.phase === "row" && groups()[scan.row] === speakKey) { pick(speakKey); afterPick(); return; }
     if (settings.style !== "one" && scan.phase === "row") {
       scan.phase = "cell"; scan.cell = 0; scan.passes = 0;
       paintScan(); restartTimer();
@@ -379,7 +431,7 @@
   function showGroups() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-for]"), function (s) { s.hidden = s.getAttribute("data-for") !== settings.order; });
   }
-  sel("set-order", "order"); sel("set-first", "first"); sel("set-cols", "cols");
+  sel("set-order", "order"); sel("set-first", "first"); sel("set-cols", "cols"); sel("set-words", "words");
   sel("set-style", "style"); sel("set-speed", "speed"); sel("set-loops", "loops");
   sel("set-rate", "rate"); sel("set-case", "letterCase");
   chk("set-scanning", "scanning", paintScanButton);
