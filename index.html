@@ -109,10 +109,8 @@
   .section { margin-top: clamp(36px, 5vw, 56px); padding-top: clamp(20px, 3vw, 28px); border-top: 4px solid #4a5d86; }
   .section h2 { margin: 0 0 6px; font: 800 clamp(28px, 4vw, 40px)/1.15 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif; }
   .section .lead { margin: 0 0 18px; color: var(--muted); font-size: 18px; }
-  /* Tools and Games sit side by side, lined up with the game cards above; they stack on a narrow screen. */
-  .section .cols { --gap: clamp(16px, 2.5vw, 28px); display: grid; gap: 0 var(--gap);
-           grid-template-columns: repeat(auto-fill, minmax(min(100%, max(270px, calc((100% - 2 * var(--gap)) / 3))), 1fr)); }
-  .section .cols .games { grid-template-columns: 1fr; }
+  /* Tools and Games each get their own row of cards, in the same 3-column grid as the games above
+     (3 across on an iPad or Chromebook, fewer on a phone), so a group never stacks into one tall column. */
   .section h3 { margin: 22px 0 12px; font: 800 clamp(22px, 3vw, 28px)/1.2 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif; color: var(--muted); }
 
   .note { margin: 28px 0 0; color: var(--muted); font-size: 17px; }
