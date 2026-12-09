@@ -27,7 +27,7 @@
   var SKEY = "draw-tune-settings";
   var DEFAULTS = {
     scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
-    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: "auto", turnBy: {}, preload: true, beat: false, beatStyle: "simple",
+    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, hands: 1, camera: "", turn: "auto", turnBy: {}, preload: true, beat: false, beatStyle: "simple",
     inst: "bells", fsTipSeen: false
   };
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
@@ -43,6 +43,7 @@
   if (instById(q.get("inst"))) fromLink.inst = q.get("inst");
   if (/^(surprise|play|scan)$/.test(q.get("press") || "")) fromLink.press = q.get("press");
   if (q.get("scan") === "1") fromLink.press = "scan";
+  if (/^[124]$/.test(q.get("hands") || "")) fromLink.hands = Number(q.get("hands"));
   if (q.get("beat") === "1" || q.get("beat") === "0") fromLink.beat = q.get("beat") === "1";
   if (/^(simple|bouncy|march|gentle)$/.test(q.get("beatstyle") || "")) fromLink.beatStyle = q.get("beatstyle");
   if (q.get("scan") === "0" && settings.press === "scan") fromLink.press = "surprise";
@@ -293,8 +294,8 @@
     if (settings.hear) playNote(d.line.inst, r, 0.25);
     sparkle(p.x, yOfRow(r), d.line.inst, 0.7);
   }
-  function penDown(id, p) {
-    var line = { inst: settings.inst, pts: [p], shown: 1 };
+  function penDown(id, p, inst) {
+    var line = { inst: inst || settings.inst, pts: [p], shown: 1 };
     addLine(line);
     drawing[id] = { line: line, lastRow: -1, lastNoteAt: 0 };
     penNote(drawing[id], p);
@@ -416,9 +417,24 @@
   chooseInst(settings.inst, false);
 
   /* ---------- Draw in the air (camera hand tracking, on this device only) ---------- */
-  var video = $("cam"), handOn = false, hand = null; // hand: the smoothed fingertip, for the pointer ring
-  var handPen = { down: false, yesSince: 0, noSince: 0, lostAt: 0, fingers: { index: false, middle: false, ring: false, pinky: false }, pinched: false };
-  var fx = null, fy = null, trail = [], bones = null; // the smoothing filters, and the last few smoothed points of the line
+  var video = $("cam"), handOn = false;
+  /* One "pen" for each hand the camera can follow (Settings: 1, 2 or 4 hands). Each keeps its own
+     smoothing, line and instrument, so two children (or two hands) can play a duet.
+     hand: the smoothed fingertip (for the pointer ring); raw: where it was last seen, unsmoothed. */
+  function newPen(k) {
+    return { k: k, id: "hand" + k, hand: null, raw: null, down: false, yesSince: 0, noSince: 0, lostAt: 0, seen: false,
+      fingers: { index: false, middle: false, ring: false, pinky: false }, pinched: false,
+      fx: null, fy: null, trail: [], bones: null };
+  }
+  var pens = [newPen(0), newPen(1), newPen(2), newPen(3)];
+  function handCount() { return settings.hands === 2 || settings.hands === 4 ? settings.hands : 1; }
+  // Hand 1 plays the chosen instrument; the others play the next ones on the list (own colour too).
+  function penInst(pen) {
+    if (pen.k === 0) return settings.inst;
+    var i = 0; for (var j = 0; j < INSTR.length; j++) if (INSTR[j].id === settings.inst) i = j;
+    return INSTR[(i + pen.k) % INSTR.length].id;
+  }
+  function forgetPens() { pens.forEach(function (pen) { pen.hand = null; pen.raw = null; pen.bones = null; pen.fx = pen.fy = null; pen.lostAt = 0; pen.yesSince = 0; }); }
   function camStatus(text) { $("cam-status").textContent = text; }
   function showCamBtn() {
     $("btn-cam").setAttribute("aria-pressed", handOn ? "true" : "false");
@@ -457,7 +473,7 @@
 
   // Is the hand making the drawing shape? Each finger has two levels (straight above one, bent below
   // the other), so a finger that is half way does not flicker between drawing and not drawing.
-  function wantsToDraw(h) {
+  function wantsToDraw(h, handPen) {
     var f = handPen.fingers;
     ["index", "middle", "ring", "pinky"].forEach(function (k) {
       if (!f[k] && h[k] > 1.22) f[k] = true;
@@ -472,64 +488,91 @@
 
   // Add a smoothed point to the line, with in-between points on a gentle curve (Catmull-Rom), so the
   // line is round even when the hand moves fast between two camera pictures.
-  function handLinePoint(px, py) {
+  function handLinePoint(pen, px, py) {
+    var trail = pen.trail;
     var p = { x: clamp(px / W, 0, 1), y: clamp(py / H, 0, 1) };
     trail.push(p);
     if (trail.length > 4) trail.shift();
-    if (trail.length < 4) { if (trail.length >= 2) penMove("hand", trail[trail.length - 2]); return; }
+    if (trail.length < 4) { if (trail.length >= 2) penMove(pen.id, trail[trail.length - 2]); return; }
     var p0 = trail[0], p1 = trail[1], p2 = trail[2], p3 = trail[3];
     for (var i = 1; i <= 3; i++) {
       var t = i / 3, t2 = t * t, t3 = t2 * t;
-      penMove("hand", {
+      penMove(pen.id, {
         x: clamp(0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3), 0, 1),
         y: clamp(0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3), 0, 1)
       });
     }
   }
-  function handPenUp() {
-    if (!handPen.down) return;
-    if (trail.length >= 2) penMove("hand", trail[trail.length - 1]); // finish the line at the last point
-    handPen.down = false; trail = [];
-    penUp("hand");
+  function handPenUp(pen) {
+    if (!pen) { pens.forEach(handPenUp); return; }
+    if (!pen.down) return;
+    if (pen.trail.length >= 2) penMove(pen.id, pen.trail[pen.trail.length - 1]); // finish the line at the last point
+    pen.down = false; pen.trail = [];
+    penUp(pen.id);
   }
 
   var GRACE = 400;      // ms: the hand may vanish for a moment (a blur, a fast move) without ending the line
   var LIFT = 180;       // ms: the drawing shape must be gone this long before the line ends
   var START = 60;       // ms: and there this long before a line starts
-  function onHand(h, now) {
+  // Every camera picture: the hands seen (none, one or more). Each is given to the pen that was
+  // nearest to it last time, so a hand keeps its own line even when the hand finder lists them in a
+  // different order.
+  function onHands(list, now) {
     now = now || performance.now();
-    if (!h) {
+    var n = handCount(), seen = (list || []).slice(0, n).map(function (h) {
+      var pt = settings.pen === "pinch" ? { x: (h.tip.x + h.thumb.x) / 2, y: (h.tip.y + h.thumb.y) / 2 } : h.tip;
+      return { h: h, raw: toDrawing(pt, h) };
+    });
+    var free = pens.slice(0, n), pairs = [];
+    seen.forEach(function (o, i) { free.forEach(function (pen) {
+      if (pen.raw) pairs.push({ i: i, pen: pen, d: Math.hypot(o.raw.x - pen.raw.x, o.raw.y - pen.raw.y) });
+    }); });
+    pairs.sort(function (a, b) { return a.d - b.d; });
+    var used = {}, got = {};
+    pairs.forEach(function (q) { if (used[q.i] || got[q.pen.k]) return; used[q.i] = true; got[q.pen.k] = true; onePen(q.pen, seen[q.i], now); });
+    // New hands take a pen nobody is using (one with no hand first).
+    seen.forEach(function (o, i) {
+      if (used[i]) return;
+      var pen = null;
+      for (var k = 0; k < n; k++) if (!got[k] && !pens[k].raw) { pen = pens[k]; break; }
+      if (!pen) for (var k2 = 0; k2 < n; k2++) if (!got[k2]) { pen = pens[k2]; break; }
+      if (!pen) return;
+      used[i] = true; got[pen.k] = true; onePen(pen, o, now);
+    });
+    pens.forEach(function (pen) { if (!got[pen.k]) onePen(pen, null, now); });
+  }
+  function onePen(handPen, o, now) {
+    if (!o) {
+      if (!handPen.raw && !handPen.down) return;
       if (!handPen.lostAt) handPen.lostAt = now;
-      if (now - handPen.lostAt > GRACE) { hand = null; bones = null; fx = fy = null; handPenUp(); handPen.yesSince = 0; }
+      if (now - handPen.lostAt > GRACE) { handPen.hand = null; handPen.raw = null; handPen.bones = null; handPen.fx = handPen.fy = null; handPenUp(handPen); handPen.yesSince = 0; handPen.lostAt = 0; }
       return;
     }
+    var h = o.h, raw = o.raw, hand = handPen.hand;
     var lostFor = handPen.lostAt ? now - handPen.lostAt : 0;
-    handPen.lostAt = 0;
-    // The point that draws: the finger tip, or (pinching) the middle of finger and thumb.
-    var pt = settings.pen === "pinch" ? { x: (h.tip.x + h.thumb.x) / 2, y: (h.tip.y + h.thumb.y) / 2 } : h.tip;
-    var raw = toDrawing(pt, h);
+    handPen.lostAt = 0; handPen.raw = raw;
     // Back after a short gap but somewhere else: end the old line rather than join with a jump.
-    if (lostFor && hand && Math.hypot(raw.x - hand.x * W, raw.y - hand.y * H) > Math.min(W, H) * 0.15) { handPenUp(); fx = fy = null; }
-    if (!fx) { fx = new OneEuro(); fy = new OneEuro(); }
-    var sx = fx.filter(raw.x, now / 1000), sy = fy.filter(raw.y, now / 1000);
-    hand = { x: clamp(sx / W, 0, 1), y: clamp(sy / H, 0, 1) };
+    if (lostFor && hand && Math.hypot(raw.x - hand.x * W, raw.y - hand.y * H) > Math.min(W, H) * 0.15) { handPenUp(handPen); handPen.fx = handPen.fy = null; }
+    if (!handPen.fx) { handPen.fx = new OneEuro(); handPen.fy = new OneEuro(); }
+    var sx = handPen.fx.filter(raw.x, now / 1000), sy = handPen.fy.filter(raw.y, now / 1000);
+    hand = handPen.hand = { x: clamp(sx / W, 0, 1), y: clamp(sy / H, 0, 1) };
     // The hand's outline, moved by the same amount the smoothing moved the finger tip, so they line up.
     var ox = sx - raw.x, oy = sy - raw.y;
-    bones = h.pts ? h.pts.map(function (q) { var d = toDrawing(q, h); return { x: d.x + ox, y: d.y + oy }; }) : null;
-    var want = wantsToDraw(h);
+    handPen.bones = h.pts ? h.pts.map(function (q) { var d = toDrawing(q, h); return { x: d.x + ox, y: d.y + oy }; }) : null;
+    var want = wantsToDraw(h, handPen);
     if (want) { handPen.noSince = 0; if (!handPen.yesSince) handPen.yesSince = now; }
     else { handPen.yesSince = 0; if (!handPen.noSince) handPen.noSince = now; }
     if (!handPen.down && want && now - handPen.yesSince >= START && !scanning()) {
-      handPen.down = true; trail = [];
-      penDown("hand", { x: hand.x, y: hand.y });
-      trail.push({ x: hand.x, y: hand.y });
-    } else if (handPen.down && !want && now - handPen.noSince >= LIFT) handPenUp();
-    else if (handPen.down && want) handLinePoint(sx, sy);
+      handPen.down = true; handPen.trail = [];
+      penDown(handPen.id, { x: hand.x, y: hand.y }, penInst(handPen));
+      handPen.trail.push({ x: hand.x, y: hand.y });
+    } else if (handPen.down && !want && now - handPen.noSince >= LIFT) handPenUp(handPen);
+    else if (handPen.down && want) handLinePoint(handPen, sx, sy);
   }
   function camStart() {
     handOn = true; showCamBtn();
     window.TuneHands.start({
-      video: video, onHand: onHand, cameraId: chosenCamera(), turnFor: turnFor, onTurn: onTurn,
+      video: video, onHands: onHands, numHands: handCount(), cameraId: chosenCamera(), turnFor: turnFor, onTurn: onTurn,
       onStatus: function (text, kind) {
         camStatus(text);
         if (kind === "ready") {
@@ -540,7 +583,7 @@
           refreshCameras();
         }
       }
-    }).catch(function (err) { if (err && err.message === "stopped") return; handOn = false; hand = null; showCamBtn(); });
+    }).catch(function (err) { if (err && err.message === "stopped") return; handOn = false; forgetPens(); showCamBtn(); });
   }
 
   /* ---------- Which camera (when a USB webcam is plugged in), and which way up ----------
@@ -572,7 +615,7 @@
       if (label && by["name:" + label] !== turn) { by["name:" + label] = turn; ch = true; }
       if (ch) setSetting("turnBy", by);
     }
-    if (was !== (turn === 180)) { fx = fy = null; if (found) announce(turn === 180 ? "The camera is upside down. The picture has been turned over." : "The camera picture is the right way up."); }
+    if (was !== (turn === 180)) { pens.forEach(function (pen) { pen.fx = pen.fy = null; }); if (found) announce(turn === 180 ? "The camera is upside down. The picture has been turned over." : "The camera picture is the right way up."); }
   }
   function refreshCameras() {
     return window.TuneHands.listCameras().then(function (list) {
@@ -598,9 +641,8 @@
     else refreshCameras();
   }
   function restartCamera(msg) {
-    var keepPen = handPen.down;
-    if (keepPen) handPenUp();
-    hand = null; bones = null; fx = fy = null;
+    handPenUp();
+    forgetPens();
     camStatus(msg);
     camStart();
   }
@@ -630,8 +672,8 @@
   function camStop(quiet) {
     if (!handOn) return;
     window.TuneHands.stop();
-    handOn = false; hand = null; fx = fy = null;
-    handPenUp();
+    handOn = false;
+    handPenUp(); forgetPens();
     camStatus(""); showCamBtn();
     if (!quiet) announce("The camera is off.");
   }
@@ -764,21 +806,23 @@
       g.beginPath(); g.arc(s.x * W, s.y * H, rad, 0, 6.283); g.stroke();
     });
     g.globalAlpha = 1;
-    // The hand's outline: always when the camera picture is hidden, and if chosen when it shows.
-    if (handOn && hand && bones && (!settings.showCam || settings.bones)) drawBones();
-    // Where the hand is pointing (draw in the air): a ring, filled while drawing.
-    if (handOn && hand) {
-      var hc = instById(settings.inst).color, hr = Math.max(14, lineWidth() * 1.4);
+    if (handOn) pens.forEach(function (pen) {
+      var hand = pen.hand;
+      if (!hand) return;
+      // The hand's outline: always when the camera picture is hidden, and if chosen when it shows.
+      if (pen.bones && (!settings.showCam || settings.bones)) drawBones(pen.bones);
+      // Where the hand is pointing (draw in the air): a ring in its instrument's colour, filled while drawing.
+      var hc = instById(penInst(pen)).color, hr = Math.max(14, lineWidth() * 1.4);
       g.lineWidth = 4; g.strokeStyle = "#000";
       g.beginPath(); g.arc(hand.x * W, hand.y * H, hr + 2, 0, 6.283); g.stroke();
       g.lineWidth = 4; g.strokeStyle = hc;
       g.beginPath(); g.arc(hand.x * W, hand.y * H, hr, 0, 6.283); g.stroke();
-      if (handPen.down) { g.fillStyle = hc; g.beginPath(); g.arc(hand.x * W, hand.y * H, hr * 0.55, 0, 6.283); g.fill(); }
-    }
+      if (pen.down) { g.fillStyle = hc; g.beginPath(); g.arc(hand.x * W, hand.y * H, hr * 0.55, 0, 6.283); g.fill(); }
+    });
   }
   var BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
     [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
-  function drawBones() {
+  function drawBones(bones) {
     var lw = clamp(Math.min(W, H) / 160, 3, 7);
     g.lineCap = "round"; g.lineJoin = "round";
     g.strokeStyle = "rgba(255,255,255,0.5)"; g.lineWidth = lw;
@@ -933,6 +977,12 @@
   sel("set-press", "press", false, function () { applyPressMode(); clearInterval(scan.timer); });
   sel("set-scan-speed", "scanSeconds", true);
   sel("set-pen", "pen", false);
+  sel("set-hands", "hands", true, function () {
+    // Hands beyond the new number stop drawing; the camera follows the new number straight away.
+    pens.forEach(function (pen) { if (pen.k >= handCount()) { handPenUp(pen); pen.hand = pen.raw = pen.bones = null; pen.fx = pen.fy = null; } });
+    window.TuneHands.setNumHands(handCount());
+    announce(handCount() === 1 ? "One hand can draw." : handCount() + " hands can draw, each with its own instrument.");
+  });
   sel("set-steady", "steady", false);
   sel("set-beat-style", "beatStyle", false);
   chk("set-show-cam", "showCam", showCamBtn);
@@ -993,7 +1043,7 @@
   function preloadHands() {
     if (!settings.preload || !window.TuneHands || window.TuneHands.isReady()) return;
     if (navigator.connection && navigator.connection.saveData) return;
-    var go = function () { window.TuneHands.preload().catch(function () { /* it loads when the button is pressed instead */ }); };
+    var go = function () { window.TuneHands.preload(handCount()).catch(function () { /* it loads when the button is pressed instead */ }); };
     if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 1500);
   }
 
@@ -1009,8 +1059,8 @@
 
   // For testing.
   window.DrawTune = {
-    state: function () { return { playing: playing, lines: lines.length, plan: plan.map(function (s) { return s.length; }), inst: settings.inst, scale: settings.scale, press: settings.press, scanI: scan.i, ctx: ctx && ctx.state, cam: handOn }; },
-    surprise: surpriseLine, play: play, stop: stop, onHand: onHand,
+    state: function () { return { playing: playing, lines: lines.length, plan: plan.map(function (s) { return s.length; }), inst: settings.inst, scale: settings.scale, press: settings.press, scanI: scan.i, ctx: ctx && ctx.state, cam: handOn, insts: lines.map(function (l) { return l.inst; }), pens: pens.map(function (p) { return p.hand ? (p.down ? "down" : "up") : "-"; }) }; },
+    surprise: surpriseLine, play: play, stop: stop, onHands: onHands,
     addLine: function (inst, pts) { addLine({ inst: inst, pts: pts, shown: 1 }); replan(); }
   };
 })();

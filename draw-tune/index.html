@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209h">
+<link rel="stylesheet" href="css/style.css?v=20261209i">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -205,6 +205,15 @@
           </select>
         </div>
         <div class="field">
+          <label for="set-hands">Hands that can draw</label>
+          <select id="set-hands" aria-describedby="hands-desc">
+            <option value="1">1 hand</option>
+            <option value="2">2 hands (a duet)</option>
+            <option value="4">4 hands (two children, both hands)</option>
+          </select>
+        </div>
+        <p class="help" id="hands-desc">Each hand draws its own line in its own colour and instrument: hand 1 plays the chosen instrument, the others play the next ones on the list. More hands can make the camera a little slower on older iPads.</p>
+        <div class="field">
           <label for="set-camera">Camera</label>
           <select id="set-camera" aria-describedby="camera-desc"></select>
         </div>
@@ -266,8 +275,8 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="../loops/js/sounds.js?v=20261206a"></script>
-<script src="js/instruments.js?v=20261209h"></script>
-<script src="js/hands.js?v=20261209h"></script>
-<script src="js/draw-tune.js?v=20261209h"></script>
+<script src="js/instruments.js?v=20261209i"></script>
+<script src="js/hands.js?v=20261209i"></script>
+<script src="js/draw-tune.js?v=20261209i"></script>
 </body>
 </html>

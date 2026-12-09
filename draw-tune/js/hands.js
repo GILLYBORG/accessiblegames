@@ -5,12 +5,12 @@
    Privacy: the camera picture goes only to the hand finder, inside this browser, frame by frame.
    Nothing is recorded, saved or sent anywhere, and the camera turns off when the page is hidden.
 
-   TuneHands.start({ video, onHand, onStatus }) -> Promise
-     onHand(h, time) for every camera picture: h = null (no hand seen), or
+   TuneHands.start({ video, onHands, numHands, onStatus }) -> Promise
+     onHands(list, time) for every camera picture: list = the hands seen (maybe none), each
        { t, tip, thumb: {x, y} 0..1 across the picture as the child sees it (mirrored),
          size, pinch (finger-thumb gap in hand sizes), index/middle/ring/pinky (how straight each finger is),
          vw, vh (picture size) }
-   TuneHands.stop() */
+   TuneHands.setNumHands(n) follows 1, 2 or 4 hands. TuneHands.stop() */
 (function () {
   "use strict";
   var SCRIPT = (document.currentScript && document.currentScript.src) || location.href;
@@ -20,17 +20,34 @@
 
   function isSafari() { return /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent); }
 
+  var numHands = 1, lmkNow = null;
+  // Follow more (or fewer) hands: the hand finder can change this without starting again.
+  function setNumHands(n) {
+    n = n === 2 || n === 4 ? n : 1;
+    if (n === numHands) return;
+    numHands = n;
+    // The hand finder takes the number of hands only when it is made, so make a new one (about a
+    // second; the old one keeps working until the new one is ready).
+    if (!lmkNow) return;
+    var old = lmkNow;
+    lmkNow = null; landmarkerPromise = null; ready = false;
+    load().then(function (lmk) {
+      if (st && st.lmk === old) st.lmk = lmk;
+      try { old.close(); } catch (e) { /* ignore */ }
+    }).catch(function () { lmkNow = old; ready = true; landmarkerPromise = Promise.resolve(old); });
+  }
   var landmarkerPromise = null, ready = false, visionLib = null, visionFiles = null;
   function load() {
     if (landmarkerPromise) return landmarkerPromise;
     landmarkerPromise = import(LIB + "vision_bundle.mjs").then(function (vision) {
       return vision.FilesetResolver.forVisionTasks(LIB + "wasm").then(function (files) {
         visionLib = vision; visionFiles = files;
+        var want = numHands;
         function make(delegate) {
           return vision.HandLandmarker.createFromOptions(files, {
             baseOptions: { modelAssetPath: MODEL, delegate: delegate },
             runningMode: "VIDEO",
-            numHands: 1,
+            numHands: want,
             minHandDetectionConfidence: 0.5,
             minHandPresenceConfidence: 0.5,
             minTrackingConfidence: 0.5
@@ -38,7 +55,12 @@
         }
         // The GPU is faster on Chromebooks; Safari on an iPad is more reliable on the CPU.
         var made = isSafari() ? make("CPU") : make("GPU").catch(function () { return make("CPU"); });
-        return made.then(function (lmk) { ready = true; warmUp(lmk); keepOnDevice(files); return lmk; });
+        return made.then(function (lmk) {
+          lmkNow = lmk; ready = true; warmUp(lmk); keepOnDevice(files);
+          // The number of hands changed while it was being made: make it again with the new number.
+          if (want !== numHands) { var n = numHands; numHands = want; setTimeout(function () { setNumHands(n); }, 0); }
+          return lmk;
+        });
       });
     });
     landmarkerPromise.catch(function () { landmarkerPromise = null; });
@@ -127,7 +149,7 @@
     }).catch(function () { /* no face finder: the picture stays as it is (the setting can turn it) */ });
   }
 
-  var st = null; // { video, stream, raf, vfc, lmk, lastT, onHand }
+  var st = null; // { video, stream, raf, vfc, lmk, lastT, onHands }
   function d2(a, b) { var x = a.x - b.x, y = a.y - b.y; return Math.sqrt(x * x + y * y); }
   // How far each finger is stretched out: tip-to-wrist over middle-joint-to-wrist (about 1 bent, 1.3+ straight).
   function reach(lm, tip, pip) { return d2(lm[tip], lm[0]) / (d2(lm[pip], lm[0]) || 1e-6); }
@@ -152,21 +174,24 @@
     st.lastT = now;
     var res;
     try { res = st.lmk.detectForVideo(v, now); } catch (e) { return; }
-    var raw = res && res.landmarks && res.landmarks[0];
     // Mirrored like a mirror; and if the camera is mounted upside down, turned the right way up.
-    var turned = st.turn === 180;
-    var lm = raw && raw.map(function (q) { return turned ? { x: q.x, y: 1 - q.y } : { x: 1 - q.x, y: q.y }; });
-    if (!lm) { st.onHand(null, now); return; }
-    st.onHand({
-      t: now,
-      tip: lm[8],                                      // pointing finger tip
-      thumb: lm[4],                                    // thumb tip
-      size: d2(lm[0], lm[9]) || 0.1,                   // wrist to middle knuckle (how big the hand looks)
-      pinch: d2(lm[4], lm[8]) / (d2(lm[0], lm[9]) || 0.1), // finger-thumb gap, in hand sizes
-      index: reach(lm, 8, 6), middle: reach(lm, 12, 10), ring: reach(lm, 16, 14), pinky: reach(lm, 20, 18),
-      pts: lm,                                         // all 21 points of the hand, for its outline
-      vw: v.videoWidth, vh: v.videoHeight
-    }, now);
+    var turned = st.turn === 180, all = (res && res.landmarks) || [], list = [];
+    all.forEach(function (raw) {
+      var lm = raw.map(function (q) { return turned ? { x: q.x, y: 1 - q.y } : { x: 1 - q.x, y: q.y }; });
+      // The same hand found twice (it happens now and then): keep one.
+      if (list.some(function (o) { return d2(o.pts[0], lm[0]) < 0.03 && d2(o.tip, lm[8]) < 0.03; })) return;
+      list.push({
+        t: now,
+        tip: lm[8],                                      // pointing finger tip
+        thumb: lm[4],                                    // thumb tip
+        size: d2(lm[0], lm[9]) || 0.1,                   // wrist to middle knuckle (how big the hand looks)
+        pinch: d2(lm[4], lm[8]) / (d2(lm[0], lm[9]) || 0.1), // finger-thumb gap, in hand sizes
+        index: reach(lm, 8, 6), middle: reach(lm, 12, 10), ring: reach(lm, 16, 14), pinky: reach(lm, 20, 18),
+        pts: lm,                                         // all 21 points of the hand, for its outline
+        vw: v.videoWidth, vh: v.videoHeight
+      });
+    });
+    st.onHands(list, now);
   }
   function friendly(err) {
     var n = err && err.name;
@@ -178,7 +203,8 @@
 
   function start(opts) {
     stop();
-    var my = st = { turn: 0, autoTurn: false, onTurn: opts.onTurn, turnFor: opts.turnFor, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: warmT, lastVideoTime: -1, onHand: opts.onHand || function () {} };
+    var my = st = { turn: 0, autoTurn: false, onTurn: opts.onTurn, turnFor: opts.turnFor, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: warmT, lastVideoTime: -1, onHands: opts.onHands || function () {} };
+    setNumHands(opts.numHands);
     var status = opts.onStatus || function () {};
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       var e0 = new Error(window.isSecureContext ? "This browser cannot use the camera." : "The camera only works on a secure (https) page.");
@@ -252,10 +278,10 @@
   function cameraName(d, i) { return (d.label || "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "") || "Camera " + (i + 1); }
 
   window.TuneHands = {
-    start: start, stop: stop, on: function () { return !!st; },
+    start: start, stop: stop, setNumHands: setNumHands, on: function () { return !!st; },
     listCameras: listCameras,
     // Get the hand finder ready in the background (no camera): downloads and sets it up.
-    preload: function () { return load().then(function () { return true; }); },
+    preload: function (n) { if (n) setNumHands(n); return load().then(function () { return true; }); },
     isReady: function () { return ready; }, cameraId: cameraId, cameraLabel: cameraLabel, cameraName: cameraName,
     // The adult changed the setting: apply it now (and look again if it is "find out by itself").
     retune: function () {
