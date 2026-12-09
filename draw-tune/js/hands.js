@@ -19,7 +19,7 @@
 
   function isSafari() { return /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent); }
 
-  var landmarkerPromise = null;
+  var landmarkerPromise = null, ready = false;
   function load() {
     if (landmarkerPromise) return landmarkerPromise;
     landmarkerPromise = import(LIB + "vision_bundle.mjs").then(function (vision) {
@@ -35,11 +35,42 @@
           });
         }
         // The GPU is faster on Chromebooks; Safari on an iPad is more reliable on the CPU.
-        return isSafari() ? make("CPU") : make("GPU").catch(function () { return make("CPU"); });
+        var made = isSafari() ? make("CPU") : make("GPU").catch(function () { return make("CPU"); });
+        return made.then(function (lmk) { ready = true; warmUp(lmk); keepOnDevice(files); return lmk; });
       });
     });
     landmarkerPromise.catch(function () { landmarkerPromise = null; });
     return landmarkerPromise;
+  }
+
+  // The first look is slow (the hand finder sets itself up then), so do it once on a blank picture
+  // straight away, not when the child is waiting.
+  var warmT = 0;
+  function warmUp(lmk) {
+    try {
+      var c = document.createElement("canvas"); c.width = 64; c.height = 64;
+      c.getContext("2d").fillRect(0, 0, 64, 64);
+      warmT = performance.now();
+      lmk.detectForVideo(c, warmT);
+    } catch (e) { /* ignore: it just warms up on the first camera picture instead */ }
+  }
+
+  /* Keep the hand tracking files on this device (about 18 MB), so the next visit starts quickly and
+     works on a weak connection. A small helper at the top of the site (blink-files-sw.js, shared
+     with Blink Yes) does it; it only ever handles the files in blink/vendor/ and draw-tune/vendor/. */
+  var swReg = null;
+  function keepOnDevice(files) {
+    if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+    try {
+      if (!swReg) {
+        swReg = navigator.serviceWorker.register(new URL("../../blink-files-sw.js", SCRIPT).href, { scope: new URL("../", SCRIPT).href });
+        swReg.catch(function () { swReg = null; });
+      }
+      var list = [LIB + "vision_bundle.mjs", MODEL];
+      if (files && files.wasmLoaderPath) list.push(new URL(files.wasmLoaderPath, location.href).href);
+      if (files && files.wasmBinaryPath) list.push(new URL(files.wasmBinaryPath, location.href).href);
+      navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage({ type: "keep", files: list }); }).catch(function () {});
+    } catch (e) { /* not kept: they just load from the internet next time */ }
   }
 
   var st = null; // { video, stream, raf, vfc, lmk, lastT, onHand }
@@ -93,7 +124,7 @@
 
   function start(opts) {
     stop();
-    var my = st = { turn: opts.turn || 0, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: 0, lastVideoTime: -1, onHand: opts.onHand || function () {} };
+    var my = st = { turn: opts.turn || 0, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: warmT, lastVideoTime: -1, onHand: opts.onHand || function () {} };
     var status = opts.onStatus || function () {};
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       var e0 = new Error(window.isSecureContext ? "This browser cannot use the camera." : "The camera only works on a secure (https) page.");
@@ -102,6 +133,8 @@
       return Promise.reject(e0);
     }
     status("Starting the camera…", "loading");
+    var finder = load(); // at the same time as the camera (it is usually ready already)
+    finder.catch(function () {});
     // A sharper picture helps the hand finder when the hand is small or far away.
     var v = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
     if (opts.cameraId) v.deviceId = { exact: opts.cameraId }; else v.facingMode = "user";
@@ -117,8 +150,8 @@
       my.video.muted = true; my.video.setAttribute("playsinline", ""); my.video.setAttribute("muted", "");
       my.video.srcObject = stream;
       var p = my.video.play(); if (p && p.catch) p.catch(function () {});
-      status("Getting the hand finder ready…", "loading");
-      return load();
+      if (!ready) status("Getting the hand finder ready…", "loading");
+      return finder;
     }).then(function (lmk) {
       if (st !== my) throw new Error("stopped");
       my.lmk = lmk;
@@ -156,7 +189,10 @@
 
   window.TuneHands = {
     start: start, stop: stop, on: function () { return !!st; },
-    listCameras: listCameras, cameraId: cameraId, cameraName: cameraName,
+    listCameras: listCameras,
+    // Get the hand finder ready in the background (no camera): downloads and sets it up.
+    preload: function () { return load().then(function () { return true; }); },
+    isReady: function () { return ready; }, cameraId: cameraId, cameraName: cameraName,
     setTurn: function (t) { if (st) st.turn = t; }
   };
 })();
