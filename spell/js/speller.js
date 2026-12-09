@@ -130,7 +130,8 @@
 
   /* ---------- Drawing ---------- */
   var board = $("board"), controls = $("controls");
-  var letterKeys = [], rows = [];
+  var letterKeys = [], rows = [], speakKey = null;
+  var SPEAK_HTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Speak</span>';
   function shown(ch) { return settings.letterCase === "lower" ? ch.toLowerCase() : ch; }
   function renderBoard() {
     var order = letterOrder(), cols = Number(settings.cols) || 6;
@@ -146,6 +147,11 @@
       else { b.textContent = shown(ch); b.setAttribute("aria-label", ch === "Z" ? "Zed" : ch); }
       row.appendChild(b); letterKeys.push(b);
     });
+    // Speak: a tall button in the last column, beside all the letter rows.
+    speakKey = document.createElement("button");
+    speakKey.type = "button"; speakKey.className = "key key-tool key-speak"; speakKey.setAttribute("data-act", "speak");
+    speakKey.innerHTML = SPEAK_HTML;
+    board.insertBefore(speakKey, board.firstChild);
     var rowCount = Math.ceil(order.length / cols);
     board.style.gridTemplateRows = "repeat(" + rowCount + ", 1fr)";
   }
@@ -208,13 +214,18 @@
 
   /* ---------- Switch scanning ----------
      Rows: the light goes down the rows (letter rows, then Speak/Delete/Clear). A press opens the row;
-     the light goes along it; a press picks. After `loops` times along the row with no press it goes
-     back to the rows. One: the light goes over every key in turn. After each pick the light starts
+     the light goes along it (and on to Speak, at the end of every row); a press picks. After `loops`
+     times along the row with no press it goes back to the rows. Speak is also its own stop after the
+     letter rows. One: the light goes over every key in turn. After each pick the light starts
      again at the top, where the most likely letters now are. */
   var scan = { phase: "row", row: 0, cell: -1, passes: 0, timer: null, hold: false };
-  function groups() { return rows.concat([controls]); }
-  function cellsOf(g) { return Array.prototype.slice.call(g.querySelectorAll(".key")); }
-  function allKeys() { return letterKeys.concat(cellsOf(controls)); }
+  function groups() { return rows.concat([speakKey, controls]); }
+  function cellsOf(g) {
+    if (g === speakKey) return [speakKey];
+    var keys = Array.prototype.slice.call(g.querySelectorAll(".key"));
+    return g === controls ? keys : keys.concat([speakKey]);
+  }
+  function allKeys() { return letterKeys.concat([speakKey], cellsOf(controls)); }
   function clearLight() {
     Array.prototype.forEach.call(document.querySelectorAll(".is-scan, .row-lit"), function (el) { el.classList.remove("is-scan", "row-lit"); });
   }
@@ -226,7 +237,7 @@
   function sayItem(el) {
     if (!settings.sayLit || !el) return;
     if (el.classList.contains("row") || el === controls) {
-      var names = cellsOf(el).map(function (k) { return k.hasAttribute("data-ch") ? spoken(k.getAttribute("data-ch")) : k.textContent.trim(); });
+      var names = (el === controls ? cellsOf(el) : el.querySelectorAll(".key").length ? Array.prototype.slice.call(el.querySelectorAll(".key")) : []).map(function (k) { return k.hasAttribute("data-ch") ? spoken(k.getAttribute("data-ch")) : k.textContent.trim(); });
       say(el === controls ? names.join(", ") : names.join(" "));
     } else say(el.hasAttribute("data-ch") ? spoken(el.getAttribute("data-ch")) : el.textContent.trim());
   }
@@ -268,6 +279,7 @@
   }
   function switchPress() {
     if (!settings.scanning || openPanel) return;
+    if (settings.style !== "one" && scan.phase === "row" && groups()[scan.row] === speakKey) { pick(speakKey); afterPick(); return; }
     if (settings.style !== "one" && scan.phase === "row") {
       scan.phase = "cell"; scan.cell = 0; scan.passes = 0;
       paintScan(); restartTimer();
