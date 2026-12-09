@@ -198,3 +198,5 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .speed-btn:disabled { opacity: 0.4; cursor: default; }
 .speed-now { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; padding: 8px 2px; border-radius: 12px; background: #000; color: #ffe14d; font: 900 clamp(1.1rem, 3vmin, 1.6rem)/1.1 var(--round); }
 .speed-now small { color: var(--muted); font: 700 0.75rem/1.2 var(--font); }
+#speed-slower { background: #ffe14d; border-color: #ffe14d; color: #000; }
+#speed-faster { background: #2fbf71; border-color: #2fbf71; color: #000; }
