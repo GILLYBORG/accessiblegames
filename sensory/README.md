@@ -69,7 +69,9 @@ microphone hears: a voice, a hum, a clap or an instrument. Louder sounds make bi
 notes go higher and change the colour (low = red, high = purple). Pictures in Settings: Ripples,
 Garden (sing to grow the flowers) and Sun. Settings also has "How easily it hears" and a loudness bar.
 A tap, a look or a switch press makes a pretend sound, so everyone can play.
-Link options: `&sing=ripples|garden|sun`, `&sens=1` to `4`.
+More pictures: Paint trail (save the painting as a PNG), Fireworks, Creatures (SG's fish, or your own
+pictures), Your own picture (comes into focus with sound; memory only) and Galaxy.
+Link options: `&sing=ripples|garden|sun|paint|fireworks|creatures|photo|galaxy`, `&sens=1` to `4`.
 
 Privacy: the microphone is only measured on the device (how loud, how high). Nothing is recorded,
 saved or sent, and the microphone turns off when you leave the activity or hide the page.

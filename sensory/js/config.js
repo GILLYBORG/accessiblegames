@@ -96,7 +96,9 @@ window.SENSORY_CONFIG = {
       label: "Sing and see. The picture listens through the microphone and answers any voice, hum, clap or instrument with light and colour.",
       // Being tested: not on the menu yet, open it with ?activity=sing (it is on the testing page).
       // Delete this line to show it on the menu.
-      testing: true
+      testing: true,
+      // "Your own picture" and "Creatures" can use pictures added with "Add your own picture".
+      ownPictures: "In Your own picture, your photo comes into focus and glows with the sound (a clap shows the next one). In Creatures, your pictures swim to the sound."
       // The picture (Ripples, Garden or Sun) and how easily it hears are picked in Settings,
       // or with a link: ?activity=sing&sing=garden&sens=3 (sens 1 to 4)
     }
@@ -164,7 +166,7 @@ window.SENSORY_CONFIG = {
     teacherLock: false, // true hides the Home button so students stay in the Sensory Room (hold 3 s in Settings to turn off)
     snowSound: "wind", // Snow Globe sound: "wind", "music" (wind and music box) or "bells" (wind and sleigh bells)
     bongoMode: "jam",  // Bongo Drums game: "jam", "band", "roll" (drumroll), "animals" or "echo"
-    singStyle: "ripples", // Sing and See picture: "ripples", "garden" or "sun"
+    singStyle: "ripples", // Sing and See picture: "ripples", "garden", "sun", "paint", "fireworks", "creatures", "photo" or "galaxy"
     singSens: 2,     // Sing and See, how easily it hears: 1 a little, 2 normal, 3 a lot, 4 the most
     singMeter: false, // Sing and See: show a loudness bar (handy for setting it up)
     bongoSwitch: "turns", // a switch press plays the drums in turn ("turns"), both together ("both"), or "two": Space is the big drum, Enter the small one

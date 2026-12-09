@@ -39,6 +39,14 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2.3"/><circle cx="7.5" cy="9.5" r="1.6" fill="currentColor"/><path d="M3.5 17l4-4 3 3 2-2 4 4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M19.5 2.5v6M16.5 5.5h6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
         <span>Add your own picture</span>
       </button>
+      <button type="button" class="btn btn-cta" id="btn-save-art" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Save picture</span>
+      </button>
+      <button type="button" class="btn" id="btn-new-art" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M12 10v7M8.5 13.5h7" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
+        <span>New picture</span>
+      </button>
       <button type="button" class="btn btn-scan" id="btn-scan" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/></svg>
         <span>Switch scanning: <span id="scan-state">Off</span></span>
@@ -125,6 +133,11 @@
             <option value="ripples">Ripples: sounds make glowing ripples</option>
             <option value="garden">Garden: sing to grow the flowers</option>
             <option value="sun">Sun: sing and the sun shines</option>
+            <option value="paint">Paint trail: sound paints a picture you can save</option>
+            <option value="fireworks">Fireworks: claps and loud sounds burst into sparks</option>
+            <option value="creatures">Creatures: fish swim to the sound and dance</option>
+            <option value="photo">Your own picture: comes into focus and glows</option>
+            <option value="galaxy">Galaxy: stars swirl faster and brighter</option>
           </select>
         </div>
         <div class="field">
@@ -324,8 +337,8 @@
 
 <script src="../shared/audio-wake.js?v=20261209a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
-<script src="js/config.js?v=20261209a"></script>
+<script src="js/config.js?v=20261209b"></script>
 <script src="js/pictures.js?v=20261208b"></script>
-<script src="js/game.js?v=20261209a"></script>
+<script src="js/game.js?v=20261209b"></script>
 </body>
 </html>
