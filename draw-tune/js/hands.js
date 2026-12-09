@@ -152,7 +152,10 @@
   var st = null; // { video, stream, raf, vfc, lmk, lastT, onHands }
   function d2(a, b) { var x = a.x - b.x, y = a.y - b.y; return Math.sqrt(x * x + y * y); }
   // How far each finger is stretched out: tip-to-wrist over middle-joint-to-wrist (about 1 bent, 1.3+ straight).
-  function reach(lm, tip, pip) { return d2(lm[tip], lm[0]) / (d2(lm[pip], lm[0]) || 1e-6); }
+  // Measured in 3D, in pixels (the hand finder also guesses depth), so a finger pointing towards the
+  // camera still counts as straight even though it looks short in the picture.
+  function d3(a, b, vw, vh) { var x = (a.x - b.x) * vw, y = (a.y - b.y) * vh, z = ((a.z || 0) - (b.z || 0)) * vw; return Math.sqrt(x * x + y * y + z * z); }
+  function reach(lm, tip, pip, vw, vh) { return d3(lm[tip], lm[0], vw, vh) / (d3(lm[pip], lm[0], vw, vh) || 1e-6); }
 
   // Look at every new camera picture (not on a timer), so no picture is missed or looked at twice.
   function next() {
@@ -176,6 +179,7 @@
     try { res = st.lmk.detectForVideo(v, now); } catch (e) { return; }
     // Mirrored like a mirror; and if the camera is mounted upside down, turned the right way up.
     var turned = st.turn === 180, all = (res && res.landmarks) || [], list = [];
+    var vw = v.videoWidth, vh = v.videoHeight;
     all.forEach(function (raw) {
       var lm = raw.map(function (q) { return turned ? { x: q.x, y: 1 - q.y } : { x: 1 - q.x, y: q.y }; });
       // The same hand found twice (it happens now and then): keep one.
@@ -186,7 +190,8 @@
         thumb: lm[4],                                    // thumb tip
         size: d2(lm[0], lm[9]) || 0.1,                   // wrist to middle knuckle (how big the hand looks)
         pinch: d2(lm[4], lm[8]) / (d2(lm[0], lm[9]) || 0.1), // finger-thumb gap, in hand sizes
-        index: reach(lm, 8, 6), middle: reach(lm, 12, 10), ring: reach(lm, 16, 14), pinky: reach(lm, 20, 18),
+        index: reach(raw, 8, 6, vw, vh), middle: reach(raw, 12, 10, vw, vh), ring: reach(raw, 16, 14, vw, vh), pinky: reach(raw, 20, 18, vw, vh),
+        edge: lm[8].x < 0.05 || lm[8].x > 0.95 || lm[8].y < 0.05 || lm[8].y > 0.95 || lm[0].y > 0.97, // near the side of the picture
         pts: lm,                                         // all 21 points of the hand, for its outline
         vw: v.videoWidth, vh: v.videoHeight
       });
