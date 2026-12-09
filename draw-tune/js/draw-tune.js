@@ -27,7 +27,7 @@
   var SKEY = "draw-tune-settings";
   var DEFAULTS = {
     scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
-    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: 0, preload: true, beat: false, beatStyle: "simple",
+    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: "auto", turnBy: {}, preload: true, beat: false, beatStyle: "simple",
     inst: "bells", fsTipSeen: false
   };
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
@@ -528,9 +528,8 @@
   }
   function camStart() {
     handOn = true; showCamBtn();
-    applyTurn();
     window.TuneHands.start({
-      video: video, onHand: onHand, cameraId: chosenCamera(), turn: Number(settings.turn) || 0,
+      video: video, onHand: onHand, cameraId: chosenCamera(), turnFor: turnFor, onTurn: onTurn,
       onStatus: function (text, kind) {
         camStatus(text);
         if (kind === "ready") {
@@ -552,7 +551,29 @@
     if (settings.camera) return settings.camera;
     try { return (JSON.parse(localStorage.getItem("ag-long-blink")) || {}).camera || ""; } catch (e) { return ""; }
   }
-  function applyTurn() { video.classList.toggle("turned", Number(settings.turn) === 180); }
+  // Which way up each camera is: the adult's choice; or, set to "find out by itself", what was found
+  // for that camera before (here, or by Blink Yes / the face switch), checked again at every start.
+  function turnFor(id, label) {
+    if (settings.turn === 0 || settings.turn === 180) return { turn: settings.turn, auto: false };
+    var by = settings.turnBy || {}, ok = function (r) { return r === 0 || r === 180; };
+    if (id && ok(by[id])) return { turn: by[id], auto: true };
+    if (label && ok(by["name:" + label])) return { turn: by["name:" + label], auto: true };
+    try { var lb = JSON.parse(localStorage.getItem("ag-long-blink")) || {}, r = lb.autoRotBy && id ? lb.autoRotBy[id] : null;
+      if (ok(r)) return { turn: r, auto: true }; } catch (e) {}
+    return { turn: 0, auto: true };
+  }
+  function onTurn(id, label, turn, found) {
+    var was = video.classList.contains("turned");
+    video.classList.toggle("turned", turn === 180);
+    // Remember it by the camera's id and by its name (some browsers give a camera a new id now and then).
+    if (found && (id || label)) {
+      var by = Object.assign({}, settings.turnBy || {}), ch = false;
+      if (id && by[id] !== turn) { by[id] = turn; ch = true; }
+      if (label && by["name:" + label] !== turn) { by["name:" + label] = turn; ch = true; }
+      if (ch) setSetting("turnBy", by);
+    }
+    if (was !== (turn === 180)) { fx = fy = null; if (found) announce(turn === 180 ? "The camera is upside down. The picture has been turned over." : "The camera picture is the right way up."); }
+  }
   function refreshCameras() {
     return window.TuneHands.listCameras().then(function (list) {
       cameras = list;
@@ -916,13 +937,12 @@
   sel("set-beat-style", "beatStyle", false);
   chk("set-show-cam", "showCam", showCamBtn);
   chk("set-preload", "preload", function () { if (settings.preload) preloadHands(); });
-  var turnBox = $("set-turn");
-  turnBox.checked = Number(settings.turn) === 180;
-  turnBox.addEventListener("change", function () {
-    change("turn", turnBox.checked ? 180 : 0);
-    applyTurn();
-    window.TuneHands.setTurn(Number(settings.turn));
-    fx = fy = null;
+  var turnSel = $("set-turn");
+  turnSel.value = String(settings.turn);
+  turnSel.addEventListener("change", function () {
+    var v = turnSel.value;
+    change("turn", v === "auto" ? "auto" : Number(v));
+    window.TuneHands.retune();
   });
   $("btn-settings").addEventListener("click", function () { refreshCameras(); });
   chk("set-bones", "bones");
