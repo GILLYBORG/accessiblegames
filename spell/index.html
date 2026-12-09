@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209e">
+<link rel="stylesheet" href="css/style.css?v=20261209h">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101a33">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -75,6 +75,39 @@
       <button type="button" class="btn btn-primary" data-close>Done</button>
     </div>
     <div class="panel-body">
+      <section aria-labelledby="set-prof-title">
+        <h3 id="set-prof-title">Student profile</h3>
+        <div class="prof-link" id="prof-link-box" hidden>
+          <p class="help">These settings came from a shared link: <strong id="prof-link-name"></strong>.</p>
+          <button type="button" class="btn btn-primary" id="prof-keep">Save on this device</button>
+        </div>
+        <div class="field">
+          <label for="prof-select">Profile</label>
+          <select id="prof-select"></select>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="prof-new">New profile</button>
+          <button type="button" class="btn" id="prof-delete">Delete</button>
+        </div>
+        <div class="field" id="prof-new-box" hidden>
+          <label for="prof-name">Name for the new profile (it starts with the settings in use now)</label>
+          <input type="text" id="prof-name" maxlength="40" autocomplete="off" spellcheck="false">
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="prof-new-save">Save profile</button>
+            <button type="button" class="btn" id="prof-new-cancel">Cancel</button>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="prof-file">Save as a file</button>
+          <button type="button" class="btn" id="prof-open">Open a file</button>
+          <button type="button" class="btn" id="prof-share">Copy share link</button>
+        </div>
+        <input type="file" id="prof-input" accept=".json,application/json" hidden>
+        <input type="text" id="prof-share-url" class="share-url" readonly hidden aria-label="Share link">
+        <p class="help" id="prof-note" aria-live="polite"></p>
+        <p class="help">A profile keeps the Teacher settings below for one student, on this device, even after the browser is closed. Changes save to the profile in use. A file or a link moves a profile to another device. Profiles never hold what was spelled.</p>
+      </section>
+
       <section aria-labelledby="set-order-title">
         <h3 id="set-order-title">Letter order</h3>
         <div class="field">
@@ -217,6 +250,6 @@
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="js/letter-model.js?v=20261209c"></script>
 <script src="js/word-symbols.js?v=20261209e"></script>
-<script src="js/speller.js?v=20261209g"></script>
+<script src="js/speller.js?v=20261209h"></script>
 </body>
 </html>

@@ -24,15 +24,42 @@
     sayLit: true, sayPick: true, sayWord: true, rate: 0.85,
     letterCase: "upper", fsTipSeen: false
   };
-  var saved = {};
-  try { saved = JSON.parse(localStorage.getItem(SKEY) || "{}") || {}; } catch (e) { saved = {}; }
+  /* Student profiles: named sets of Teacher settings, kept on this device (localStorage).
+     Only settings are kept: never the message, pictures or recordings. A profile can also go
+     to another device as a file (Save as a file / Open a file) or as a link (?profile=...). */
+  var PKEY = "ag-spell-profiles";
+  var NOT_IN_PROFILE = { fsTipSeen: 1 };
+  var profiles = null;
+  try { profiles = JSON.parse(localStorage.getItem(PKEY) || "null"); } catch (e) { profiles = null; }
+  if (!profiles || !profiles.list || !profiles.list.default) {
+    var old = {};
+    try { old = JSON.parse(localStorage.getItem(SKEY) || "{}") || {}; } catch (e) { old = {}; }
+    profiles = { current: "default", list: { default: { name: "Everyone", s: old } } };
+  }
+  if (!profiles.list[profiles.current]) profiles.current = "default";
+  function storeProfiles() { try { localStorage.setItem(PKEY, JSON.stringify(profiles)); } catch (e) { /* private mode */ } }
+  function cleanSettings(s) {
+    var out = {};
+    Object.keys(DEFAULTS).forEach(function (k) { if (s && k in s && !NOT_IN_PROFILE[k] && typeof s[k] === typeof DEFAULTS[k]) out[k] = s[k]; });
+    return out;
+  }
+  var params = new URLSearchParams(location.search);
+  // A shared link (?profile=...) is used for this visit; Save on this device keeps it.
+  var linkProf = null;
+  if (params.get("profile")) {
+    try {
+      var raw = params.get("profile").replace(/-/g, "+").replace(/_/g, "/");
+      var obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
+      if (obj && obj.s) linkProf = { name: String(obj.n || "Shared profile").slice(0, 40), s: cleanSettings(obj.s) };
+    } catch (e) { linkProf = null; }
+  }
+  var saved = linkProf ? Object.assign({}, linkProf.s) : profiles.list[profiles.current].s;
   var settings = Object.assign({}, DEFAULTS, saved);
   function setSetting(key, value) {
     settings[key] = value; saved[key] = value;
-    try { localStorage.setItem(SKEY, JSON.stringify(saved)); } catch (e) { /* private mode */ }
+    if (!linkProf) storeProfiles();
   }
   // Link options are for this visit only (not saved).
-  var params = new URLSearchParams(location.search);
   function linkPick(name, key, allowed) { var v = params.get(name); if (v !== null && allowed.indexOf(v) >= 0) settings[key] = v; }
   function linkNum(name, key, lo, hi) { var v = Number(params.get(name)); if (params.get(name) !== null && v >= lo && v <= hi) settings[key] = v; }
   function linkBool(name, key) { var v = params.get(name); if (v !== null) settings[key] = v === "1" || v === "on" || v === "true"; }
@@ -490,6 +517,86 @@
     announce(settings.scanning ? "Switch scanning on" : "Switch scanning off");
     startScan();
   });
+
+  /* ---------- Student profiles (Teacher panel) ---------- */
+  function newId() { return "p" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
+  function profileName() { return linkProf ? linkProf.name : profiles.list[profiles.current].name; }
+  function profileNote(t) { var el = $("prof-note"); el.textContent = t; }
+  function fillProfiles() {
+    var sel = $("prof-select");
+    sel.innerHTML = "";
+    Object.keys(profiles.list).forEach(function (id) {
+      var o = document.createElement("option"); o.value = id; o.textContent = profiles.list[id].name; sel.appendChild(o);
+    });
+    sel.value = profiles.current;
+    sel.disabled = !!linkProf;
+    $("prof-delete").disabled = !!linkProf || profiles.current === "default";
+    $("prof-link-box").hidden = !linkProf;
+    if (linkProf) $("prof-link-name").textContent = linkProf.name;
+  }
+  function goTo(id) { profiles.current = id; storeProfiles(); location.href = location.pathname; }
+  $("prof-select").addEventListener("change", function () { goTo($("prof-select").value); });
+  $("prof-new").addEventListener("click", function () { $("prof-new-box").hidden = false; $("prof-name").value = ""; $("prof-name").focus(); });
+  $("prof-new-cancel").addEventListener("click", function () { $("prof-new-box").hidden = true; });
+  $("prof-new-save").addEventListener("click", function () {
+    var name = $("prof-name").value.trim().slice(0, 40);
+    if (!name) { $("prof-name").focus(); return; }
+    var id = newId();
+    profiles.list[id] = { name: name, s: cleanSettings(settings) }; // starts with the settings in use now
+    profiles.current = id; saved = profiles.list[id].s; linkProf = null; storeProfiles();
+    $("prof-new-box").hidden = true; fillProfiles();
+    profileNote("Saved " + name + " on this device. It uses the settings below.");
+  });
+  var deleteArmed = false;
+  $("prof-delete").addEventListener("click", function () {
+    if (profiles.current === "default") return;
+    if (!deleteArmed) { deleteArmed = true; $("prof-delete").textContent = "Tap again to delete"; setTimeout(function () { deleteArmed = false; $("prof-delete").textContent = "Delete"; }, 4000); return; }
+    delete profiles.list[profiles.current];
+    goTo("default");
+  });
+  $("prof-keep").addEventListener("click", function () {
+    var id = newId();
+    profiles.list[id] = { name: linkProf.name, s: cleanSettings(settings) };
+    profiles.current = id; saved = profiles.list[id].s; linkProf = null; storeProfiles();
+    history.replaceState(null, "", location.pathname);
+    fillProfiles(); profileNote("Saved " + profiles.list[id].name + " on this device.");
+  });
+  function packed() { return { app: "free-speech", v: 1, n: profileName(), s: cleanSettings(settings) }; }
+  $("prof-file").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(packed(), null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "free-speech-" + profileName().replace(/[^a-z0-9]+/gi, "-").toLowerCase() + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    profileNote("Saved a file. Open it on another device with Open a file.");
+  });
+  $("prof-open").addEventListener("click", function () { $("prof-input").click(); });
+  $("prof-input").addEventListener("change", function () {
+    var f = this.files && this.files[0]; this.value = "";
+    if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var obj = JSON.parse(r.result);
+        if (!obj || obj.app !== "free-speech" || !obj.s) throw new Error("not a profile");
+        var id = newId();
+        profiles.list[id] = { name: String(obj.n || "Profile").slice(0, 40), s: cleanSettings(obj.s) };
+        goTo(id);
+      } catch (e) { profileNote("That file is not a Free Speech profile."); }
+    };
+    r.readAsText(f);
+  });
+  $("prof-share").addEventListener("click", function () {
+    var json = JSON.stringify({ n: profileName(), s: cleanSettings(settings) });
+    var code = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    var url = location.origin + location.pathname + "?profile=" + code;
+    var box = $("prof-share-url"); box.hidden = false; box.value = url;
+    var done = function () { profileNote("Link copied. It holds the settings only, nothing that was spelled."); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { box.select(); profileNote("Copy the link below."); });
+    else { box.select(); profileNote("Copy the link below."); }
+  });
+  fillProfiles();
 
   /* ---------- Full screen ---------- */
   function isStandalone() {
