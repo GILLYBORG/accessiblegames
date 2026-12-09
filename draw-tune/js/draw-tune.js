@@ -1,0 +1,742 @@
+/* Draw a Tune: draw a line and hear it as music.
+
+   A light (the playhead) sweeps from left to right and plays every line it crosses. Higher on the
+   page is a higher note. Lines snap to the notes of a pleasant scale (js/instruments.js), so any
+   scribble sounds nice. Each line keeps the instrument it was drawn with, so several instruments
+   can play together.
+
+   Ways to draw: finger or mouse (several fingers at once), "Surprise line" (also a switch press or
+   Space), switch scanning of the buttons, the face or sound switch (shared/face-switch.js), and
+   "Draw in the air": a hand in front of the camera (js/hands.js, on this device only).
+   Lines are kept only while the page is open (nothing is saved).
+
+   Links (this visit only, not saved): ?scale=happy|calm|doremi|dreamy &speed=slow|medium|fast
+   &inst=bells|piano|harp|marimba|flute|space &press=surprise|play|scan &scan=1 */
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var INSTR = window.TUNE_INSTRUMENTS, SCALES = window.TUNE_SCALES;
+  var STEPS = 32; // the sweep is cut into this many steps; a line can start a note on each one
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function load(key, fallback) { try { var v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; } }
+  function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+  function instById(id) { for (var i = 0; i < INSTR.length; i++) if (INSTR[i].id === id) return INSTR[i]; return null; }
+
+  /* ---------- Settings (saved on this device) and link options (this visit only) ---------- */
+  var SKEY = "draw-tune-settings";
+  var DEFAULTS = {
+    scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
+    width: 10, calm: false, press: "surprise", scanSeconds: 2, pen: "point", showCam: true,
+    inst: "bells", fsTipSeen: false
+  };
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
+  var saved = load(SKEY, {});
+  var settings = Object.assign({}, DEFAULTS, saved);
+  function setSetting(key, value) { settings[key] = value; saved[key] = value; store(SKEY, saved); }
+  // Link options win for this visit only (they are not saved).
+  var q = new URLSearchParams(location.search);
+  var fromLink = {};
+  if (SCALES[q.get("scale")]) fromLink.scale = q.get("scale");
+  var SPEEDS = { slow: 10, medium: 6.5, fast: 4 };
+  if (SPEEDS[q.get("speed")]) fromLink.sweep = SPEEDS[q.get("speed")];
+  if (instById(q.get("inst"))) fromLink.inst = q.get("inst");
+  if (/^(surprise|play|scan)$/.test(q.get("press") || "")) fromLink.press = q.get("press");
+  if (q.get("scan") === "1") fromLink.press = "scan";
+  if (q.get("scan") === "0" && settings.press === "scan") fromLink.press = "surprise";
+  // Face or sound switch with Forward / Back / Select needs the buttons to scan.
+  if (window.FaceSwitch && window.FaceSwitch.active() && window.FaceSwitch.mode && window.FaceSwitch.mode() === "step") fromLink.press = "scan";
+  Object.assign(settings, fromLink);
+  if (!SCALES[settings.scale]) settings.scale = "happy";
+  if (!instById(settings.inst)) settings.inst = "bells";
+  function scanning() { return settings.press === "scan"; }
+
+  /* ---------- Spoken updates for screen readers ---------- */
+  var liveTimer = 0;
+  function announce(text) {
+    var el = $("live");
+    clearTimeout(liveTimer);
+    el.textContent = "";
+    liveTimer = setTimeout(function () { el.textContent = text; }, 60);
+  }
+
+  /* ---------- Notes: rows from low (bottom) to high (top) ---------- */
+  function notes() { return SCALES[settings.scale].notes; }
+  function pad() { return 0.5 / notes().length; } // half a row of space at the top and bottom
+  function yOfRow(r) { var n = notes().length, p = pad(); return p + (1 - 2 * p) * (1 - r / (n - 1)); }
+  function rowOf(y) { var n = notes().length, p = pad(); return clamp(Math.round((1 - (y - p) / (1 - 2 * p)) * (n - 1)), 0, n - 1); }
+
+  /* ---------- Sound engine ---------- */
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ctx = null, master = null;
+  // The engine starts on the first touch or key, not when the page loads: an iPhone or iPad only lets
+  // Web Audio through its silent switch when the page asks for "playback" before the engine is made.
+  function initEngine() {
+    if (ctx || !AC) return;
+    if (navigator.audioSession) { try { navigator.audioSession.type = "playback"; } catch (e) { /* ignore */ } }
+    else unmuteOldIos();
+    try { ctx = new AC({ latencyHint: "interactive" }); } catch (e) { try { ctx = new AC(); } catch (e2) { ctx = null; } }
+    if (!ctx) return;
+    // Notes -> volume -> a little echo of a room -> a gentle limiter -> speakers.
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -12; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.2;
+    master = ctx.createGain();
+    var dry = ctx.createGain(), wet = ctx.createGain(), verb = ctx.createConvolver();
+    dry.gain.value = 0.85; wet.gain.value = 0.28;
+    verb.buffer = roomEcho(ctx, 2.2);
+    master.connect(dry); dry.connect(comp);
+    master.connect(verb); verb.connect(wet); wet.connect(comp);
+    comp.connect(ctx.destination);
+    applyVolume();
+    wakeAudio();
+  }
+  function roomEcho(c, secs) {
+    var len = Math.floor(c.sampleRate * secs), b = c.createBuffer(2, len, c.sampleRate);
+    for (var ch = 0; ch < 2; ch++) {
+      var d = b.getChannelData(ch);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    }
+    return b;
+  }
+  // Older iPhones and iPads (before iOS 17) have no audioSession: a silent looping media element
+  // makes the page count as media, so Web Audio is heard even with the silent switch on.
+  function unmuteOldIos() {
+    var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!ios) return;
+    try {
+      var sr = 8000, n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+      var str = function (o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+      str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+      v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr, true);
+      v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, "data"); v.setUint32(40, n, true);
+      for (var j = 0; j < n; j++) v.setUint8(44 + j, 128);
+      var el = document.createElement("audio");
+      el.setAttribute("x-webkit-airplay", "deny");
+      el.loop = true; el.preload = "auto";
+      el.src = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+      var p = el.play(); if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* ignore */ }
+  }
+  ["pointerdown", "touchstart", "mousedown", "keydown", "click"].forEach(function (type) {
+    document.addEventListener(type, initEngine, { capture: true, passive: true });
+  });
+  function wakeAudio() {
+    if (ctx && ctx.state !== "running") { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } }
+  }
+  function applyVolume() {
+    if (!master) return;
+    master.gain.setTargetAtTime(Math.pow(settings.volume / 100, 1.6) * 0.9, ctx.currentTime, 0.03);
+  }
+  function playNote(inst, row, hold, t) {
+    initEngine();
+    if (!ctx) return;
+    wakeAudio();
+    var m = notes()[row];
+    window.TUNE_PLAY(inst, ctx, master, t || ctx.currentTime + 0.01, window.TUNE_FREQ(m), hold);
+  }
+
+  /* ---------- The lines ----------
+     Each line: { inst, pts: [{x, y}] (0..1 across and down the drawing), shown: how much of it is
+     drawn so far (a surprise line draws itself), surprise: true/false } */
+  var lines = [];
+  var MAX_LINES = 14;
+  var plan = []; // plan[step] = [{ inst, row, hold }]: the notes each step plays
+  function addLine(line) {
+    lines.push(line);
+    while (lines.length > MAX_LINES) lines.shift();
+    clearUndo();
+    updateHint();
+  }
+  function updateHint() { $("hint").hidden = lines.length > 0 || !!handOn; }
+
+  // Work out which notes each step plays. A line plays a note where it crosses the middle of a step;
+  // a held (flat) line plays it again every 4 steps (the long instruments keep sounding instead).
+  function replan() {
+    var p = [];
+    for (var k = 0; k < STEPS; k++) p.push([]);
+    lines.forEach(function (line) {
+      var rows = [];
+      for (var k2 = 0; k2 < STEPS; k2++) rows.push({});
+      var pts = line.pts;
+      function mark(k, y) { if (k >= 0 && k < STEPS) rows[k][rowOf(y)] = true; }
+      for (var i = 0; i < pts.length; i++) {
+        var a = pts[i];
+        mark(Math.floor(a.x * STEPS), a.y);
+        if (i === 0) continue;
+        var b = pts[i - 1], lo = Math.min(a.x, b.x), hi = Math.max(a.x, b.x);
+        for (var k3 = Math.ceil(lo * STEPS - 0.5); k3 + 0.5 <= hi * STEPS; k3++) {
+          var cx = (k3 + 0.5) / STEPS;
+          if (cx < lo) continue;
+          var t = hi > lo ? (cx - b.x) / (a.x - b.x) : 0;
+          mark(k3, b.y + (a.y - b.y) * t);
+        }
+      }
+      // At most 3 notes from one line on one step (the lowest, highest and one between).
+      var sets = rows.map(function (o) {
+        var r = Object.keys(o).map(Number).sort(function (x, y) { return x - y; });
+        if (r.length > 3) r = [r[0], r[Math.floor(r.length / 2)], r[r.length - 1]];
+        return r;
+      });
+      var long = !!window.TUNE_LONG[line.inst], sd = stepDur();
+      for (var k4 = 0; k4 < STEPS; k4++) {
+        sets[k4].forEach(function (r) {
+          var run = 0; // how many steps in a row this note was already sounding
+          for (var j = k4 - 1; j >= 0 && sets[j].indexOf(r) >= 0; j--) run++;
+          var again = long ? run > 0 && run % 8 === 0 : run > 0 && run % 4 === 0;
+          if (run > 0 && !again) return;
+          var len = 1;
+          for (var j2 = k4 + 1; j2 < STEPS && sets[j2].indexOf(r) >= 0 && len < (long ? 8 : 4); j2++) len++;
+          p[k4].push({ inst: line.inst, row: r, hold: len * sd });
+        });
+      }
+    });
+    plan = p;
+  }
+
+  /* ---------- Player (a lookahead scheduler on the audio clock) ---------- */
+  var playing = false, step = 0, nextAt = 0, timer = null, visQueue = [], head = { step: -1, at: 0 };
+  function stepDur() { return settings.sweep / STEPS; }
+  function schedule() {
+    if (!playing) return;
+    if (ctx.currentTime > nextAt + 0.5) nextAt = ctx.currentTime + 0.05; // after a pause: do not catch up
+    while (nextAt < ctx.currentTime + 0.12) {
+      var s = step;
+      (plan[s] || []).forEach(function (n) { window.TUNE_PLAY(n.inst, ctx, master, nextAt, window.TUNE_FREQ(notes()[n.row]), n.hold); });
+      visQueue.push({ step: s, at: nextAt, notes: plan[s] || [] });
+      nextAt += stepDur();
+      step = (step + 1) % STEPS;
+    }
+  }
+  function play() {
+    initEngine();
+    if (!ctx) { announce("Sound needs a newer browser. Please update this device's software."); return; }
+    wakeAudio();
+    replan();
+    playing = true; step = 0; visQueue = [];
+    nextAt = ctx.currentTime + 0.06;
+    clearInterval(timer);
+    timer = setInterval(schedule, 25);
+    schedule();
+    showPlay();
+    announce(lines.length ? "Playing." : "Playing. Draw a line to hear it.");
+  }
+  function stop(quiet) {
+    if (!playing) return;
+    playing = false;
+    clearInterval(timer); timer = null; visQueue = [];
+    head.step = -1;
+    showPlay();
+    if (!quiet) announce("Stopped.");
+  }
+  function showPlay() {
+    var b = $("btn-play");
+    b.setAttribute("aria-pressed", playing ? "true" : "false");
+    b.classList.toggle("is-playing", playing);
+    $("play-label").textContent = playing ? "Stop" : "Play";
+  }
+  $("btn-play").addEventListener("click", function () { if (playing) stop(); else play(); });
+  function startIfAuto() { if (settings.autoplay && !playing) play(); }
+
+  /* ---------- Drawing on the canvas ---------- */
+  var wrap = $("canvas-wrap"), canvas = $("canvas"), g = canvas.getContext("2d");
+  var W = 0, H = 0, DPR = 1;
+  function fit() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = wrap.clientWidth; H = wrap.clientHeight;
+    canvas.width = Math.max(1, Math.round(W * DPR)); canvas.height = Math.max(1, Math.round(H * DPR));
+  }
+  window.addEventListener("resize", fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(wrap);
+
+  var drawing = {}; // pointerId -> { line, lastRow, lastNoteAt }
+  function pos(e) {
+    var r = canvas.getBoundingClientRect();
+    return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) };
+  }
+  // Play the note under the pen when it moves to a new one (so drawing itself makes music).
+  function penNote(d, p) {
+    var r = rowOf(p.y), now = performance.now();
+    if (r === d.lastRow || now - d.lastNoteAt < 70) return;
+    d.lastRow = r; d.lastNoteAt = now;
+    if (settings.hear) playNote(d.line.inst, r, 0.25);
+    sparkle(p.x, yOfRow(r), d.line.inst, 0.7);
+  }
+  function penDown(id, p) {
+    var line = { inst: settings.inst, pts: [p], shown: 1 };
+    addLine(line);
+    drawing[id] = { line: line, lastRow: -1, lastNoteAt: 0 };
+    penNote(drawing[id], p);
+  }
+  function penMove(id, p) {
+    var d = drawing[id];
+    if (!d) return;
+    var last = d.line.pts[d.line.pts.length - 1], dx = (p.x - last.x) * W, dy = (p.y - last.y) * H;
+    if (dx * dx + dy * dy < 9) return; // a new point every 3 pixels or more
+    d.line.pts.push(p);
+    penNote(d, p);
+    if (playing && performance.now() - lastReplan > 120) { lastReplan = performance.now(); replan(); }
+  }
+  var lastReplan = 0;
+  function penUp(id) {
+    if (!drawing[id]) return;
+    delete drawing[id];
+    replan();
+    startIfAuto();
+  }
+  canvas.addEventListener("pointerdown", function (e) {
+    if (scanning() || openPanel || e.button > 0) return;
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    penDown(e.pointerId, pos(e));
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    if (!drawing[e.pointerId]) return;
+    var list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if (list && list.length) list.forEach(function (ce) { penMove(e.pointerId, pos(ce)); });
+    else penMove(e.pointerId, pos(e));
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) {
+    canvas.addEventListener(t, function (e) { penUp(e.pointerId); });
+  });
+  // No page scroll or zoom while drawing on an iPad.
+  canvas.addEventListener("touchstart", function (e) { if (!scanning()) e.preventDefault(); }, { passive: false });
+
+  /* ---------- Surprise line: a scribble that draws itself ---------- */
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function surpriseLine() {
+    var kind = Math.floor(Math.random() * 3), pts = [], n = 160;
+    var x0 = rand(0.04, 0.25), x1 = rand(0.75, 0.96), yc = rand(0.3, 0.7);
+    var p1 = rand(0, 6.28), p2 = rand(0, 6.28), f1 = rand(0.6, 1.6), f2 = rand(2, 3.5);
+    var loops = Math.round(rand(2, 4)), r = rand(0.07, 0.12), stair = rand(0.1, 0.13);
+    for (var i = 0; i <= n; i++) {
+      var u = i / n, x = x0 + (x1 - x0) * u, y;
+      if (kind === 0) { // a wave
+        y = yc + 0.22 * Math.sin(6.283 * f1 * u + p1) + 0.07 * Math.sin(6.283 * f2 * u + p2);
+      } else if (kind === 1) { // loops, like a spring
+        x -= r * 0.9 * Math.sin(6.283 * loops * u);
+        y = yc + 0.12 * Math.sin(6.283 * f1 * u + p1) - r * 1.3 * Math.cos(6.283 * loops * u) + r * 0.6;
+      } else { // stairs up, then down, like a scale
+        var sIdx = Math.min(7, Math.floor(u * 8)), level = sIdx < 4 ? sIdx : 7 - sIdx;
+        y = yc + 0.2 - level * stair;
+      }
+      pts.push({ x: clamp(x, 0.01, 0.99), y: clamp(y, 0.03, 0.97) });
+    }
+    // Keep at most 3 surprise lines, so the drawing never gets too busy.
+    var sur = lines.filter(function (l) { return l.surprise; });
+    if (sur.length >= 3) lines.splice(lines.indexOf(sur[0]), 1);
+    var line = { inst: settings.inst, pts: pts, shown: 0, surprise: true, born: performance.now() };
+    addLine(line);
+    replan();
+    if (!playing) play();
+    announce("A surprise " + instById(settings.inst).name.toLowerCase() + " line.");
+  }
+  $("btn-surprise").addEventListener("click", surpriseLine);
+
+  /* ---------- Clear (with a way back for 10 seconds) ---------- */
+  var undo = null, undoTimer = 0;
+  function clearUndo() {
+    if (!undo) return;
+    undo = null; clearTimeout(undoTimer);
+    $("btn-clear").querySelector("span").textContent = "Clear";
+  }
+  $("btn-clear").addEventListener("click", function () {
+    if (undo) {
+      lines = undo; clearUndo(); replan(); updateHint();
+      announce("Your lines are back.");
+      return;
+    }
+    if (!lines.length) { announce("There are no lines yet."); return; }
+    undo = lines; lines = []; drawing = {}; replan(); updateHint();
+    $("btn-clear").querySelector("span").textContent = "Bring it back";
+    undoTimer = setTimeout(clearUndo, 10000);
+    announce("Cleared. Press Bring it back to undo.");
+  });
+
+  /* ---------- Instruments ---------- */
+  var SHAPES = {
+    circle: '<circle cx="12" cy="12" r="8"/>',
+    square: '<rect x="4.5" y="4.5" width="15" height="15" rx="2"/>',
+    triangle: '<path d="M12 3.5 21 19.5H3z"/>',
+    diamond: '<path d="M12 2.5 21.5 12 12 21.5 2.5 12z"/>',
+    wave: '<path d="M2.5 15c2.5-7 5-7 7 0s4.5 7 7 0 3.5-5 5-3" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>',
+    star: '<path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5-4.9-4.5 6.6-.8z"/>'
+  };
+  var instBtns = [];
+  INSTR.forEach(function (inst) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "inst";
+    b.style.setProperty("--c", inst.color);
+    b.dataset.inst = inst.id;
+    b.innerHTML = '<span class="dot"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">' + SHAPES[inst.shape] + '</svg></span><span class="nm">' + inst.name + "</span>";
+    b.addEventListener("click", function () { chooseInst(inst.id, true); });
+    $("instruments").appendChild(b);
+    instBtns.push(b);
+  });
+  function chooseInst(id, say) {
+    settings.inst = id;
+    if (!fromLink.inst || id !== fromLink.inst) { delete fromLink.inst; setSetting("inst", id); }
+    instBtns.forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.inst === id ? "true" : "false"); });
+    if (say) {
+      playNote(id, Math.floor(notes().length / 2), 0.4);
+      announce(instById(id).name + ". New lines play the " + instById(id).name.toLowerCase() + ".");
+    }
+  }
+  chooseInst(settings.inst, false);
+
+  /* ---------- Draw in the air (camera hand tracking, on this device only) ---------- */
+  var video = $("cam"), handOn = false, hand = null; // hand: the smoothed fingertip, for the pointer ring
+  var handPen = { down: false, yes: 0, no: 0 };
+  function camStatus(text) { $("cam-status").textContent = text; }
+  function showCamBtn() {
+    $("btn-cam").setAttribute("aria-pressed", handOn ? "true" : "false");
+    $("cam-label").textContent = handOn ? "Stop the camera" : "Draw in the air";
+    video.hidden = !handOn || !settings.showCam;
+    updateHint();
+  }
+  // Where the fingertip is on the drawing: the camera picture fills the drawing (cropped to fit),
+  // so the line appears right where the finger is in the picture.
+  function handToDrawing(h) {
+    var vw = h.vw || 640, vh = h.vh || 480, s = Math.max(W / vw, H / vh);
+    var ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+    return { x: clamp((ox + h.x * vw * s) / W, 0, 1), y: clamp((oy + h.y * vh * s) / H, 0, 1) };
+  }
+  function onHand(h) {
+    if (!h) {
+      hand = null;
+      if (handPen.down) { handPen.down = false; penUp("hand"); }
+      handPen.yes = 0;
+      return;
+    }
+    var p = handToDrawing(h);
+    hand = hand ? { x: hand.x + (p.x - hand.x) * 0.5, y: hand.y + (p.y - hand.y) * 0.5 } : p;
+    var want = settings.pen === "any" ? true : settings.pen === "pinch" ? h.pinch : h.point;
+    if (want) { handPen.yes++; handPen.no = 0; } else { handPen.no++; handPen.yes = 0; }
+    if (!handPen.down && handPen.yes >= 2 && !scanning()) { handPen.down = true; penDown("hand", { x: hand.x, y: hand.y }); }
+    else if (handPen.down && handPen.no >= 4) { handPen.down = false; penUp("hand"); }
+    else if (handPen.down) penMove("hand", { x: hand.x, y: hand.y });
+  }
+  function camStart() {
+    handOn = true; showCamBtn();
+    window.TuneHands.start({
+      video: video, onHand: onHand,
+      onStatus: function (text, kind) {
+        camStatus(text);
+        if (kind === "ready") {
+          var how = settings.pen === "pinch" ? "Pinch your finger and thumb together to draw." : settings.pen === "any" ? "Move your hand to draw. Hide it to stop." : "Point one finger to draw. Open your hand to stop.";
+          camStatus(how);
+          announce("The camera is on. " + how);
+          setTimeout(function () { if ($("cam-status").textContent === how) camStatus(""); }, 6000);
+        }
+      }
+    }).catch(function () { handOn = false; hand = null; showCamBtn(); });
+  }
+  function camStop(quiet) {
+    if (!handOn) return;
+    window.TuneHands.stop();
+    handOn = false; hand = null;
+    if (handPen.down) { handPen.down = false; penUp("hand"); }
+    camStatus(""); showCamBtn();
+    if (!quiet) announce("The camera is off.");
+  }
+  $("btn-cam").addEventListener("click", function () { if (handOn) camStop(); else camStart(); });
+
+  /* ---------- Painting the picture ---------- */
+  var sparks = []; // { x, y, c, born, size }
+  var litRows = {}; // row -> time it last played (lights its name)
+  function sparkle(x, y, inst, size) {
+    sparks.push({ x: x, y: y, c: instById(inst).color, born: performance.now(), size: size || 1 });
+    if (sparks.length > 60) sparks.shift();
+  }
+  function lineWidth() { return settings.width * clamp(Math.min(W, H) / 650, 0.7, 1.5); }
+  function strokePath(pts, upto) {
+    g.beginPath();
+    g.moveTo(pts[0].x * W, pts[0].y * H);
+    if (upto === 1) { g.lineTo(pts[0].x * W + 0.1, pts[0].y * H); return; }
+    for (var i = 1; i < upto - 1; i++) {
+      var mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+      g.quadraticCurveTo(pts[i].x * W, pts[i].y * H, mx * W, my * H);
+    }
+    g.lineTo(pts[upto - 1].x * W, pts[upto - 1].y * H);
+  }
+  function drawLine(line) {
+    var n = line.surprise ? Math.max(1, Math.round(line.pts.length * line.shown)) : line.pts.length;
+    var c = instById(line.inst).color, lw = lineWidth();
+    g.lineCap = "round"; g.lineJoin = "round";
+    strokePath(line.pts, n);
+    g.strokeStyle = c;
+    g.globalAlpha = settings.calm ? 0.22 : 0.32;
+    g.lineWidth = lw * 2.4;
+    g.stroke();
+    g.globalAlpha = 1;
+    g.lineWidth = lw;
+    g.stroke();
+    g.strokeStyle = "rgba(255,255,255,0.75)";
+    g.lineWidth = Math.max(1.5, lw * 0.28);
+    g.stroke();
+  }
+  function paint(now) {
+    if (canvas.width !== Math.round(W * DPR) || !W) fit();
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = handOn && settings.showCam ? "rgba(5,8,20,0.5)" : "#050814"; // the camera picture shows through, dimmed
+    g.fillRect(0, 0, W, H);
+    var ns = notes(), rowH = H * (1 - 2 * pad()) / (ns.length - 1);
+    // Note rows: a faint line for every note, a stronger one for every C.
+    for (var r = 0; r < ns.length; r++) {
+      var y = yOfRow(r) * H, isC = ns[r] % 12 === 0, lit = now - (litRows[r] || -1e9) < 350;
+      g.fillStyle = lit ? "rgba(255,255,255,0.35)" : isC ? "rgba(160,180,230,0.28)" : "rgba(160,180,230,0.12)";
+      g.fillRect(0, y - (isC ? 1 : 0.5), W, isC ? 2 : 1);
+      if (settings.names && (rowH >= 15 || isC)) {
+        g.font = "700 " + Math.round(clamp(rowH * 0.62, 10, 18)) + "px 'Atkinson Hyperlegible', Verdana, sans-serif";
+        g.textBaseline = "middle"; g.textAlign = "left";
+        g.fillStyle = lit ? "#ffffff" : isC ? "rgba(220,228,250,0.8)" : "rgba(200,210,240,0.5)";
+        g.fillText(window.TUNE_NOTE_NAME(ns[r]), 6, y);
+      }
+    }
+    // Beat lines: 8 across.
+    g.fillStyle = "rgba(160,180,230,0.07)";
+    for (var b = 1; b < 8; b++) g.fillRect(Math.round(W * b / 8), 0, 1, H);
+    // The lines (surprise lines draw themselves in about a second).
+    lines.forEach(function (line) {
+      if (line.surprise && line.shown < 1) line.shown = Math.min(1, (now - line.born) / 1100);
+      drawLine(line);
+    });
+    // The playhead, following the sound (not the scheduler, which runs ahead).
+    if (playing && ctx) {
+      var t = ctx.currentTime - (ctx.outputLatency || 0);
+      while (visQueue.length && visQueue[0].at <= t) {
+        var v = visQueue.shift();
+        head.step = v.step; head.at = v.at;
+        v.notes.forEach(function (n) { litRows[n.row] = now; sparkle((v.step + 0.5) / STEPS, yOfRow(n.row), n.inst, 1); });
+      }
+      if (head.step >= 0) {
+        var x = ((head.step + clamp((t - head.at) / stepDur(), 0, 1)) / STEPS) * W;
+        var grad = g.createLinearGradient(x - 46, 0, x, 0);
+        grad.addColorStop(0, "rgba(255,255,255,0)"); grad.addColorStop(1, "rgba(255,255,255,0.16)");
+        g.fillStyle = grad; g.fillRect(x - 46, 0, 46, H);
+        g.fillStyle = "rgba(255,255,255,0.95)";
+        g.fillRect(x - 2, 0, 4, H);
+      }
+    }
+    // Sparkles where notes play: a soft ring that grows and fades (never flashing).
+    var life = settings.calm ? 500 : 750;
+    sparks = sparks.filter(function (s) { return now - s.born < life; });
+    sparks.forEach(function (s) {
+      var k = clamp((now - s.born) / life, 0, 1), rad = (settings.calm ? 10 : 14 + 22 * k) * s.size * clamp(Math.min(W, H) / 650, 0.7, 1.5);
+      g.globalAlpha = (1 - k) * (settings.calm ? 0.5 : 0.85);
+      g.fillStyle = s.c;
+      g.beginPath(); g.arc(s.x * W, s.y * H, rad * 0.45, 0, 6.283); g.fill();
+      g.strokeStyle = s.c; g.lineWidth = 3;
+      g.beginPath(); g.arc(s.x * W, s.y * H, rad, 0, 6.283); g.stroke();
+    });
+    g.globalAlpha = 1;
+    // Where the hand is pointing (draw in the air): a ring, filled while drawing.
+    if (handOn && hand) {
+      var hc = instById(settings.inst).color, hr = Math.max(14, lineWidth() * 1.4);
+      g.lineWidth = 4; g.strokeStyle = "#000";
+      g.beginPath(); g.arc(hand.x * W, hand.y * H, hr + 2, 0, 6.283); g.stroke();
+      g.lineWidth = 4; g.strokeStyle = hc;
+      g.beginPath(); g.arc(hand.x * W, hand.y * H, hr, 0, 6.283); g.stroke();
+      if (handPen.down) { g.fillStyle = hc; g.beginPath(); g.arc(hand.x * W, hand.y * H, hr * 0.55, 0, 6.283); g.fill(); }
+    }
+  }
+  function frame() { paint(performance.now()); requestAnimationFrame(frame); }
+
+  /* ---------- Switch: a press draws a surprise line or starts and stops the music; or scanning ---------- */
+  var scan = { timer: null, i: -1 };
+  function scanItems() { return ["btn-play", "btn-surprise", "btn-clear", "btn-cam"].map($).concat(instBtns); }
+  function paintScan() {
+    Array.prototype.forEach.call(document.querySelectorAll(".scan-on"), function (el) { el.classList.remove("scan-on"); });
+    if (!scanning() || scan.i < 0) return;
+    var it = scanItems()[scan.i];
+    if (it) it.classList.add("scan-on");
+  }
+  function sayLit() {
+    var it = scanItems()[scan.i];
+    if (it) announce(it.textContent.trim().replace(/\s+/g, " "));
+  }
+  function scanTick() {
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    scan.i = (scan.i + 1) % scanItems().length;
+    paintScan(); sayLit();
+  }
+  function restartScanTimer() {
+    clearInterval(scan.timer);
+    if (!scanning() || openPanel) return;
+    scan.timer = setInterval(scanTick, Math.max(0.5, (window.FaceSwitch && window.FaceSwitch.scanSeconds()) || Number(settings.scanSeconds) || 2) * 1000);
+  }
+  function applyPressMode() {
+    var on = scanning();
+    root.classList.toggle("scanning", on);
+    $("scan-hint").hidden = !on;
+    if (on) { if (scan.i < 0) scan.i = 0; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+    else { clearInterval(scan.timer); scan.timer = null; }
+    paintScan(); restartScanTimer();
+    $("draw-help").textContent = on ? "Switch scanning is on: the buttons light up one at a time. Press your switch, Space or Enter to choose the lit one."
+      : settings.press === "play" ? "A switch press, Space or Enter starts and stops the music."
+      : "A switch press, Space or Enter draws a surprise line and plays it.";
+  }
+  function switchPress() {
+    if (scanning()) {
+      var it = scanItems()[scan.i];
+      if (it) it.click();
+      restartScanTimer();
+    } else if (settings.press === "play") { if (playing) stop(); else play(); }
+    else surpriseLine();
+  }
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () { return window.FaceSwitch.mode() === "step" && scanning() && !openPanel ? scanItems() : []; },
+    index: function () { return scan.i; },
+    go: function (i) { scan.i = i; paintScan(); sayLit(); },
+    select: function () { var it = scanItems()[scan.i]; if (it) it.click(); },
+    resume: function () { restartScanTimer(); }
+  });
+  var lastPress = 0;
+  document.addEventListener("keydown", function (e) {
+    if (openPanel) return;
+    if (e.key !== " " && e.key !== "Enter" && e.key !== "Spacebar") return;
+    var t = e.target;
+    // A focused button, link or field does its own job (unless scanning: then the switch picks the lit one).
+    if (!scanning() && t && t.closest && t.closest("button, a, input, select")) return;
+    if (t && t.closest && t.closest(".actions, .fs-exit")) return;
+    e.preventDefault();
+    if (e.repeat || performance.now() - lastPress < 250) return; // ignore a shaky double press
+    lastPress = performance.now();
+    switchPress();
+  });
+  // In scanning mode a tap anywhere is "choose", so the buttons must not also do their own job.
+  $("stage").addEventListener("pointerdown", function (e) {
+    if (!scanning() || openPanel || e.button > 0) return;
+    e.preventDefault();
+    switchPress();
+  });
+  $("stage").addEventListener("click", function (e) {
+    if (scanning() && e.detail > 0) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  // After a tap on a button, take the focus away from it, so Space (a switch) does the switch job.
+  Array.prototype.forEach.call(document.querySelectorAll(".controls button, .actions .btn, .fs-exit"), function (b) {
+    b.addEventListener("click", function (e) { if (e.detail > 0) b.blur(); });
+  });
+
+  /* ---------- Panels ---------- */
+  var openPanel = null, returnFocus = null;
+  function showPanel(id, opener) {
+    openPanel = $(id); returnFocus = opener || document.activeElement;
+    openPanel.hidden = false;
+    $("app").setAttribute("aria-hidden", "true");
+    clearInterval(scan.timer);
+    setTimeout(function () { openPanel.querySelector("h2").focus(); }, 30);
+  }
+  function hidePanel() {
+    if (!openPanel) return;
+    openPanel.hidden = true; openPanel = null;
+    $("app").removeAttribute("aria-hidden");
+    if (scanning()) { if (document.activeElement) document.activeElement.blur(); restartScanTimer(); }
+    else if (returnFocus && returnFocus.focus && !returnFocus.closest("[hidden]")) returnFocus.focus();
+  }
+  function trapTab(e) {
+    var f = Array.prototype.filter.call(openPanel.querySelectorAll("button, input, select, a[href], [tabindex='-1'][id$='-title']"),
+      function (el) { return !el.disabled && !el.closest("[hidden]"); });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".overlay"), function (ov) {
+    ov.addEventListener("click", function (e) { if (e.target.closest("[data-close]") || e.target === ov) hidePanel(); });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (openPanel) {
+      if (e.key === "Escape") { e.preventDefault(); hidePanel(); }
+      else if (e.key === "Tab") trapTab(e);
+      return;
+    }
+    if (e.key === "Escape" && pseudoFs) toggleFullscreen();
+  });
+  $("btn-settings").addEventListener("click", function (e) { showPanel("panel-settings", e.currentTarget); });
+
+  /* ---------- Settings controls ---------- */
+  // A setting changed here is saved, and wins over the link for the rest of the visit.
+  function change(key, value) { delete fromLink[key]; setSetting(key, value); }
+  function sel(id, key, num, after) {
+    var el = $(id);
+    el.value = String(settings[key]);
+    el.addEventListener("change", function () { change(key, num ? Number(el.value) : el.value); if (after) after(); });
+  }
+  function chk(id, key, after) {
+    var el = $(id);
+    el.checked = !!settings[key];
+    el.addEventListener("change", function () { change(key, el.checked); if (after) after(); });
+  }
+  Object.keys(SCALES).forEach(function (k) {
+    var o = document.createElement("option"); o.value = k; o.textContent = SCALES[k].name; $("set-scale").appendChild(o);
+  });
+  sel("set-scale", "scale", false, function () { replan(); });
+  sel("set-speed", "sweep", true, function () { replan(); if (playing) { step = 0; } });
+  var vol = $("set-volume");
+  vol.value = settings.volume; $("volume-out").textContent = settings.volume + "%";
+  vol.addEventListener("input", function () { change("volume", Number(vol.value)); $("volume-out").textContent = vol.value + "%"; applyVolume(); });
+  chk("set-hear", "hear");
+  chk("set-autoplay", "autoplay");
+  chk("set-names", "names");
+  sel("set-width", "width", true);
+  chk("set-calm", "calm");
+  sel("set-press", "press", false, function () { applyPressMode(); clearInterval(scan.timer); });
+  sel("set-scan-speed", "scanSeconds", true);
+  sel("set-pen", "pen", false);
+  chk("set-show-cam", "showCam", showCamBtn);
+
+  /* ---------- Full screen ---------- */
+  function isStandalone() {
+    return window.navigator.standalone === true ||
+      (window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches));
+  }
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    return !!((root.requestFullscreen || root.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+  }
+  var pseudoFs = false;
+  function fallbackFullscreen() {
+    pseudoFs = true; updateFs();
+    if (!settings.fsTipSeen && !isStandalone()) { setSetting("fsTipSeen", true); showPanel("panel-fullscreen", $("btn-exit-fs")); }
+  }
+  function updateFs() {
+    var on = !!fsElement() || pseudoFs, was = root.classList.contains("is-fullscreen");
+    root.classList.toggle("is-fullscreen", on);
+    $("btn-exit-fs").hidden = !on;
+    $("fullscreen-label").textContent = on ? "Exit full screen" : "Full screen";
+    if (on && !was) announce("Full screen. To leave, use the Exit full screen button in the top corner.");
+    else if (!on && was && !scanning()) $("btn-fullscreen").focus();
+    setTimeout(fit, 50);
+  }
+  function toggleFullscreen() {
+    if (pseudoFs) { pseudoFs = false; updateFs(); return; }
+    if (fsElement()) { var ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) { var r0 = ex.call(document); if (r0 && r0.catch) r0.catch(function () {}); } return; }
+    if (!fsSupported() || isStandalone()) { fallbackFullscreen(); return; }
+    try { var r = root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen(); if (r && r.catch) r.catch(fallbackFullscreen); }
+    catch (err) { fallbackFullscreen(); }
+  }
+  document.addEventListener("fullscreenchange", updateFs);
+  document.addEventListener("webkitfullscreenchange", updateFs);
+  $("btn-fullscreen").addEventListener("click", toggleFullscreen);
+  $("btn-exit-fs").addEventListener("click", toggleFullscreen);
+
+  // Quiet, and the camera off, when the page is hidden (another tab, the iPad going to sleep).
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { stop(true); camStop(true); } });
+  window.addEventListener("pagehide", function () { camStop(true); });
+
+  /* ---------- Start ---------- */
+  fit();
+  showPlay();
+  showCamBtn();
+  applyPressMode();
+  requestAnimationFrame(frame);
+  if (isStandalone()) { pseudoFs = true; updateFs(); }
+
+  // For testing.
+  window.DrawTune = {
+    state: function () { return { playing: playing, lines: lines.length, plan: plan.map(function (s) { return s.length; }), inst: settings.inst, scale: settings.scale, press: settings.press, scanI: scan.i, ctx: ctx && ctx.state, cam: handOn }; },
+    surprise: surpriseLine, play: play, stop: stop, onHand: onHand,
+    addLine: function (inst, pts) { addLine({ inst: inst, pts: pts, shown: 1 }); replan(); }
+  };
+})();

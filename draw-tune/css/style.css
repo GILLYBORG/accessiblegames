@@ -1,0 +1,199 @@
+/* Draw a Tune. Toolbar, then the stage: the drawing (a canvas) and the big buttons under it. */
+:root {
+  --bg: #0b1020;
+  --surface: #161d33;
+  --surface-2: #222b48;
+  --fg: #ffffff;
+  --muted: #cfd6e4;
+  --edge: #5a6680;
+  --focus: #ffe14d;
+  --focus-inner: #000000;
+  --scene: #000000;
+  --overlay: rgba(0, 0, 0, 0.82);
+  --font: "Atkinson Hyperlegible", Verdana, "Segoe UI", system-ui, sans-serif;
+  --round: Nunito, "Atkinson Hyperlegible", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 18px;
+  line-height: 1.35;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+:focus { outline: none; }
+:focus-visible { outline: 6px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 3px var(--focus-inner); }
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px))
+           max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+}
+
+/* ---------- Toolbar ---------- */
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; min-width: 52px; padding: 0 16px;
+  border: 3px solid var(--edge); border-radius: 12px;
+  background: var(--surface); color: var(--fg);
+  font: inherit; font-weight: 700; font-size: 1rem;
+  cursor: pointer; touch-action: manipulation;
+}
+.btn svg { width: 24px; height: 24px; flex: none; }
+.btn-primary { background: var(--focus); border-color: var(--focus); color: #000; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ---------- Stage ---------- */
+.stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+
+/* ---------- Full screen: only the game and one transparent exit button ---------- */
+.is-fullscreen .bar { display: none; }
+.is-fullscreen .app { padding: 0; }
+.fs-exit {
+  position: fixed; z-index: 15;
+  top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px));
+  background: transparent; color: #ffffff; border-color: #ffffff;
+  text-shadow: 0 0 2px #000, 0 0 4px #000, 0 0 6px #000;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(0, 0, 0, 0.75);
+}
+.fs-exit svg { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 3px #000); }
+.fs-exit:focus-visible { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(0, 0, 0, 0.75), 0 0 0 11px var(--focus-inner); }
+
+/* ---------- Panels ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+  background: var(--overlay);
+}
+.panel {
+  width: min(620px, 100%); max-height: 100%; overflow: auto; -webkit-overflow-scrolling: touch;
+  background: var(--surface); color: var(--fg); border: 3px solid var(--edge); border-radius: 18px;
+}
+.panel-head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 18px; background: var(--surface); border-bottom: 2px solid var(--edge);
+}
+.panel-head h2 { margin: 0; font-size: 1.5rem; }
+.panel-body { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.panel-body section { display: flex; flex-direction: column; gap: 10px; }
+.panel-body section + section { border-top: 2px solid var(--edge); padding-top: 16px; }
+.panel-body h3 { margin: 0; font-size: 1.25rem; }
+.prose p { margin: 0; }
+.help { margin: -4px 0 0; color: var(--muted); font-size: 0.95rem; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 700; }
+.field select {
+  min-height: 54px; padding: 0 12px; font: inherit; color: var(--fg); background: #000;
+  border: 3px solid var(--edge); border-radius: 12px;
+}
+.field input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--focus); }
+.toggle { display: flex; align-items: center; gap: 14px; min-height: 56px; cursor: pointer; font-weight: 700; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.toggle-track { position: relative; flex: none; width: 64px; height: 36px; border-radius: 18px; border: 3px solid var(--fg); background: #000; }
+.toggle-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--fg); transition: left 150ms; }
+.toggle input:checked + .toggle-track { background: var(--focus); border-color: var(--focus); }
+.toggle input:checked + .toggle-track::after { left: 31px; background: #000; }
+.toggle input:focus-visible + .toggle-track { outline: 5px solid var(--focus); outline-offset: 3px; }
+
+
+/* ---------- The drawing ---------- */
+.stage { flex-direction: column; gap: 10px; }
+.canvas-wrap {
+  position: relative; flex: 1 1 auto; min-height: 0; min-width: 0;
+  border-radius: 18px; overflow: hidden; background: #050814;
+  border: 3px solid #26304f; touch-action: none;
+}
+.canvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+/* The camera picture (draw in the air): mirrored like a mirror, dimmed so the lines stand out.
+   Shown only, never recorded or saved. */
+.canvas-wrap video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  transform: scaleX(-1); opacity: var(--video-opacity, 0.7); pointer-events: none;
+}
+.canvas-wrap .hint {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(90%, 560px); margin: 0; text-align: center; pointer-events: none;
+  font: 800 clamp(1.2rem, 2.6vmin + 0.5rem, 2rem)/1.25 var(--round); color: #cfd6e4; opacity: 0.85;
+  text-shadow: 0 0 6px #000, 0 0 12px #000;
+}
+.cam-status {
+  position: absolute; left: 12px; bottom: 12px; right: 12px; margin: 0; pointer-events: none;
+  text-align: center; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 6px #000;
+}
+.cam-status:empty { display: none; }
+
+/* ---------- Big buttons and instruments ---------- */
+.controls {
+  flex: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 10px;
+  padding: 4px; border-radius: 22px; border: 4px solid transparent;
+}
+.btn-big { min-height: 64px; padding: 0 20px; font-size: 1.2rem; border-radius: 18px; }
+.btn-big svg { width: 30px; height: 30px; }
+.btn-play { background: #3ec97a; border-color: #3ec97a; color: #000; min-width: 140px; }
+.btn-play .ic-stop, .btn-play.is-playing .ic-play { display: none; }
+.btn-play.is-playing .ic-stop { display: inline; }
+.btn-play.is-playing { background: #ff5d8f; border-color: #ff5d8f; }
+.btn[aria-pressed="true"].btn-cam { background: var(--focus); border-color: var(--focus); color: #000; }
+
+.instruments { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.inst {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 78px; min-height: 64px; padding: 4px 8px;
+  border: 3px solid var(--edge); border-radius: 16px; background: var(--surface); color: var(--fg);
+  font: 700 0.95rem/1.1 var(--font); cursor: pointer; touch-action: manipulation;
+}
+.inst .dot { width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #0b1020; display: grid; place-items: center; }
+.inst .dot svg { width: 62%; height: 62%; }
+.inst[aria-pressed="true"] { border-color: var(--c); background: #000; box-shadow: 0 0 0 3px var(--c), 0 0 18px 2px var(--c); }
+.inst[aria-pressed="true"] .nm { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 3px; }
+
+/* ---------- Switch scanning ---------- */
+.scan-hint { margin: 0; text-align: center; color: var(--muted); font-weight: 700; }
+.scan-on { outline: 7px solid var(--focus) !important; outline-offset: 3px; box-shadow: 0 0 0 3px #000, 0 0 0 14px rgba(255, 225, 77, 0.35) !important; z-index: 1; position: relative; }
+.scanning .canvas-wrap canvas { cursor: default; }
+
+/* Full screen: the toolbar goes; the drawing gets the room. */
+.is-fullscreen .stage { padding: calc(64px + env(safe-area-inset-top, 0px)) 10px 10px; }
+
+/* Phones */
+@media (max-width: 700px) {
+  .btn-big { min-height: 56px; padding: 0 12px; font-size: 1rem; }
+  .btn-big svg { width: 24px; height: 24px; }
+  .btn-play { min-width: 0; }
+  .inst { min-width: 60px; min-height: 54px; font-size: 0.8rem; }
+  .inst .dot { width: 24px; height: 24px; }
+  .actions .btn span { display: none; }
+  .actions .btn#btn-home span { display: inline; }
+}
+/* Short screens (a phone on its side): the buttons go down the right-hand side. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .stage { flex-direction: row; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 8px; width: 300px; }
+  .controls .btn-big { min-height: 48px; padding: 0 8px; font-size: 0.9rem; gap: 6px; }
+  .controls .btn-big svg { width: 22px; height: 22px; }
+  .instruments { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .inst { min-width: 0; min-height: 50px; font-size: 0.75rem; }
+  .inst .dot { width: 22px; height: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .toggle-track::after { transition: none; } }
+@media (forced-colors: active) { .inst[aria-pressed="true"] { outline: 4px solid Highlight; } }

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Draw a Tune</title>
+<meta name="description" content="Draw a line and hear it played as music. Higher on the page is a higher note. Draw with a finger, a mouse, a switch, or your hand in the air.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
+<!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261209a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Draw a Tune">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Draw a Tune</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="canvas-wrap" id="canvas-wrap">
+      <!-- The camera picture, only while "Draw in the air" is on. Shown here, never recorded or saved. -->
+      <video id="cam" playsinline muted hidden aria-hidden="true"></video>
+      <canvas id="canvas" role="img" aria-label="Drawing space. Draw a line to make a tune: higher on the page is a higher note. The tune plays from left to right." aria-describedby="draw-help"></canvas>
+      <p class="hint" id="hint" aria-hidden="true">Draw a line with your finger.<br>Higher up is a higher note.</p>
+      <p class="cam-status" id="cam-status" aria-live="polite"></p>
+    </div>
+    <p class="sr-only" id="draw-help">A switch press, Space or Enter draws a surprise line and plays it. You can change this in Settings.</p>
+    <p class="scan-hint" id="scan-hint" hidden>Switch scanning is on. Press your switch, Space, or tap anywhere to choose the lit button.</p>
+
+    <div class="controls" id="controls" role="group" aria-label="Buttons">
+      <button type="button" class="btn btn-big btn-play" id="btn-play" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path class="ic-play" d="M7 4.5v15l13-7.5z" fill="currentColor"/><rect class="ic-stop" x="5.5" y="5.5" width="13" height="13" rx="2" fill="currentColor"/></svg>
+        <span id="play-label">Play</span>
+      </button>
+      <button type="button" class="btn btn-big" id="btn-surprise">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 15c2-6 4-9 6-4s3 8 5.5 2 3.5-9 7.5-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <span>Surprise line</span>
+      </button>
+      <button type="button" class="btn btn-big" id="btn-clear">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4.5h6V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Clear</span>
+      </button>
+      <button type="button" class="btn btn-big btn-cam" id="btn-cam" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5V4a1.5 1.5 0 0 1 3 0v6m0-1a1.5 1.5 0 0 1 3 0v4.5a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3.3 14a1.5 1.5 0 0 1 2.4-1.8L9 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="cam-label">Draw in the air</span>
+      </button>
+      <div class="instruments" id="instruments" role="group" aria-label="Instrument for the next line">
+        <!-- Built by js/draw-tune.js from js/instruments.js -->
+      </div>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="set-music-title">
+        <h3 id="set-music-title">Music</h3>
+        <div class="field">
+          <label for="set-scale">Notes</label>
+          <select id="set-scale" aria-describedby="scale-desc"></select>
+        </div>
+        <p class="help" id="scale-desc">Every line snaps to these notes, so any scribble sounds nice. Link for one visit: ?scale=calm</p>
+        <div class="field">
+          <label for="set-speed">Speed</label>
+          <select id="set-speed">
+            <option value="10">Slow</option>
+            <option value="6.5">Medium</option>
+            <option value="4">Fast</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-volume">Volume: <span id="volume-out"></span></label>
+          <input type="range" id="set-volume" min="10" max="100" step="10">
+        </div>
+        <label class="toggle" for="set-hear">
+          <input type="checkbox" id="set-hear">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Play the notes while drawing</span>
+        </label>
+        <label class="toggle" for="set-autoplay">
+          <input type="checkbox" id="set-autoplay">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Start the music when a line is drawn</span>
+        </label>
+        <label class="toggle" for="set-names">
+          <input type="checkbox" id="set-names">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show the note names down the side</span>
+        </label>
+      </section>
+
+      <section aria-labelledby="set-lines-title">
+        <h3 id="set-lines-title">Lines</h3>
+        <div class="field">
+          <label for="set-width">Line thickness</label>
+          <select id="set-width">
+            <option value="6">Thin</option>
+            <option value="10">Medium</option>
+            <option value="16">Thick</option>
+            <option value="24">Extra thick</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-calm">
+          <input type="checkbox" id="set-calm">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Calm: softer glow and smaller sparkles</span>
+        </label>
+      </section>
+
+      <section aria-labelledby="set-switch-title">
+        <h3 id="set-switch-title">Switch</h3>
+        <div class="field">
+          <label for="set-press">A switch press (or Space)</label>
+          <select id="set-press" aria-describedby="press-desc">
+            <option value="surprise">Draws a surprise line and plays it</option>
+            <option value="play">Starts and stops the music</option>
+            <option value="scan">Picks the lit button (switch scanning)</option>
+          </select>
+        </div>
+        <p class="help" id="press-desc">With switch scanning, the buttons and instruments light up one at a time. Link for one visit: ?press=play or ?scan=1</p>
+        <div class="field">
+          <label for="set-scan-speed">Scanning speed</label>
+          <select id="set-scan-speed">
+            <option value="1">Fast (1 second)</option>
+            <option value="1.5">1.5 seconds</option>
+            <option value="2">Medium (2 seconds)</option>
+            <option value="3">Slow (3 seconds)</option>
+            <option value="4">Very slow (4 seconds)</option>
+          </select>
+        </div>
+      </section>
+
+      <section aria-labelledby="set-cam-title">
+        <h3 id="set-cam-title">Draw in the air (camera)</h3>
+        <div class="field">
+          <label for="set-pen">The hand draws when</label>
+          <select id="set-pen">
+            <option value="point">Pointing (only the pointing finger up)</option>
+            <option value="pinch">Pinching (finger and thumb together)</option>
+            <option value="any">Always (hide the hand to stop)</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-show-cam">
+          <input type="checkbox" id="set-show-cam">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show the camera picture behind the lines</span>
+        </label>
+        <p class="help">The camera picture is looked at inside this browser to find the hand. It is never recorded, saved or sent anywhere, and the camera turns off when you leave the page.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add the page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="js/instruments.js?v=20261209a"></script>
+<script src="js/hands.js?v=20261209a"></script>
+<script src="js/draw-tune.js?v=20261209a"></script>
+</body>
+</html>
