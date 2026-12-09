@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209l">
+<link rel="stylesheet" href="css/style.css?v=20261209m">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101a33">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -47,21 +47,23 @@
     <!-- What has been spelled. Kept in memory only: it is gone after a refresh. -->
     <div class="message" id="message" role="textbox" aria-readonly="true" aria-label="Your message" aria-multiline="true"><span id="message-text"></span><span class="caret" aria-hidden="true"></span></div>
     <div class="board-wrap">
-      <!-- Scan speed, for the adult: not part of the scan. Shown while switch scanning is on. -->
-      <div class="speed-strip" id="speed-strip" role="group" aria-label="Scan speed" hidden>
-        <button type="button" class="speed-btn" id="speed-slower" aria-label="Scan slower">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-          <span>Slower</span>
-        </button>
-        <div class="speed-now" aria-live="polite"><span id="speed-value">2 s</span><small>per step</small></div>
-        <button type="button" class="speed-btn" id="speed-faster" aria-label="Scan faster">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-          <span>Faster</span>
-        </button>
-      </div>
       <div class="board-main">
         <div class="guesses" id="guesses" role="group" aria-label="Word guesses"></div>
-        <div class="board" id="board" role="group" aria-label="Letters, most likely first"></div>
+        <div class="letters-row">
+        <!-- Scan speed, for the adult: not part of the scan. Shown while switch scanning is on. -->
+        <div class="speed-strip" id="speed-strip" role="group" aria-label="Scan speed" hidden>
+          <button type="button" class="speed-btn" id="speed-slower" aria-label="Scan slower">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            <span>Slower</span>
+          </button>
+          <div class="speed-now" aria-live="polite"><span id="speed-value">2 s</span><small>per step</small></div>
+          <button type="button" class="speed-btn" id="speed-faster" aria-label="Scan faster">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            <span>Faster</span>
+          </button>
+        </div>
+          <div class="board" id="board" role="group" aria-label="Letters, most likely first"></div>
+        </div>
       </div>
     </div>
     <div class="controls" id="controls" role="group" aria-label="Message buttons">

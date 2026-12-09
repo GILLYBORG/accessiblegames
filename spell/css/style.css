@@ -203,3 +203,10 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 
 /* Letters are two grid columns wide (see renderBoard). */
 .board > .row > .key { grid-column: span 2; }
+
+/* Scan speed strip sits beside the letters only, lined up with the top letter row, and compact. */
+.letters-row { flex: 1 1 auto; min-height: 0; display: flex; gap: clamp(5px, 1vmin, 10px); }
+.letters-row .board { flex: 1 1 auto; min-width: 0; }
+.speed-strip { flex: 0 0 clamp(58px, 7.5vmin, 80px); justify-content: flex-start; gap: 6px; }
+.speed-btn { flex: 0 0 auto; min-height: clamp(56px, 9vmin, 84px); }
+.speed-btn svg { width: 22px; height: 22px; }
