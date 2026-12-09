@@ -27,7 +27,7 @@
   var SKEY = "draw-tune-settings";
   var DEFAULTS = {
     scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
-    width: 10, calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false,
+    width: 10, calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: 0,
     inst: "bells", fsTipSeen: false
   };
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
@@ -392,6 +392,7 @@
     $("btn-cam").setAttribute("aria-pressed", handOn ? "true" : "false");
     $("cam-label").textContent = handOn ? "Stop the camera" : "Draw in the air";
     video.hidden = !handOn || !settings.showCam;
+    if (!handOn) $("btn-next-cam").hidden = true;
     var vb = $("btn-video");
     vb.hidden = !handOn;
     vb.setAttribute("aria-pressed", settings.showCam ? "true" : "false");
@@ -495,8 +496,9 @@
   }
   function camStart() {
     handOn = true; showCamBtn();
+    applyTurn();
     window.TuneHands.start({
-      video: video, onHand: onHand,
+      video: video, onHand: onHand, cameraId: chosenCamera(), turn: Number(settings.turn) || 0,
       onStatus: function (text, kind) {
         camStatus(text);
         if (kind === "ready") {
@@ -504,10 +506,74 @@
           camStatus(how);
           announce("The camera is on. " + how);
           setTimeout(function () { if ($("cam-status").textContent === how) camStatus(""); }, 6000);
+          refreshCameras();
         }
       }
-    }).catch(function () { handOn = false; hand = null; showCamBtn(); });
+    }).catch(function (err) { if (err && err.message === "stopped") return; handOn = false; hand = null; showCamBtn(); });
   }
+
+  /* ---------- Which camera (when a USB webcam is plugged in), and which way up ----------
+     The choice is remembered on this device. Until one is chosen here, the camera chosen in Blink Yes
+     or the face switch is used. */
+  var cameras = [];
+  function chosenCamera() {
+    if (settings.camera) return settings.camera;
+    try { return (JSON.parse(localStorage.getItem("ag-long-blink")) || {}).camera || ""; } catch (e) { return ""; }
+  }
+  function applyTurn() { video.classList.toggle("turned", Number(settings.turn) === 180); }
+  function refreshCameras() {
+    return window.TuneHands.listCameras().then(function (list) {
+      cameras = list;
+      var sel = $("set-camera"), inUse = window.TuneHands.cameraId() || chosenCamera();
+      sel.innerHTML = "";
+      if (!list.length) {
+        var none = document.createElement("option"); none.value = ""; none.textContent = "Turn on Draw in the air to see the cameras";
+        sel.appendChild(none);
+      }
+      list.forEach(function (d, i) {
+        var o = document.createElement("option"); o.value = d.deviceId; o.textContent = window.TuneHands.cameraName(d, i); sel.appendChild(o);
+      });
+      if (list.some(function (d) { return d.deviceId === inUse; })) sel.value = inUse;
+      sel.disabled = list.length < 2;
+      $("btn-next-cam").hidden = !handOn || list.length < 2;
+      return list;
+    });
+  }
+  function useCamera(id) {
+    change("camera", id || "");
+    if (handOn && id !== window.TuneHands.cameraId()) { restartCamera("Changing the camera…"); }
+    else refreshCameras();
+  }
+  function restartCamera(msg) {
+    var keepPen = handPen.down;
+    if (keepPen) handPenUp();
+    hand = null; bones = null; fx = fy = null;
+    camStatus(msg);
+    camStart();
+  }
+  $("set-camera").addEventListener("change", function () { useCamera($("set-camera").value); });
+  // The "Change camera" button goes to the next camera on the list.
+  $("btn-next-cam").addEventListener("click", function () {
+    if (cameras.length < 2) return;
+    var cur = window.TuneHands.cameraId(), i = 0;
+    for (var k = 0; k < cameras.length; k++) if (cameras[k].deviceId === cur) i = k;
+    var nx = cameras[(i + 1) % cameras.length];
+    useCamera(nx.deviceId);
+    announce("Changing to " + window.TuneHands.cameraName(nx, (i + 1) % cameras.length) + ".");
+  });
+  // A camera plugged in or out while drawing in the air: change to the chosen one when it appears,
+  // and away from one that was unplugged.
+  try {
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", function () {
+      refreshCameras().then(function (list) {
+        if (!handOn) return;
+        var cur = window.TuneHands.cameraId(), want = chosenCamera();
+        var has = function (id) { return list.some(function (d) { return d.deviceId === id; }); };
+        if (want && want !== cur && has(want)) restartCamera("The chosen camera was plugged in. Changing to it…");
+        else if (cur && list.length && !has(cur)) restartCamera("The camera was unplugged. Changing camera…");
+      });
+    });
+  } catch (e) { /* ignore */ }
   function camStop(quiet) {
     if (!handOn) return;
     window.TuneHands.stop();
@@ -642,7 +708,7 @@
 
   /* ---------- Switch: a press draws a surprise line or starts and stops the music; or scanning ---------- */
   var scan = { timer: null, i: -1 };
-  function scanItems() { return ["btn-play", "btn-surprise", "btn-clear", "btn-cam", "btn-video"].map($).filter(function (b) { return !b.hidden; }).concat(instBtns); }
+  function scanItems() { return ["btn-play", "btn-surprise", "btn-clear", "btn-cam", "btn-video", "btn-next-cam"].map($).filter(function (b) { return !b.hidden; }).concat(instBtns); }
   function paintScan() {
     Array.prototype.forEach.call(document.querySelectorAll(".scan-on"), function (el) { el.classList.remove("scan-on"); });
     if (!scanning() || scan.i < 0) return;
@@ -784,6 +850,15 @@
   sel("set-pen", "pen", false);
   sel("set-steady", "steady", false);
   chk("set-show-cam", "showCam", showCamBtn);
+  var turnBox = $("set-turn");
+  turnBox.checked = Number(settings.turn) === 180;
+  turnBox.addEventListener("change", function () {
+    change("turn", turnBox.checked ? 180 : 0);
+    applyTurn();
+    window.TuneHands.setTurn(Number(settings.turn));
+    fx = fy = null;
+  });
+  $("btn-settings").addEventListener("click", function () { refreshCameras(); });
   chk("set-bones", "bones");
 
   /* ---------- Full screen ---------- */

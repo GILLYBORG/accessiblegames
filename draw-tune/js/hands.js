@@ -67,16 +67,19 @@
     st.lastT = now;
     var res;
     try { res = st.lmk.detectForVideo(v, now); } catch (e) { return; }
-    var lm = res && res.landmarks && res.landmarks[0];
+    var raw = res && res.landmarks && res.landmarks[0];
+    // Mirrored like a mirror; and if the camera is mounted upside down, turned the right way up.
+    var turned = st.turn === 180;
+    var lm = raw && raw.map(function (q) { return turned ? { x: q.x, y: 1 - q.y } : { x: 1 - q.x, y: q.y }; });
     if (!lm) { st.onHand(null, now); return; }
     st.onHand({
       t: now,
-      tip: { x: 1 - lm[8].x, y: lm[8].y },             // pointing finger tip, mirrored like a mirror
-      thumb: { x: 1 - lm[4].x, y: lm[4].y },           // thumb tip
+      tip: lm[8],                                      // pointing finger tip
+      thumb: lm[4],                                    // thumb tip
       size: d2(lm[0], lm[9]) || 0.1,                   // wrist to middle knuckle (how big the hand looks)
       pinch: d2(lm[4], lm[8]) / (d2(lm[0], lm[9]) || 0.1), // finger-thumb gap, in hand sizes
       index: reach(lm, 8, 6), middle: reach(lm, 12, 10), ring: reach(lm, 16, 14), pinky: reach(lm, 20, 18),
-      pts: lm.map(function (q) { return { x: 1 - q.x, y: q.y }; }), // all 21 points of the hand, for its outline
+      pts: lm,                                         // all 21 points of the hand, for its outline
       vw: v.videoWidth, vh: v.videoHeight
     }, now);
   }
@@ -90,7 +93,7 @@
 
   function start(opts) {
     stop();
-    var my = st = { video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: 0, lastVideoTime: -1, onHand: opts.onHand || function () {} };
+    var my = st = { turn: opts.turn || 0, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: 0, lastVideoTime: -1, onHand: opts.onHand || function () {} };
     var status = opts.onStatus || function () {};
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       var e0 = new Error(window.isSecureContext ? "This browser cannot use the camera." : "The camera only works on a secure (https) page.");
@@ -99,9 +102,15 @@
       return Promise.reject(e0);
     }
     status("Starting the camera…", "loading");
-    return navigator.mediaDevices.getUserMedia({
-            // A sharper picture helps the hand finder when the hand is small or far away.
-      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false
+    // A sharper picture helps the hand finder when the hand is small or far away.
+    var v = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+    if (opts.cameraId) v.deviceId = { exact: opts.cameraId }; else v.facingMode = "user";
+    return navigator.mediaDevices.getUserMedia({ video: v, audio: false }).catch(function (err) {
+      // The chosen camera is not plugged in: use the usual one.
+      if (opts.cameraId && err && (err.name === "OverconstrainedError" || err.name === "NotFoundError")) {
+        return navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      }
+      throw err;
     }).then(function (stream) {
       if (st !== my) { stream.getTracks().forEach(function (t) { t.stop(); }); throw new Error("stopped"); }
       my.stream = stream;
@@ -132,5 +141,22 @@
     st = null;
   }
 
-  window.TuneHands = { start: start, stop: stop, on: function () { return !!st; } };
+  // The cameras on this device (names show once the camera has been allowed).
+  function listCameras() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
+    return navigator.mediaDevices.enumerateDevices().then(function (d) {
+      return d.filter(function (x) { return x.kind === "videoinput" && x.deviceId; });
+    }).catch(function () { return []; });
+  }
+  function cameraId() {
+    var tr = st && st.stream && st.stream.getVideoTracks()[0];
+    try { return (tr && tr.getSettings && tr.getSettings().deviceId) || ""; } catch (e) { return ""; }
+  }
+  function cameraName(d, i) { return (d.label || "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "") || "Camera " + (i + 1); }
+
+  window.TuneHands = {
+    start: start, stop: stop, on: function () { return !!st; },
+    listCameras: listCameras, cameraId: cameraId, cameraName: cameraName,
+    setTurn: function (t) { if (st) st.turn = t; }
+  };
 })();

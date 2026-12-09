@@ -102,6 +102,7 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .help { margin: -4px 0 0; color: var(--muted); font-size: 0.95rem; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-weight: 700; }
+.field select:disabled { opacity: 0.6; }
 .field select {
   min-height: 54px; padding: 0 12px; font: inherit; color: var(--fg); background: #000;
   border: 3px solid var(--edge); border-radius: 12px;
@@ -130,6 +131,7 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
   transform: scaleX(-1); opacity: var(--video-opacity, 0.7); pointer-events: none;
 }
+.canvas-wrap video.turned { transform: scaleY(-1); } /* mirrored and upside down = flipped top to bottom */
 .canvas-wrap .hint {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: min(90%, 560px); margin: 0; text-align: center; pointer-events: none;
