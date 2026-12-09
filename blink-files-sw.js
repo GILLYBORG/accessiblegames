@@ -1,15 +1,16 @@
-/* Keeps the face tracking files for the long blink camera (blink/vendor/) on this device.
+/* Keeps the face and hand tracking files (blink/vendor/ and draw-tune/vendor/) on this device.
 
    Why: those files are big (about 14 MB). With a copy on the device the camera starts quickly
    and still works on a weak or missing internet connection.
-   What it touches: ONLY files under blink/vendor/. Every other file of every game loads from the
-   internet exactly as before. It is registered by blink/js/longblink.js, only on pages that use
-   the long blink camera. Nothing about the camera picture is ever stored here.
+   What it touches: ONLY files under blink/vendor/ and draw-tune/vendor/. Every other file of every
+   game loads from the internet exactly as before. It is registered by blink/js/longblink.js (pages
+   that use the long blink camera) and draw-tune/js/hands.js (Drawn To Sound). Nothing about the camera picture is ever stored here.
    If the files in blink/vendor/ are ever replaced, change VERSION so devices get the new ones. */
 "use strict";
 var VERSION = "mediapipe-0.10.21-v1";
 var CACHE = "blink-files-" + VERSION;
 var VENDOR = new URL("blink/vendor/", self.location.href).pathname;
+var VENDOR2 = new URL("draw-tune/vendor/", self.location.href).pathname;
 
 self.addEventListener("install", function () { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
@@ -20,7 +21,7 @@ self.addEventListener("activate", function (e) {
 });
 
 function ours(url) {
-  try { var u = new URL(url); return u.origin === self.location.origin && u.pathname.indexOf(VENDOR) === 0; } catch (e) { return false; }
+  try { var u = new URL(url); return u.origin === self.location.origin && (u.pathname.indexOf(VENDOR) === 0 || u.pathname.indexOf(VENDOR2) === 0); } catch (e) { return false; }
 }
 function key(url) { var u = new URL(url); u.search = ""; u.hash = ""; return u.href; }
 

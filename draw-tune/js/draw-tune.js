@@ -27,7 +27,7 @@
   var SKEY = "draw-tune-settings";
   var DEFAULTS = {
     scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
-    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: 0, beat: false, beatStyle: "simple",
+    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: 0, preload: true, beat: false, beatStyle: "simple",
     inst: "bells", fsTipSeen: false
   };
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
@@ -915,6 +915,7 @@
   sel("set-steady", "steady", false);
   sel("set-beat-style", "beatStyle", false);
   chk("set-show-cam", "showCam", showCamBtn);
+  chk("set-preload", "preload", function () { if (settings.preload) preloadHands(); });
   var turnBox = $("set-turn");
   turnBox.checked = Number(settings.turn) === 180;
   turnBox.addEventListener("change", function () {
@@ -965,6 +966,17 @@
   document.addEventListener("visibilitychange", function () { if (document.hidden) { stop(true); camStop(true); } });
   window.addEventListener("pagehide", function () { camStop(true); });
 
+  /* ---------- Get "Draw in the air" ready in the background ----------
+     Shortly after the page opens (when it is quiet), the hand finder is downloaded and set up, so the
+     camera starts at once when the button is pressed. The camera itself is NOT turned on until then.
+     Skipped when the device asks to save data. */
+  function preloadHands() {
+    if (!settings.preload || !window.TuneHands || window.TuneHands.isReady()) return;
+    if (navigator.connection && navigator.connection.saveData) return;
+    var go = function () { window.TuneHands.preload().catch(function () { /* it loads when the button is pressed instead */ }); };
+    if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 1500);
+  }
+
   /* ---------- Start ---------- */
   fit();
   showPlay();
@@ -972,6 +984,7 @@
   showCamBtn();
   applyPressMode();
   requestAnimationFrame(frame);
+  if (document.readyState === "complete") preloadHands(); else window.addEventListener("load", preloadHands);
   if (isStandalone()) { pseudoFs = true; updateFs(); }
 
   // For testing.

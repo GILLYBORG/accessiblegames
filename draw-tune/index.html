@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209e">
+<link rel="stylesheet" href="css/style.css?v=20261209f">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -234,6 +234,12 @@
           <span class="toggle-text">Show the hand's outline over the camera picture too</span>
         </label>
         <p class="help" id="bones-desc">When the camera picture is hidden, the hand's outline always shows, so you can see where the hand is.</p>
+        <label class="toggle" for="set-preload">
+          <input type="checkbox" id="set-preload" aria-describedby="preload-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Get the hand finder ready when the page opens</span>
+        </label>
+        <p class="help" id="preload-desc">Downloads the hand finder (about 18 MB, once; this device keeps a copy) while you draw, so Draw in the air starts quickly. The camera stays off until you press the button.</p>
         <p class="help">The camera picture is looked at inside this browser to find the hand. It is never recorded, saved or sent anywhere, and the camera turns off when you leave the page.</p>
       </section>
     </div>
@@ -256,8 +262,8 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="../loops/js/sounds.js?v=20261206a"></script>
-<script src="js/instruments.js?v=20261209e"></script>
-<script src="js/hands.js?v=20261209e"></script>
-<script src="js/draw-tune.js?v=20261209e"></script>
+<script src="js/instruments.js?v=20261209f"></script>
+<script src="js/hands.js?v=20261209f"></script>
+<script src="js/draw-tune.js?v=20261209f"></script>
 </body>
 </html>
