@@ -562,15 +562,44 @@
     fillProfiles(); profileNote("Saved " + profiles.list[id].name + " on this device.");
   });
   function packed() { return { app: "free-speech", v: 1, n: profileName(), s: cleanSettings(settings) }; }
+  // Save as a file. iPads and phones often ignore a plain download link (and a Home Screen app
+  // cannot download at all), so use the Share sheet there (Save to Files, AirDrop, Mail...).
   $("prof-file").addEventListener("click", function () {
-    var blob = new Blob([JSON.stringify(packed(), null, 2)], { type: "application/json" });
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "free-speech-" + profileName().replace(/[^a-z0-9]+/gi, "-").toLowerCase() + ".json";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-    profileNote("Saved a file. Open it on another device with Open a file.");
+    var json = JSON.stringify(packed(), null, 2);
+    var name = "free-speech-" + (profileName().replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "profile") + ".json";
+    var file = null;
+    try { file = new File([json], name, { type: "application/json" }); } catch (e) { file = null; }
+    var touch = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) || /Android/.test(navigator.userAgent);
+    if (file && touch && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: name }).then(function () {
+        profileNote("Shared. On the other device, use Open a file.");
+      }, function (err) {
+        if (err && err.name === "AbortError") return;
+        download(json, name);
+      });
+      return;
+    }
+    // Chrome on Windows, Mac and Chromebook: a Save dialog, so it is clear where the file goes.
+    if (window.showSaveFilePicker && !touch) {
+      window.showSaveFilePicker({ suggestedName: name, types: [{ description: "Free Speech profile", accept: { "application/json": [".json"] } }] })
+        .then(function (h) { return h.createWritable(); })
+        .then(function (w) { return w.write(json).then(function () { return w.close(); }); })
+        .then(function () { profileNote("Saved " + name + ". Open it on another device with Open a file."); },
+          function (err) { if (!err || err.name !== "AbortError") download(json, name); });
+      return;
+    }
+    download(json, name);
   });
+  function download(json, name) {
+    var blob = new Blob([json], { type: "application/octet-stream" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name; a.rel = "noopener";
+    a.style.display = "none";
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 60000);
+    profileNote("Saved " + name + " (look in Downloads or Files). Open it on another device with Open a file. If nothing saved, use Copy share link instead.");
+  }
   $("prof-open").addEventListener("click", function () { $("prof-input").click(); });
   $("prof-input").addEventListener("change", function () {
     var f = this.files && this.files[0]; this.value = "";
