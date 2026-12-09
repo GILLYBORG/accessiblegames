@@ -153,6 +153,7 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .btn-play .ic-stop, .btn-play.is-playing .ic-play { display: none; }
 .btn-play.is-playing .ic-stop { display: inline; }
 .btn-play.is-playing { background: #ff5d8f; border-color: #ff5d8f; }
+.btn-video[aria-pressed="false"] { border-style: dashed; }
 .btn[aria-pressed="true"].btn-cam { background: var(--focus); border-color: var(--focus); color: #000; }
 
 .instruments { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
