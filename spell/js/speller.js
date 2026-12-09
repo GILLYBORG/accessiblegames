@@ -1,4 +1,4 @@
-/* Smart Speller: a spelling board for switch, blink, sound and touch users.
+/* Free Speech: a spelling board for switch, blink, sound and touch users.
    Smart letter order: the board starts with the usual high-frequency alphabet
    (E T A O I N S H R D L U C M F W Y P V B G K J Q X Z). After each letter it moves the letters
    that most often come next (after what is already spelled) to the top, so a switch user reaches

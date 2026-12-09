@@ -1,4 +1,4 @@
-# Smart Speller
+# Free Speech
 
 A spelling board for students who use a switch, a long blink (Blink Yes), a face or sound switch, or touch.
 
