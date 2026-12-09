@@ -124,7 +124,8 @@
     } catch (e) { /* ignore */ }
   }
   // What the voice says for a letter. Most voices say a lone "A" as "uh"; Z is "zed" (Canadian).
-  function spoken(ch) { return ch === SPACE ? "space" : ch === "A" ? "ay" : ch === "Z" ? "zed" : ch; }
+  // Lower case on purpose: iPad voices say "capital B" for "B".
+  function spoken(ch) { return ch === SPACE ? "space" : ch === "A" ? "ay" : ch === "Z" ? "zed" : ch.toLowerCase(); }
   function announce(t) { var el = $("live"); el.textContent = ""; setTimeout(function () { el.textContent = t; }, 50); }
 
   /* ---------- Drawing ---------- */
@@ -172,7 +173,7 @@
       text += ch.toLowerCase();
       if (settings.sayPick) say(spoken(ch));
     }
-    announce(ch === SPACE ? "Space" : ch);
+    announce(ch === SPACE ? "space" : spoken(ch));
     render();
   }
   function act(what) {
