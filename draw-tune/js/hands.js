@@ -20,7 +20,21 @@
 
   function isSafari() { return /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent); }
 
-  var numHands = 1, lmkNow = null;
+  var numHands = 1, lmkNow = null, forceCPU = false;
+  // A short log of problems (?debug=1 shows it on the page), so a stuck hand finder can be traced.
+  var DEBUG = /[?&]debug=1/.test(location.search), logBox = null, logList = [];
+  function log(msg) {
+    var line = new Date().toLocaleTimeString() + " " + msg;
+    logList.push(line); if (logList.length > 30) logList.shift();
+    try { console.warn("[Drawn To Sound]", msg); } catch (e) { /* ignore */ }
+    if (!DEBUG) return;
+    if (!logBox) {
+      logBox = document.createElement("pre");
+      logBox.style.cssText = "position:fixed;left:6px;top:6px;z-index:99;max-width:60vw;max-height:40vh;overflow:auto;margin:0;padding:6px;font:12px/1.3 monospace;background:rgba(0,0,0,.8);color:#9f9;pointer-events:none;white-space:pre-wrap";
+      document.body.appendChild(logBox);
+    }
+    logBox.textContent = logList.join("\n");
+  }
   // Follow more (or fewer) hands: the hand finder can change this without starting again.
   function setNumHands(n) {
     n = n === 2 || n === 4 ? n : 1;
@@ -32,7 +46,7 @@
     var old = lmkNow;
     lmkNow = null; landmarkerPromise = null; ready = false;
     load().then(function (lmk) {
-      if (st && st.lmk === old) st.lmk = lmk;
+      if (st && (st.lmk === old || !st.lmk)) st.lmk = lmk;
       try { old.close(); } catch (e) { /* ignore */ }
     }).catch(function () { lmkNow = old; ready = true; landmarkerPromise = Promise.resolve(old); });
   }
@@ -43,6 +57,7 @@
       return vision.FilesetResolver.forVisionTasks(LIB + "wasm").then(function (files) {
         visionLib = vision; visionFiles = files;
         var want = numHands;
+        var onCPU = isSafari() || forceCPU;
         function make(delegate) {
           return vision.HandLandmarker.createFromOptions(files, {
             baseOptions: { modelAssetPath: MODEL, delegate: delegate },
@@ -54,11 +69,12 @@
           });
         }
         // The GPU is faster on Chromebooks; Safari on an iPad is more reliable on the CPU.
-        var made = isSafari() ? make("CPU") : make("GPU").catch(function () { return make("CPU"); });
+        var made = isSafari() || forceCPU ? make("CPU") : make("GPU").catch(function () { return make("CPU"); });
         return made.then(function (lmk) {
           lmkNow = lmk; ready = true; warmUp(lmk); keepOnDevice(files);
           // The number of hands changed while it was being made: make it again with the new number.
           if (want !== numHands) { var n = numHands; numHands = want; setTimeout(function () { setNumHands(n); }, 0); }
+          else if (onCPU !== (isSafari() || forceCPU)) { forceCPU = !forceCPU; setTimeout(function () { useCPU(!forceCPU); }, 0); }
           return lmk;
         });
       });
@@ -161,8 +177,9 @@
   function next() {
     if (!st) return;
     var v = st.video;
-    if (v.requestVideoFrameCallback) st.vfc = v.requestVideoFrameCallback(function () { look(); next(); });
-    else st.raf = requestAnimationFrame(function () { look(); next(); });
+    // The next look is booked first, so a problem in one look can never stop the looking.
+    if (v.requestVideoFrameCallback) st.vfc = v.requestVideoFrameCallback(function () { next(); look(); });
+    else st.raf = requestAnimationFrame(function () { next(); look(); });
   }
   function look() {
     if (!st || !st.lmk) return;
@@ -176,7 +193,13 @@
     if (now <= st.lastT) now = st.lastT + 1; // the hand finder needs a time that always goes up
     st.lastT = now;
     var res;
-    try { res = st.lmk.detectForVideo(v, now); } catch (e) { return; }
+    try { res = st.lmk.detectForVideo(v, now); } catch (e) {
+      st.errs = (st.errs || 0) + 1;
+      if (st.errs === 1 || st.errs % 30 === 0) log("hand finder error: " + (e && e.message || e));
+      if (st.errs >= 10) recover("errors");
+      return;
+    }
+    st.errs = 0; st.okAt = performance.now();
     // Mirrored like a mirror; and if the camera is mounted upside down, turned the right way up.
     var turned = st.turn === 180, all = (res && res.landmarks) || [], list = [];
     var vw = v.videoWidth, vh = v.videoHeight;
@@ -196,7 +219,7 @@
         vw: v.videoWidth, vh: v.videoHeight
       });
     });
-    st.onHands(list, now);
+    try { st.onHands(list, now); } catch (e) { log("drawing error: " + (e && e.message || e)); }
   }
   function friendly(err) {
     var n = err && err.name;
@@ -208,9 +231,11 @@
 
   function start(opts) {
     stop();
+    if (opts.cpu && !forceCPU) useCPU(true);
     var my = st = { turn: 0, autoTurn: false, onTurn: opts.onTurn, turnFor: opts.turnFor, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: warmT, lastVideoTime: -1, onHands: opts.onHands || function () {} };
     setNumHands(opts.numHands);
     var status = opts.onStatus || function () {};
+    st.onStatus = status;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       var e0 = new Error(window.isSecureContext ? "This browser cannot use the camera." : "The camera only works on a secure (https) page.");
       status(e0.message, "error");
@@ -242,9 +267,14 @@
       if (!ready) status("Getting the hand finder ready…", "loading");
       return finder;
     }).then(function (lmk) {
+      // If a newer hand finder is being made (the number of hands changed), wait for that one.
+      return lmkNow && lmkNow !== lmk ? lmkNow : lmkNow ? lmk : load();
+    }).then(function (lmk) {
       if (st !== my) throw new Error("stopped");
       my.lmk = lmk;
       status("", "ready");
+      log("camera on, hands " + numHands + (forceCPU || isSafari() ? ", CPU" : ""));
+      watch(my);
       next();
       checkTurn(my);
     }).catch(function (err) {
@@ -255,8 +285,53 @@
     });
   }
 
+  /* If the hand finder gets stuck (errors, or no answer for a few seconds while the camera picture
+     is moving), make a new one, on the CPU this time (slower but works on every computer). */
+  // The adult chose where the hand finder runs: make it again there (the old one works until then).
+  function useCPU(on) {
+    if (on === forceCPU) return;
+    forceCPU = on;
+    if (!lmkNow) return;
+    var old = lmkNow;
+    lmkNow = null; landmarkerPromise = null; ready = false;
+    load().then(function (lmk) {
+      if (st && (st.lmk === old || !st.lmk)) { st.lmk = lmk; st.okAt = performance.now(); }
+      try { old.close(); } catch (e) { /* ignore */ }
+    }).catch(function () { lmkNow = old; ready = true; landmarkerPromise = Promise.resolve(old); });
+  }
+  function recover(why) {
+    if (!st || st.recovering) return;
+    var my = st;
+    my.recovering = true;
+    log("restarting the hand finder (" + why + (forceCPU ? ", already on CPU" : ", moving to CPU") + ")");
+    if (my.onStatus) my.onStatus("The hand finder got stuck. Starting it again…", "loading");
+    forceCPU = true;
+    var old = lmkNow;
+    lmkNow = null; landmarkerPromise = null; ready = false;
+    load().then(function (lmk) {
+      if (st === my) { my.lmk = lmk; my.errs = 0; my.okAt = performance.now(); if (my.onStatus) my.onStatus("", "recovered"); }
+      if (old && old !== lmk) { try { old.close(); } catch (e) { /* ignore */ } }
+      my.recovering = false;
+    }).catch(function (err) {
+      log("could not restart: " + (err && err.message || err));
+      if (st === my && my.onStatus) my.onStatus("The hand finder could not start on this computer. Try reloading the page.", "error");
+      my.recovering = false;
+    });
+  }
+  function watch(my) {
+    my.lastVT = -1; my.okAt = performance.now();
+    my.watch = setInterval(function () {
+      if (st !== my) { clearInterval(my.watch); return; }
+      var v = my.video, moving = v.currentTime !== my.lastVT;
+      my.lastVT = v.currentTime;
+      if (!my.lmk || my.recovering || document.hidden) { my.okAt = performance.now(); return; }
+      if (moving && performance.now() - my.okAt > 5000) recover("no answer for 5 s");
+    }, 1500);
+  }
+
   function stop() {
     if (!st) return;
+    clearInterval(st.watch);
     cancelAnimationFrame(st.raf);
     if (st.vfc && st.video.cancelVideoFrameCallback) { try { st.video.cancelVideoFrameCallback(st.vfc); } catch (e) { /* ignore */ } }
     if (st.stream) st.stream.getTracks().forEach(function (t) { t.stop(); });
@@ -283,10 +358,10 @@
   function cameraName(d, i) { return (d.label || "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "") || "Camera " + (i + 1); }
 
   window.TuneHands = {
-    start: start, stop: stop, setNumHands: setNumHands, on: function () { return !!st; },
+    start: start, stop: stop, setNumHands: setNumHands, useCPU: useCPU, log: function () { return logList.slice(); }, on: function () { return !!st; },
     listCameras: listCameras,
     // Get the hand finder ready in the background (no camera): downloads and sets it up.
-    preload: function (n) { if (n) setNumHands(n); return load().then(function () { return true; }); },
+    preload: function (n, cpu) { if (cpu) forceCPU = true; if (n) setNumHands(n); return load().then(function () { return true; }); },
     isReady: function () { return ready; }, cameraId: cameraId, cameraLabel: cameraLabel, cameraName: cameraName,
     // The adult changed the setting: apply it now (and look again if it is "find out by itself").
     retune: function () {
