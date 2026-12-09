@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209b">
+<link rel="stylesheet" href="css/style.css?v=20261209c">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -70,6 +70,10 @@
       <button type="button" class="btn btn-big btn-video" id="btn-video" aria-pressed="true" hidden>
         <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="6" width="13" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 10.5 21 7.5v9l-5.5-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
         <span id="video-label">Hide the camera picture</span>
+      </button>
+      <button type="button" class="btn btn-big" id="btn-next-cam" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8.5h3l1.5-2h7L17 8.5h3v10H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13.5a3 3 0 0 1 5.2-2M15 13.5a3 3 0 0 1-5.2 2M14.6 9.6v2h-2M9.4 17.4v-2h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Change camera</span>
       </button>
       <div class="instruments" id="instruments" role="group" aria-label="Instrument for the next line">
         <!-- Built by js/draw-tune.js from js/instruments.js -->
@@ -180,6 +184,16 @@
           </select>
         </div>
         <div class="field">
+          <label for="set-camera">Camera</label>
+          <select id="set-camera" aria-describedby="camera-desc"></select>
+        </div>
+        <p class="help" id="camera-desc">With a USB webcam plugged in, choose it here (or use the Change camera button while drawing in the air). This device remembers the choice and changes to it whenever it is plugged in.</p>
+        <label class="toggle" for="set-turn">
+          <input type="checkbox" id="set-turn">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">The camera is upside down (turn the picture over)</span>
+        </label>
+        <div class="field">
           <label for="set-steady">The hand line</label>
           <select id="set-steady" aria-describedby="steady-desc">
             <option value="steady">Extra steady (smoothest, for shaky hands)</option>
@@ -220,8 +234,8 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
-<script src="js/instruments.js?v=20261209b"></script>
-<script src="js/hands.js?v=20261209b"></script>
-<script src="js/draw-tune.js?v=20261209b"></script>
+<script src="js/instruments.js?v=20261209c"></script>
+<script src="js/hands.js?v=20261209c"></script>
+<script src="js/draw-tune.js?v=20261209c"></script>
 </body>
 </html>
