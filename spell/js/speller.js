@@ -174,7 +174,7 @@
   function shown(ch) { return settings.letterCase === "lower" ? ch.toLowerCase() : ch; }
   function renderBoard() {
     var order = letterOrder(), cols = Number(settings.cols) || 6;
-    board.style.setProperty("--cols", cols);
+    board.style.setProperty("--cols", cols * 2);
     board.innerHTML = ""; letterKeys = []; rows = [];
     var row = null;
     order.forEach(function (ch, i) {
@@ -191,7 +191,18 @@
     speakKey.type = "button"; speakKey.className = "key key-tool key-speak"; speakKey.setAttribute("data-act", "speak");
     speakKey.innerHTML = SPEAK_HTML;
     board.insertBefore(speakKey, board.firstChild);
-    var rowCount = Math.ceil(order.length / cols);
+    // Delete and Clear come straight after the last letter, two letters wide each (as room allows),
+    // so they need no row of their own.
+    var tools = Array.prototype.slice.call(controls.querySelectorAll(".key"));
+    // The grid has two columns per letter, so the two buttons can share an odd number of cells evenly.
+    var free = (cols - order.length % cols) % cols, spans;
+    if (free >= 4) spans = [4, 4];
+    else if (free >= 2) spans = [free, free];
+    else spans = [cols, cols];
+    tools.forEach(function (k, i) { k.style.gridColumn = "span " + spans[i]; });
+    board.appendChild(controls);
+    var used = order.length + (free >= 2 ? free : free + cols);
+    var rowCount = Math.ceil(used / cols);
     board.style.gridTemplateRows = "repeat(" + rowCount + ", 1fr)";
   }
   function renderMessage() {
