@@ -19,7 +19,7 @@
   /* ---------- Settings (the teacher's choices, kept on this device; the message is never kept) ---------- */
   var SKEY = "ag-spell-settings";
   var DEFAULTS = {
-    order: "smart", first: "usual", cols: 6, words: 3, speakEvery: true,
+    order: "smart", first: "usual", cols: 6, words: 3, pics: true, speakEvery: false,
     scanning: false, style: "rows", speed: 2, loops: 2,
     sayLit: true, sayPick: true, sayWord: true, rate: 0.85,
     letterCase: "upper", fsTipSeen: false
@@ -45,6 +45,7 @@
   linkNum("speed", "speed", 0.5, 10);
   linkNum("loops", "loops", 1, 5);
   linkBool("scan", "scanning");
+  linkBool("pics", "pics");
   linkBool("speakrow", "speakEvery");
   linkBool("saylit", "sayLit");
   linkBool("saypick", "sayPick");
@@ -185,7 +186,16 @@
     list.forEach(function (w) {
       var b = document.createElement("button");
       b.type = "button"; b.className = "key key-word"; b.setAttribute("data-word", w);
-      b.textContent = settings.letterCase === "lower" ? w : w.toUpperCase();
+      var sym = settings.pics && (window.WORD_SYMBOLS || {})[w.replace(/'/g, "")];
+      if (sym) {
+        var img = document.createElement("img");
+        img.src = "../stamps/symbols/mulberry/" + sym + ".svg"; img.alt = ""; img.className = "sym-pic";
+        img.onerror = function () { this.remove(); };
+        b.appendChild(img);
+      }
+      var label = document.createElement("span");
+      label.textContent = settings.letterCase === "lower" ? w : w.toUpperCase();
+      b.appendChild(label);
       b.setAttribute("aria-label", w);
       guessRow.appendChild(b);
     });
@@ -259,25 +269,31 @@
   var scan = { phase: "row", row: 0, cell: -1, passes: 0, timer: null, hold: false };
   function guessKeys() { return guessRow.hidden ? [] : Array.prototype.slice.call(guessRow.querySelectorAll(".key")); }
   // Rows to scan. With "Speak after every row" (default), Speak is a stop after each row.
-  function groups() {
-    var list = [];
-    (guessKeys().length ? [guessRow] : []).concat(rows).forEach(function (g) { list.push(g); if (settings.speakEvery) list.push(speakKey); });
-    if (!settings.speakEvery) list.push(speakKey);
-    return list.concat([controls]);
+  // Speak is only offered once the message has a whole word (a word followed by Space or a picked guess).
+  // Then it comes right after the word guesses (or first, when there are none), and, with
+  // "Speak after every row" on, after each letter row too.
+  function hasWord() { return /[a-z'] /.test(text); }
+  function scanOrder() { // [{g: group, keys: [...]}]
+    var out = [], speak = hasWord(), guesses = guessKeys();
+    if (guesses.length) out.push({ g: guessRow, keys: guesses.concat(speak ? [speakKey] : []) });
+    if (speak) out.push({ g: speakKey, keys: [speakKey] });
+    rows.forEach(function (r) {
+      var keys = Array.prototype.slice.call(r.querySelectorAll(".key"));
+      out.push({ g: r, keys: keys.concat(speak && settings.speakEvery ? [speakKey] : []) });
+      if (speak && settings.speakEvery) out.push({ g: speakKey, keys: [speakKey] });
+    });
+    out.push({ g: controls, keys: Array.prototype.slice.call(controls.querySelectorAll(".key")) });
+    return out;
   }
+  function groups() { return scanOrder().map(function (o) { return o.g; }); }
   function cellsOf(g) {
-    if (g === speakKey) return [speakKey];
-    var keys = Array.prototype.slice.call(g.querySelectorAll(".key"));
-    return g === controls ? keys : keys.concat([speakKey]);
+    var o = scanOrder(), i = groups().indexOf(g);
+    return i < 0 ? [] : o[i].keys;
   }
   function allKeys() {
     var list = [];
-    (guessKeys().length ? [guessRow] : []).concat(rows).forEach(function (g) {
-      list = list.concat(Array.prototype.slice.call(g.querySelectorAll(".key")));
-      if (settings.speakEvery) list.push(speakKey);
-    });
-    if (!settings.speakEvery) list.push(speakKey);
-    return list.concat(cellsOf(controls));
+    scanOrder().forEach(function (o) { if (o.g !== speakKey || !list.length || list[list.length - 1] !== speakKey) list = list.concat(o.g === speakKey ? [speakKey] : o.keys.filter(function (k) { return k !== speakKey; })); });
+    return list;
   }
   function clearLight() {
     Array.prototype.forEach.call(document.querySelectorAll(".is-scan, .row-lit"), function (el) { el.classList.remove("is-scan", "row-lit"); });
@@ -285,7 +301,8 @@
   function litItem() {
     if (!settings.scanning || scan.cell < 0 && scan.phase !== "row") return null;
     if (settings.style === "one") return allKeys()[scan.cell] || null;
-    return scan.phase === "row" ? groups()[scan.row] : cellsOf(groups()[scan.row])[scan.cell];
+    if (scan.phase === "row") return groups()[scan.row];
+    var o = scanOrder()[scan.row]; return o ? o.keys[scan.cell] : null;
   }
   function sayItem(el) {
     if (!settings.sayLit || !el) return;
@@ -459,6 +476,7 @@
   sel("set-rate", "rate"); sel("set-case", "letterCase");
   chk("set-scanning", "scanning", paintScanButton);
   chk("set-speak-every", "speakEvery");
+  chk("set-pics", "pics");
   chk("set-say-lit", "sayLit"); chk("set-say-pick", "sayPick"); chk("set-say-word", "sayWord");
   function paintScanButton() {
     $("btn-scan").setAttribute("aria-pressed", settings.scanning ? "true" : "false");

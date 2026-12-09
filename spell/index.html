@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209c">
+<link rel="stylesheet" href="css/style.css?v=20261209e">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101a33">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -108,6 +108,12 @@
           </select>
         </div>
         <p class="help" id="words-desc">After the first letter, the most common words that start that way show above the letters. Picking one finishes the word and adds a space. With row scanning, the word guesses are the first row. Link: ?words=3 (0 = off)</p>
+        <label class="toggle" for="set-pics">
+          <input type="checkbox" id="set-pics">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Pictures beside word guesses</span>
+        </label>
+        <p class="help">A picture symbol shows beside a guessed word when there is one (like "eat" or "school"; small words like "the" have none). Symbols: <a href="https://mulberrysymbols.org" target="_blank" rel="noopener" style="color:inherit">Mulberry Symbols</a> by Steve Lee, CC BY-SA. Built in, nothing is sent. Link: ?pics=0</p>
         <p class="help">Fewer letters in a row make the top row (the most likely letters) quicker to scan. Link: ?cols=5</p>
       </section>
 
@@ -124,7 +130,7 @@
           <span class="toggle-track" aria-hidden="true"></span>
           <span class="toggle-text">Speak after every row</span>
         </label>
-        <p class="help">On: the light stops on Speak after each row (and after the letters inside a row). Off: Speak comes once, after all the letter rows. Link: ?speakrow=0</p>
+        <p class="help">Speak only lights up once a whole word is spelled (after Space or a word guess). Then it comes right after the word guesses. On: also after every letter row. Link: ?speakrow=1</p>
         <div class="field">
           <label for="set-style">How the light moves</label>
           <select id="set-style">
@@ -210,6 +216,7 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="js/letter-model.js?v=20261209c"></script>
-<script src="js/speller.js?v=20261209d"></script>
+<script src="js/word-symbols.js?v=20261209e"></script>
+<script src="js/speller.js?v=20261209f"></script>
 </body>
 </html>
