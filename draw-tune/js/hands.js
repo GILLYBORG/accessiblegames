@@ -16,14 +16,16 @@
   var SCRIPT = (document.currentScript && document.currentScript.src) || location.href;
   var LIB = new URL("../../blink/vendor/mediapipe/", SCRIPT).href;
   var MODEL = new URL("../vendor/hand_landmarker.task", SCRIPT).href;
+  var FACE_MODEL = new URL("../../blink/vendor/face_detector.tflite", SCRIPT).href;
 
   function isSafari() { return /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent); }
 
-  var landmarkerPromise = null, ready = false;
+  var landmarkerPromise = null, ready = false, visionLib = null, visionFiles = null;
   function load() {
     if (landmarkerPromise) return landmarkerPromise;
     landmarkerPromise = import(LIB + "vision_bundle.mjs").then(function (vision) {
       return vision.FilesetResolver.forVisionTasks(LIB + "wasm").then(function (files) {
+        visionLib = vision; visionFiles = files;
         function make(delegate) {
           return vision.HandLandmarker.createFromOptions(files, {
             baseOptions: { modelAssetPath: MODEL, delegate: delegate },
@@ -71,6 +73,58 @@
       if (files && files.wasmBinaryPath) list.push(new URL(files.wasmBinaryPath, location.href).href);
       navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage({ type: "keep", files: list }); }).catch(function () {});
     } catch (e) { /* not kept: they just load from the internet next time */ }
+  }
+
+  /* ---- Which way up is the camera? ----
+     Some USB webcams are clipped on upside down. As Blink Yes does, look for the child's face in the
+     picture the right way up and turned over: the way the face is found much more surely wins.
+     Checked a few times when the camera starts (or changes); three checks that agree decide. */
+  var finderPromise = null;
+  function loadFinder() {
+    if (finderPromise) return finderPromise;
+    finderPromise = load().then(function () {
+      return visionLib.FaceDetector.createFromOptions(visionFiles, {
+        baseOptions: { modelAssetPath: FACE_MODEL, delegate: "CPU" }, runningMode: "IMAGE", minDetectionConfidence: 0.3
+      });
+    });
+    finderPromise.catch(function () { finderPromise = null; });
+    return finderPromise;
+  }
+  var tc = null, tg = null;
+  function faceScore(v, finder, turn) {
+    if (!tc) { tc = document.createElement("canvas"); tg = tc.getContext("2d"); }
+    var w = 320, h = Math.round(320 * v.videoHeight / v.videoWidth) || 240;
+    tc.width = w; tc.height = h;
+    tg.setTransform(1, 0, 0, 1, 0, 0);
+    if (turn === 180) { tg.translate(w, h); tg.rotate(Math.PI); }
+    tg.drawImage(v, 0, 0, w, h);
+    var res = finder.detect(tc), best = 0;
+    (res && res.detections || []).forEach(function (d) { var sc = d.categories && d.categories[0] ? d.categories[0].score : 0; if (sc > best) best = sc; });
+    return best;
+  }
+  function checkTurn(my) {
+    if (!my.autoTurn) return;
+    var votes = [], tries = 0;
+    loadFinder().then(function (finder) {
+      (function step() {
+        if (st !== my || tries++ > 40) return; // about 16 seconds at most
+        var v = my.video;
+        if (v.readyState >= 2 && v.videoWidth) {
+          var up = faceScore(v, finder, 0), over = faceScore(v, finder, 180), pick = -1;
+          // Only count it when a face is clearly seen one way (a hand alone must not turn the picture).
+          if (Math.max(up, over) >= 0.6) { if (over > up + 0.15) pick = 180; else if (up > over + 0.15) pick = 0; }
+          if (pick >= 0) {
+            votes.push(pick); if (votes.length > 3) votes.shift();
+            if (votes.length === 3 && votes[0] === votes[1] && votes[1] === votes[2]) {
+              if (my.turn !== pick) my.turn = pick;
+              if (my.onTurn) my.onTurn(cameraId(), cameraLabel(), pick, true);
+              return;
+            }
+          }
+        }
+        setTimeout(step, 400);
+      })();
+    }).catch(function () { /* no face finder: the picture stays as it is (the setting can turn it) */ });
   }
 
   var st = null; // { video, stream, raf, vfc, lmk, lastT, onHand }
@@ -124,7 +178,7 @@
 
   function start(opts) {
     stop();
-    var my = st = { turn: opts.turn || 0, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: warmT, lastVideoTime: -1, onHand: opts.onHand || function () {} };
+    var my = st = { turn: 0, autoTurn: false, onTurn: opts.onTurn, turnFor: opts.turnFor, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: warmT, lastVideoTime: -1, onHand: opts.onHand || function () {} };
     var status = opts.onStatus || function () {};
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       var e0 = new Error(window.isSecureContext ? "This browser cannot use the camera." : "The camera only works on a secure (https) page.");
@@ -149,6 +203,10 @@
       my.stream = stream;
       my.video.muted = true; my.video.setAttribute("playsinline", ""); my.video.setAttribute("muted", "");
       my.video.srcObject = stream;
+      // Which way up: the adult's choice, or what was found for this camera before (then checked again).
+      var t = my.turnFor ? my.turnFor(cameraId(), cameraLabel()) : { turn: 0, auto: false };
+      my.turn = t.turn; my.autoTurn = t.auto;
+      if (my.onTurn) my.onTurn(cameraId(), cameraLabel(), my.turn, false);
       var p = my.video.play(); if (p && p.catch) p.catch(function () {});
       if (!ready) status("Getting the hand finder ready…", "loading");
       return finder;
@@ -157,6 +215,7 @@
       my.lmk = lmk;
       status("", "ready");
       next();
+      checkTurn(my);
     }).catch(function (err) {
       if (err && err.message === "stopped") throw err;
       status(friendly(err), "error");
@@ -185,6 +244,11 @@
     var tr = st && st.stream && st.stream.getVideoTracks()[0];
     try { return (tr && tr.getSettings && tr.getSettings().deviceId) || ""; } catch (e) { return ""; }
   }
+  // The camera's name: kept with the id, because some browsers give a camera a new id now and then.
+  function cameraLabel() {
+    var tr = st && st.stream && st.stream.getVideoTracks()[0];
+    return (tr && tr.label) || "";
+  }
   function cameraName(d, i) { return (d.label || "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "") || "Camera " + (i + 1); }
 
   window.TuneHands = {
@@ -192,7 +256,14 @@
     listCameras: listCameras,
     // Get the hand finder ready in the background (no camera): downloads and sets it up.
     preload: function () { return load().then(function () { return true; }); },
-    isReady: function () { return ready; }, cameraId: cameraId, cameraName: cameraName,
-    setTurn: function (t) { if (st) st.turn = t; }
+    isReady: function () { return ready; }, cameraId: cameraId, cameraLabel: cameraLabel, cameraName: cameraName,
+    // The adult changed the setting: apply it now (and look again if it is "find out by itself").
+    retune: function () {
+      if (!st || !st.turnFor) return;
+      var t = st.turnFor(cameraId(), cameraLabel());
+      st.turn = t.turn; st.autoTurn = t.auto;
+      if (st.onTurn) st.onTurn(cameraId(), cameraLabel(), st.turn, false);
+      checkTurn(st);
+    }
   };
 })();

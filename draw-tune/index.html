@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209f">
+<link rel="stylesheet" href="css/style.css?v=20261209h">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -209,11 +209,15 @@
           <select id="set-camera" aria-describedby="camera-desc"></select>
         </div>
         <p class="help" id="camera-desc">With a USB webcam plugged in, choose it here (or use the Change camera button while drawing in the air). This device remembers the choice and changes to it whenever it is plugged in.</p>
-        <label class="toggle" for="set-turn">
-          <input type="checkbox" id="set-turn">
-          <span class="toggle-track" aria-hidden="true"></span>
-          <span class="toggle-text">The camera is upside down (turn the picture over)</span>
-        </label>
+        <div class="field">
+          <label for="set-turn">Which way up is the camera?</label>
+          <select id="set-turn" aria-describedby="turn-desc">
+            <option value="auto">Find out by itself (looks for a face)</option>
+            <option value="0">The right way up</option>
+            <option value="180">Upside down (turn the picture over)</option>
+          </select>
+        </div>
+        <p class="help" id="turn-desc">For webcams clipped on upside down. "Find out by itself" checks each camera when it starts and remembers it.</p>
         <div class="field">
           <label for="set-steady">The hand line</label>
           <select id="set-steady" aria-describedby="steady-desc">
@@ -262,8 +266,8 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="../loops/js/sounds.js?v=20261206a"></script>
-<script src="js/instruments.js?v=20261209f"></script>
-<script src="js/hands.js?v=20261209f"></script>
-<script src="js/draw-tune.js?v=20261209f"></script>
+<script src="js/instruments.js?v=20261209h"></script>
+<script src="js/hands.js?v=20261209h"></script>
+<script src="js/draw-tune.js?v=20261209h"></script>
 </body>
 </html>
