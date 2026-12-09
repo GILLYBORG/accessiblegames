@@ -146,11 +146,21 @@
      Each line: { inst, pts: [{x, y}] (0..1 across and down the drawing), shown: how much of it is
      drawn so far (a surprise line draws itself), surprise: true/false } */
   var lines = [];
-  var MAX_LINES = 14;
+  var MAX_LINES = 20;
+  var fading = []; // old lines making room: they fade out instead of vanishing
+  var toldRoom = false;
   var plan = []; // plan[step] = [{ inst, row, hold }]: the notes each step plays
   function addLine(line) {
     lines.push(line);
-    while (lines.length > MAX_LINES) lines.shift();
+    // Too many: the oldest fade away (never one that someone is still drawing).
+    while (lines.length > MAX_LINES) {
+      var i = 0;
+      while (i < lines.length && Object.keys(drawing).some(function (k) { return drawing[k].line === lines[i]; })) i++;
+      if (i >= lines.length - 1) break;
+      var old = lines.splice(i, 1)[0];
+      old.gone = performance.now(); fading.push(old);
+      if (!toldRoom) { toldRoom = true; camHint("The oldest lines fade away to make room. Tap Clear to start fresh."); }
+    }
     clearUndo();
     updateHint();
   }
@@ -436,6 +446,17 @@
   }
   function forgetPens() { pens.forEach(function (pen) { pen.hand = null; pen.raw = null; pen.bones = null; pen.fx = pen.fy = null; pen.lostAt = 0; pen.yesSince = 0; }); }
   function camStatus(text) { $("cam-status").textContent = text; }
+  // A short tip on the picture when drawing stopped for a reason the child may not have meant
+  // (shown, not spoken, so it never talks over the music; the same tip at most every 10 s).
+  var hintT = 0, hintSaid = {};
+  function camHint(text) {
+    var now = performance.now();
+    if (!handOn || (hintSaid[text] && now - hintSaid[text] < 10000)) return;
+    hintSaid[text] = now;
+    camStatus(text);
+    clearTimeout(hintT);
+    hintT = setTimeout(function () { if ($("cam-status").textContent === text) camStatus(""); }, 4000);
+  }
   function showCamBtn() {
     $("btn-cam").setAttribute("aria-pressed", handOn ? "true" : "false");
     $("cam-label").textContent = handOn ? "Stop the camera" : "Draw in the air";
@@ -475,9 +496,12 @@
   // the other), so a finger that is half way does not flicker between drawing and not drawing.
   function wantsToDraw(h, handPen) {
     var f = handPen.fingers;
+    // The pointing finger counts as up a little sooner, and the other fingers need to be clearly open
+    // before they stop the line (a half-curled middle finger no longer stops it).
     ["index", "middle", "ring", "pinky"].forEach(function (k) {
-      if (!f[k] && h[k] > 1.22) f[k] = true;
-      else if (f[k] && h[k] < 1.08) f[k] = false;
+      var on = k === "index" ? 1.15 : 1.35, off = k === "index" ? 1.0 : 1.15;
+      if (!f[k] && h[k] > on) f[k] = true;
+      else if (f[k] && h[k] < off) f[k] = false;
     });
     if (!handPen.pinched && h.pinch < 0.35) handPen.pinched = true;
     else if (handPen.pinched && h.pinch > 0.6) handPen.pinched = false;
@@ -511,8 +535,8 @@
     penUp(pen.id);
   }
 
-  var GRACE = 400;      // ms: the hand may vanish for a moment (a blur, a fast move) without ending the line
-  var LIFT = 180;       // ms: the drawing shape must be gone this long before the line ends
+  var GRACE = 600;      // ms: the hand may vanish for a moment (a blur, a fast move) without ending the line
+  var LIFT = 250;       // ms: the drawing shape must be gone this long before the line ends
   var START = 60;       // ms: and there this long before a line starts
   // Every camera picture: the hands seen (none, one or more). Each is given to the pen that was
   // nearest to it last time, so a hand keeps its own line even when the hand finder lists them in a
@@ -545,12 +569,15 @@
     if (!o) {
       if (!handPen.raw && !handPen.down) return;
       if (!handPen.lostAt) handPen.lostAt = now;
-      if (now - handPen.lostAt > GRACE) { handPen.hand = null; handPen.raw = null; handPen.bones = null; handPen.fx = handPen.fy = null; handPenUp(handPen); handPen.yesSince = 0; handPen.lostAt = 0; }
+      if (now - handPen.lostAt > GRACE) {
+        if (handPen.down && now - handPen.downAt > 600) camHint(handPen.edge ? "Your hand went out of the camera picture. Keep it inside to draw." : "The camera lost your hand. Try more light, or move a little slower.");
+        handPen.hand = null; handPen.raw = null; handPen.bones = null; handPen.fx = handPen.fy = null; handPenUp(handPen); handPen.yesSince = 0; handPen.lostAt = 0; }
       return;
     }
     var h = o.h, raw = o.raw, hand = handPen.hand;
     var lostFor = handPen.lostAt ? now - handPen.lostAt : 0;
     handPen.lostAt = 0; handPen.raw = raw;
+    handPen.edge = h.edge;
     // Back after a short gap but somewhere else: end the old line rather than join with a jump.
     if (lostFor && hand && Math.hypot(raw.x - hand.x * W, raw.y - hand.y * H) > Math.min(W, H) * 0.15) { handPenUp(handPen); handPen.fx = handPen.fy = null; }
     if (!handPen.fx) { handPen.fx = new OneEuro(); handPen.fy = new OneEuro(); }
@@ -563,10 +590,15 @@
     if (want) { handPen.noSince = 0; if (!handPen.yesSince) handPen.yesSince = now; }
     else { handPen.yesSince = 0; if (!handPen.noSince) handPen.noSince = now; }
     if (!handPen.down && want && now - handPen.yesSince >= START && !scanning()) {
-      handPen.down = true; handPen.trail = [];
+      handPen.down = true; handPen.trail = []; handPen.downAt = now;
       penDown(handPen.id, { x: hand.x, y: hand.y }, penInst(handPen));
       handPen.trail.push({ x: hand.x, y: hand.y });
-    } else if (handPen.down && !want && now - handPen.noSince >= LIFT) handPenUp(handPen);
+    } else if (handPen.down && !want && now - handPen.noSince >= LIFT) {
+      // Pointing, but one other finger came up: probably not meant (a whole open hand is the way to stop).
+      var f = handPen.fingers, open = (f.middle ? 1 : 0) + (f.ring ? 1 : 0) + (f.pinky ? 1 : 0);
+      if (settings.pen === "point" && f.index && open === 1 && now - handPen.downAt > 600) camHint("Keep your other fingers curled to keep drawing. Open your whole hand to stop.");
+      handPenUp(handPen);
+    }
     else if (handPen.down && want) handLinePoint(handPen, sx, sy);
   }
   function camStart() {
@@ -719,14 +751,15 @@
     g.strokeStyle = style; g.lineWidth = width;
     if (dx || dy) { g.translate(dx, dy); g.stroke(path); g.translate(-dx, -dy); } else g.stroke(path);
   }
+  var lineAlpha = 1;
   function drawLine(line, now) {
     var n = line.surprise ? Math.max(1, Math.round(line.pts.length * line.shown)) : line.pts.length;
     var c = instById(line.inst).color, lw = lineWidth(), path = linePath(line.pts, n);
     g.lineCap = "round"; g.lineJoin = "round";
     // A soft glow of the instrument's colour around the line.
-    g.globalAlpha = settings.calm ? 0.12 : 0.2;
+    g.globalAlpha = (settings.calm ? 0.12 : 0.2) * lineAlpha;
     strokeAt(path, c, lw * 1.7, 0, 0);
-    g.globalAlpha = 1;
+    g.globalAlpha = lineAlpha;
     if (settings.look === "neon") {
       strokeAt(path, c, lw * 0.7, 0, 0);
       strokeAt(path, "rgba(255,255,255,0.75)", Math.max(1.5, lw * 0.2), 0, 0);
@@ -744,9 +777,9 @@
     if (!settings.calm) {
       g.setLineDash([lw * 0.5, lw * 4.5]);
       g.lineDashOffset = -(now / 1000) * lw * 3; // the glints flow slowly along the line
-      g.globalAlpha = 0.8;
+      g.globalAlpha = 0.8 * lineAlpha;
       strokeAt(path, "#ffffff", lw * 0.24, -lw * 0.05, -lw * 0.17);
-      g.globalAlpha = 1;
+      g.globalAlpha = lineAlpha;
       g.setLineDash([]);
     }
   }
@@ -773,6 +806,9 @@
     g.fillStyle = "rgba(160,180,230,0.07)";
     for (var b = 1; b < 8; b++) g.fillRect(Math.round(W * b / 8), 0, 1, H);
     // The lines (surprise lines draw themselves in about a second).
+    fading = fading.filter(function (line) { return now - line.gone < 900; });
+    fading.forEach(function (line) { lineAlpha = clamp(1 - (now - line.gone) / 900, 0, 1); drawLine(line, now); });
+    lineAlpha = 1;
     lines.forEach(function (line) {
       if (line.surprise && line.shown < 1) line.shown = Math.min(1, (now - line.born) / 1100);
       drawLine(line, now);
