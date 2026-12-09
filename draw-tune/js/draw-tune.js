@@ -27,7 +27,7 @@
   var SKEY = "draw-tune-settings";
   var DEFAULTS = {
     scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
-    width: 10, calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: 0, beat: false, beatStyle: "simple",
+    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, camera: "", turn: 0, beat: false, beatStyle: "simple",
     inst: "bells", fsTipSeen: false
   };
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
@@ -629,32 +629,63 @@
     sparks.push({ x: x, y: y, c: instById(inst).color, born: performance.now(), size: size || 1 });
     if (sparks.length > 60) sparks.shift();
   }
-  function lineWidth() { return settings.width * clamp(Math.min(W, H) / 650, 0.7, 1.5); }
-  function strokePath(pts, upto) {
-    g.beginPath();
-    g.moveTo(pts[0].x * W, pts[0].y * H);
-    if (upto === 1) { g.lineTo(pts[0].x * W + 0.1, pts[0].y * H); return; }
+  var SIZES = { thin: 10, medium: 18, thick: 28, huge: 40 };
+  function lineWidth() { return (SIZES[settings.lineSize] || 28) * clamp(Math.min(W, H) / 600, 0.85, 1.6); }
+  function linePath(pts, upto) {
+    var p = new Path2D();
+    p.moveTo(pts[0].x * W, pts[0].y * H);
+    if (upto === 1) { p.lineTo(pts[0].x * W + 0.1, pts[0].y * H); return p; }
     for (var i = 1; i < upto - 1; i++) {
       var mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
-      g.quadraticCurveTo(pts[i].x * W, pts[i].y * H, mx * W, my * H);
+      p.quadraticCurveTo(pts[i].x * W, pts[i].y * H, mx * W, my * H);
     }
-    g.lineTo(pts[upto - 1].x * W, pts[upto - 1].y * H);
+    p.lineTo(pts[upto - 1].x * W, pts[upto - 1].y * H);
+    return p;
   }
-  function drawLine(line) {
+  // The instrument colour mixed with black (k < 0) or white (k > 0).
+  var mixCache = {};
+  function mix(hex, k) {
+    var key = hex + k;
+    if (mixCache[key]) return mixCache[key];
+    var n = parseInt(hex.slice(1), 16), rgb = [n >> 16, (n >> 8) & 255, n & 255].map(function (v) {
+      return Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
+    });
+    return (mixCache[key] = "rgb(" + rgb.join(",") + ")");
+  }
+  function strokeAt(path, style, width, dx, dy) {
+    g.strokeStyle = style; g.lineWidth = width;
+    if (dx || dy) { g.translate(dx, dy); g.stroke(path); g.translate(-dx, -dy); } else g.stroke(path);
+  }
+  function drawLine(line, now) {
     var n = line.surprise ? Math.max(1, Math.round(line.pts.length * line.shown)) : line.pts.length;
-    var c = instById(line.inst).color, lw = lineWidth();
+    var c = instById(line.inst).color, lw = lineWidth(), path = linePath(line.pts, n);
     g.lineCap = "round"; g.lineJoin = "round";
-    strokePath(line.pts, n);
-    g.strokeStyle = c;
-    g.globalAlpha = settings.calm ? 0.22 : 0.32;
-    g.lineWidth = lw * 2.4;
-    g.stroke();
+    // A soft glow of the instrument's colour around the line.
+    g.globalAlpha = settings.calm ? 0.12 : 0.2;
+    strokeAt(path, c, lw * 1.7, 0, 0);
     g.globalAlpha = 1;
-    g.lineWidth = lw;
-    g.stroke();
-    g.strokeStyle = "rgba(255,255,255,0.75)";
-    g.lineWidth = Math.max(1.5, lw * 0.28);
-    g.stroke();
+    if (settings.look === "neon") {
+      strokeAt(path, c, lw * 0.7, 0, 0);
+      strokeAt(path, "rgba(255,255,255,0.75)", Math.max(1.5, lw * 0.2), 0, 0);
+      return;
+    }
+    // Liquid metal: a round, shiny tube tinted with the instrument's colour. Dark edges, a bright
+    // middle, a white shine a little above the middle (as if lit from above), and glints that slide
+    // along the line.
+    strokeAt(path, mix(c, -0.8), lw, 0, 0);                                     // dark edge
+    strokeAt(path, mix(c, -0.4), lw * 0.84, 0, lw * 0.03);                      // body, in shadow
+    strokeAt(path, mix(c, 0.3), lw * 0.2, lw * 0.04, lw * 0.24);                 // light bouncing up from below
+    strokeAt(path, mix(c, 0.05), lw * 0.56, -lw * 0.02, -lw * 0.07);              // body, lit
+    strokeAt(path, mix(c, 0.55), lw * 0.32, -lw * 0.04, -lw * 0.13);              // bright band
+    strokeAt(path, "rgba(255,255,255,0.95)", Math.max(2, lw * 0.13), -lw * 0.06, -lw * 0.19); // shine
+    if (!settings.calm) {
+      g.setLineDash([lw * 0.5, lw * 4.5]);
+      g.lineDashOffset = -(now / 1000) * lw * 3; // the glints flow slowly along the line
+      g.globalAlpha = 0.8;
+      strokeAt(path, "#ffffff", lw * 0.24, -lw * 0.05, -lw * 0.17);
+      g.globalAlpha = 1;
+      g.setLineDash([]);
+    }
   }
   function paint(now) {
     if (canvas.width !== Math.round(W * DPR) || !W) fit();
@@ -681,7 +712,7 @@
     // The lines (surprise lines draw themselves in about a second).
     lines.forEach(function (line) {
       if (line.surprise && line.shown < 1) line.shown = Math.min(1, (now - line.born) / 1100);
-      drawLine(line);
+      drawLine(line, now);
     });
     // The playhead, following the sound (not the scheduler, which runs ahead).
     if (playing && ctx) {
@@ -875,7 +906,8 @@
   chk("set-hear", "hear");
   chk("set-autoplay", "autoplay");
   chk("set-names", "names");
-  sel("set-width", "width", true);
+  sel("set-width", "lineSize", false);
+  sel("set-look", "look", false);
   chk("set-calm", "calm");
   sel("set-press", "press", false, function () { applyPressMode(); clearInterval(scan.timer); });
   sel("set-scan-speed", "scanSeconds", true);
