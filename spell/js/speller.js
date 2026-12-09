@@ -449,7 +449,7 @@
   });
   // With scanning on, a tap anywhere on the stage (not on a key) is a switch press too.
   $("stage").addEventListener("click", function (e) {
-    if (!settings.scanning || e.target.closest(".key") || e.detail === 0) return;
+    if (!settings.scanning || e.target.closest(".key, .speed-strip") || e.detail === 0) return;
     switchPress();
   });
 
@@ -499,13 +499,35 @@
     Array.prototype.forEach.call(document.querySelectorAll("[data-for]"), function (s) { s.hidden = s.getAttribute("data-for") !== settings.order; });
   }
   sel("set-order", "order"); sel("set-first", "first"); sel("set-cols", "cols"); sel("set-words", "words");
-  sel("set-style", "style"); sel("set-speed", "speed"); sel("set-loops", "loops");
+  sel("set-style", "style"); sel("set-speed", "speed"); $("set-speed").addEventListener("change", paintSpeed); sel("set-loops", "loops");
   sel("set-rate", "rate"); sel("set-case", "letterCase");
   chk("set-scanning", "scanning", paintScanButton);
   chk("set-speak-every", "speakEvery");
   chk("set-pics", "pics");
   chk("set-say-lit", "sayLit"); chk("set-say-pick", "sayPick"); chk("set-say-word", "sayWord");
+  /* ---------- Scan speed strip (left of the board, for the adult; not a scan stop) ---------- */
+  var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+  function paintSpeed() {
+    var v = Number(settings.speed) || 2;
+    $("speed-value").textContent = (v < 1 ? String(v).replace(/^0/, "") : String(v)) + " s";
+    $("speed-strip").hidden = !settings.scanning;
+    $("speed-faster").disabled = v <= SPEEDS[0];
+    $("speed-slower").disabled = v >= SPEEDS[SPEEDS.length - 1];
+    var el = $("set-speed"); if (el) { if (!Array.prototype.some.call(el.options, function (o) { return Number(o.value) === v; })) { var o = document.createElement("option"); o.value = o.textContent = String(v); el.appendChild(o); } el.value = String(v); }
+  }
+  function stepSpeed(dir, e) {
+    var v = Number(settings.speed) || 2, next = v;
+    if (dir > 0) { for (var i = SPEEDS.length - 1; i >= 0; i--) if (SPEEDS[i] < v) { next = SPEEDS[i]; break; } }
+    else { for (var j = 0; j < SPEEDS.length; j++) if (SPEEDS[j] > v) { next = SPEEDS[j]; break; } }
+    setSetting("speed", next); paintSpeed();
+    if (settings.scanning && scan.timer) restartTimer();
+    if (e && e.currentTarget && e.detail > 0) e.currentTarget.blur(); // keep Space for the switch
+  }
+  $("speed-faster").addEventListener("click", function (e) { e.stopPropagation(); stepSpeed(1, e); });
+  $("speed-slower").addEventListener("click", function (e) { e.stopPropagation(); stepSpeed(-1, e); });
+
   function paintScanButton() {
+    paintSpeed();
     $("btn-scan").setAttribute("aria-pressed", settings.scanning ? "true" : "false");
     $("scan-state").textContent = settings.scanning ? "on" : "off";
     $("set-scanning").checked = !!settings.scanning;
