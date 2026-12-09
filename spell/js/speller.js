@@ -19,7 +19,7 @@
   /* ---------- Settings (the teacher's choices, kept on this device; the message is never kept) ---------- */
   var SKEY = "ag-spell-settings";
   var DEFAULTS = {
-    order: "smart", first: "usual", cols: 6, words: 3, speakEvery: true,
+    order: "smart", first: "usual", cols: 6, words: 3, pics: true, speakEvery: true,
     scanning: false, style: "rows", speed: 2, loops: 2,
     sayLit: true, sayPick: true, sayWord: true, rate: 0.85,
     letterCase: "upper", fsTipSeen: false
@@ -45,6 +45,7 @@
   linkNum("speed", "speed", 0.5, 10);
   linkNum("loops", "loops", 1, 5);
   linkBool("scan", "scanning");
+  linkBool("pics", "pics");
   linkBool("speakrow", "speakEvery");
   linkBool("saylit", "sayLit");
   linkBool("saypick", "sayPick");
@@ -185,7 +186,16 @@
     list.forEach(function (w) {
       var b = document.createElement("button");
       b.type = "button"; b.className = "key key-word"; b.setAttribute("data-word", w);
-      b.textContent = settings.letterCase === "lower" ? w : w.toUpperCase();
+      var sym = settings.pics && (window.WORD_SYMBOLS || {})[w.replace(/'/g, "")];
+      if (sym) {
+        var img = document.createElement("img");
+        img.src = "../stamps/symbols/mulberry/" + sym + ".svg"; img.alt = ""; img.className = "sym-pic";
+        img.onerror = function () { this.remove(); };
+        b.appendChild(img);
+      }
+      var label = document.createElement("span");
+      label.textContent = settings.letterCase === "lower" ? w : w.toUpperCase();
+      b.appendChild(label);
       b.setAttribute("aria-label", w);
       guessRow.appendChild(b);
     });
@@ -459,6 +469,7 @@
   sel("set-rate", "rate"); sel("set-case", "letterCase");
   chk("set-scanning", "scanning", paintScanButton);
   chk("set-speak-every", "speakEvery");
+  chk("set-pics", "pics");
   chk("set-say-lit", "sayLit"); chk("set-say-pick", "sayPick"); chk("set-say-word", "sayWord");
   function paintScanButton() {
     $("btn-scan").setAttribute("aria-pressed", settings.scanning ? "true" : "false");

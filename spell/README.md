@@ -8,6 +8,7 @@ After each letter, the letters that most often come next move to the top row, so
 
 - Word guesses: after the first letter, up to 4 common words that start that way show above the letters
   (the first row when scanning). Picking one finishes the word and adds a space. `?words=0-4`.
+- Pictures beside word guesses: Mulberry symbols (built in, from ../stamps/symbols/mulberry/, CC BY-SA, Steve Lee), map made by `tools/build-word-symbols.py`. `?pics=0`.
 - Speak is a tall button in the last column; when scanning, it lights at the end of every row.
 - Works offline in the browser. Nothing that is spelled is saved or sent; it is gone after a refresh.
   The voice uses only voices on the device.
