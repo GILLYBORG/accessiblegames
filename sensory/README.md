@@ -61,3 +61,16 @@ Edit `js/config.js` for names, hints, Colour Lamp colours, starting settings, an
 After changing css or js files, change the `?v=` number in `index.html` so iPads load the new version.
 
 The Fish Tank coral reef picture (`images/fish-background.jpg`) and fish pictures (`images/fish/`) are SG's own (Canva) and are not covered by the MIT licence; do not copy them to the starter repo.
+
+## Sing and See (being tested)
+
+`?activity=sing` (not on the menu yet; it is on the testing page). The picture answers any sound the
+microphone hears: a voice, a hum, a clap or an instrument. Louder sounds make bigger changes, higher
+notes go higher and change the colour (low = red, high = purple). Pictures in Settings: Ripples,
+Garden (sing to grow the flowers) and Sun. Settings also has "How easily it hears" and a loudness bar.
+A tap, a look or a switch press makes a pretend sound, so everyone can play.
+Link options: `&sing=ripples|garden|sun`, `&sens=1` to `4`.
+
+Privacy: the microphone is only measured on the device (how loud, how high). Nothing is recorded,
+saved or sent, and the microphone turns off when you leave the activity or hide the page.
+To show it on the menu, delete `testing: true` in js/config.js.

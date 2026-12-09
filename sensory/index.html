@@ -117,6 +117,33 @@
           </select>
         </div>
       </section>
+      <section class="set-group" data-for="sing" aria-labelledby="set-sing-title">
+        <h3 id="set-sing-title">Sing and See</h3>
+        <div class="field">
+          <label for="set-sing-style">Picture</label>
+          <select id="set-sing-style">
+            <option value="ripples">Ripples: sounds make glowing ripples</option>
+            <option value="garden">Garden: sing to grow the flowers</option>
+            <option value="sun">Sun: sing and the sun shines</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-sing-sens">How easily it hears</label>
+          <select id="set-sing-sens" aria-describedby="sing-sens-desc">
+            <option value="1">A little (a loud room or loud instruments)</option>
+            <option value="2">Normal</option>
+            <option value="3">A lot (quiet voices)</option>
+            <option value="4">The most (soft hums and whispers)</option>
+          </select>
+        </div>
+        <p class="help" id="sing-sens-desc">Choose less if the picture moves when nobody is making a sound. It also learns the room's steady background noise and leaves it out.</p>
+        <label class="toggle" for="set-sing-meter">
+          <input type="checkbox" id="set-sing-meter">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show the loudness bar</span>
+        </label>
+        <p class="help">The microphone only measures how loud and how high a sound is, on this device. Nothing is recorded, saved or sent, and the microphone turns off when you leave Sing and See.</p>
+      </section>
       <h3 class="set-all" id="set-all-title">For every activity</h3>
       <label class="toggle" for="set-sound">
         <input type="checkbox" id="set-sound">
@@ -295,10 +322,10 @@
   </div>
 </div>
 
-<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/audio-wake.js?v=20261209a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
-<script src="js/config.js?v=20261201a"></script>
+<script src="js/config.js?v=20261209a"></script>
 <script src="js/pictures.js?v=20261208b"></script>
-<script src="js/game.js?v=20261203c"></script>
+<script src="js/game.js?v=20261209a"></script>
 </body>
 </html>
