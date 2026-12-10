@@ -7,18 +7,23 @@
  *
  * PICTURES (PNGs with a see-through background). To use your own pictures, save
  * them over the placeholder files with the SAME names, or change the paths below.
- *   base      - 1000 x 1000. The plain pizza crust or cake, in the middle of the picture.
+ *   base      - 1000 x 1000. The plain pizza crust, cake or gingerbread man, in the middle of the picture.
  *   spreads   - 1000 x 1000, drawn exactly where they sit on the base (same size and
  *               position as the base picture), so they line up when placed on top.
- *               Sauce, cheese, frosting, sprinkles.
+ *               Sauce, cheese, frosting, sprinkles, icing.
  *   toppings  - 400 x 400, one item per file, in the middle of the picture.
  *               Students can add as many as they like.
  *
  * For each base:
  *   area   - where toppings can go, in percent of the base picture: x and y are
  *            the middle, rx and ry how far out from the middle (a circle or oval).
+ *            For a shape that is not round (the gingerbread man), give a list of
+ *            ovals: [{ x, y, rx, ry }, ...]. Toppings can go inside any of them.
  *   size   - (on a topping) how wide it is on the base, in percent of the base
  *            picture. Optional; "toppingSize" is used when it is missing.
+ *   area   - (on a topping, optional) where it goes when it goes on by itself
+ *            ("tap it and it goes on" mode), so eyes land on the head. Students
+ *            can still put it anywhere.
  *   spin   - (on a topping) false keeps it upright (candles). Otherwise each one
  *            is turned a little, so they look scattered.
  *   stand  - (on a topping) true: the spot is the bottom of the picture, so it
@@ -34,7 +39,7 @@ window.GAME_CONFIG = {
 
   // Change this (for example to today's date) after saving new pictures, so
   // iPads and Chromebooks show the new pictures instead of old saved copies.
-  imageVersion: "20261203c",
+  imageVersion: "20261210g",
 
   bases: [
     {
@@ -91,6 +96,44 @@ window.GAME_CONFIG = {
         { id: "heart-candy", name: "heart", plural: "hearts", picture: "images/cake/heart-candy.png", size: 10 },
         { id: "chocolate-chip", name: "chocolate chip", plural: "chocolate chips", picture: "images/cake/chocolate-chip.png", size: 8 }
       ]
+    },
+    {
+      id: "gingerbread",
+      name: "gingerbread man",
+      plural: "gingerbread men",
+      picture: "images/gingerbread/gingerbread-base.png",
+      // The cookie is not round, so "area" is a list of ovals: head, body, arms, legs.
+      // Decorations can go anywhere inside any of them.
+      area: [
+        { x: 50, y: 21.5, rx: 11.5, ry: 11.5 },
+        { x: 50, y: 56, rx: 15, ry: 20 },
+        { x: 26, y: 47.5, rx: 11, ry: 6 },
+        { x: 74, y: 47.5, rx: 11, ry: 6 },
+        { x: 38.5, y: 81, rx: 6.5, ry: 9 },
+        { x: 61.5, y: 81, rx: 6.5, ry: 9 }
+      ],
+      toppingSize: 8,
+      // The icing cards show the icing on a cookie, so the thin lines are easy to see.
+      spreadCardsOnBase: true,
+      groups: ["icing", "sprinkles"],
+      spreads: [
+        { id: "white-icing", name: "white icing", group: "icing", picture: "images/gingerbread/white-icing.png" },
+        { id: "pink-icing", name: "pink icing", group: "icing", picture: "images/gingerbread/pink-icing.png" },
+        { id: "blue-icing", name: "blue icing", group: "icing", picture: "images/gingerbread/blue-icing.png" },
+        { id: "gb-rainbow-sprinkles", name: "rainbow sprinkles", group: "sprinkles", picture: "images/gingerbread/rainbow-sprinkles.png" },
+        { id: "sugar-sparkles", name: "sugar sparkles", group: "sprinkles", picture: "images/gingerbread/sugar-sparkles.png" }
+      ],
+      toppings: [
+        { id: "eye", name: "eye", plural: "eyes", picture: "images/gingerbread/eye.png", size: 7, spin: false, area: { x: 50, y: 18, rx: 6, ry: 2 } },
+        { id: "smile", name: "smile", plural: "smiles", picture: "images/gingerbread/smile.png", size: 12, spin: false, area: { x: 50, y: 26, rx: 1.5, ry: 1 } },
+        { id: "button", name: "button", plural: "buttons", picture: "images/gingerbread/button.png", size: 7, area: { x: 50, y: 56, rx: 2, ry: 14 } },
+        { id: "red-gumdrop", name: "red gumdrop", plural: "red gumdrops", picture: "images/gingerbread/red-gumdrop.png", spin: false },
+        { id: "green-gumdrop", name: "green gumdrop", plural: "green gumdrops", picture: "images/gingerbread/green-gumdrop.png", spin: false },
+        { id: "peppermint", name: "peppermint", plural: "peppermints", picture: "images/gingerbread/peppermint.png" },
+        { id: "bow-tie", name: "bow tie", plural: "bow ties", picture: "images/gingerbread/bow-tie.png", size: 12, spin: false, area: { x: 50, y: 38, rx: 1, ry: 1 } },
+        { id: "heart", name: "heart", plural: "hearts", picture: "images/gingerbread/heart.png", size: 7 },
+        { id: "gb-chocolate-chip", name: "chocolate chip", plural: "chocolate chips", picture: "images/gingerbread/chocolate-chip.png", size: 6 }
+      ]
     }
   ],
 
@@ -138,7 +181,7 @@ window.GAME_CONFIG = {
   // The most toppings on one pizza or cake.
   maxToppings: 60,
 
-  // What the computer voice says. {base} is pizza or cake, {item} a topping or spread,
+  // What the computer voice says. {base} is pizza, cake or gingerbread man, {item} a topping or spread,
   // {count} a number, {things} the topping name to match the number ("3 mushrooms").
   phrases: {
     choose: "What do you want to make?",
@@ -158,7 +201,7 @@ window.GAME_CONFIG = {
 
   // Starting choices for Teacher setup (a setup link or a saved setup wins).
   startSetup: {
-    base: "choose",       // "choose" lets students pick, or "pizza" / "cake"
+    base: "choose",       // "choose" lets students pick, or "pizza" / "cake" / "gingerbread"
     mode: "free",         // "free": make anything. "recipe": follow a recipe card
     maxCount: 5,          // recipe numbers go up to this (3, 5 or 10)
     kinds: 2,             // how many different toppings on a recipe (1 to 3)

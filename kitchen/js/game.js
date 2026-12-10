@@ -64,7 +64,11 @@
     (b.spreads || []).concat(b.toppings || []).forEach(function (it) { if (it) it.picture = fresh(it.picture); });
     b.spreads = (b.spreads || []).filter(function (s) { return s && s.id && s.picture; });
     b.toppings = (b.toppings || []).filter(function (t) { return t && t.id && t.picture; });
-    b.area = Object.assign({ x: 50, y: 50, rx: 34, ry: 34 }, b.area || {});
+    // area: one oval, or a list of ovals for a shape that is not round (gingerbread man).
+    b.areas = (Array.isArray(b.area) ? b.area : [b.area || {}]).map(function (a) {
+      return Object.assign({ x: 50, y: 50, rx: 34, ry: 34 }, a || {});
+    });
+    b.area = b.areas[0];
     b.toppingSize = Number(b.toppingSize) || 12;
     b.groups = b.groups || [];
     b.spreads.forEach(function (s) {
@@ -72,7 +76,12 @@
       if (!s.group) s.group = s.id;
       if (b.groups.indexOf(s.group) < 0) b.groups.push(s.group);
     });
-    b.toppings.forEach(function (t) { t.kind = "topping"; });
+    b.toppings.forEach(function (t) {
+      t.kind = "topping";
+      if (t.area) t.areas = (Array.isArray(t.area) ? t.area : [t.area]).map(function (a) {
+        return Object.assign({ x: 50, y: 50, rx: 5, ry: 5 }, a);
+      });
+    });
     b.items = {};
     b.spreads.concat(b.toppings).forEach(function (it) { b.items[it.id] = it; });
     baseById[b.id] = b;
@@ -384,6 +393,7 @@
   function buildPick() {
     var row = $("pick-row");
     row.innerHTML = "";
+    row.dataset.count = String(cfg.bases.length);
     cfg.bases.forEach(function (b) {
       var btn = document.createElement("button");
       btn.type = "button";
@@ -473,6 +483,14 @@
   function picHtml(src, cls) {
     return '<span class="' + cls + '"><img src="' + esc(src) + '" alt="" draggable="false"></span>';
   }
+  // The picture for a card. With spreadCardsOnBase (gingerbread man), a spread
+  // is shown on top of the base, so thin icing lines are easy to see.
+  function itemPicHtml(item, cls) {
+    if (item.kind !== "spread" || !base.spreadCardsOnBase) return picHtml(item.picture, cls);
+    return '<span class="' + cls + '"><span class="pic-stack">' +
+      '<img src="' + esc(base.picture) + '" alt="" draggable="false">' +
+      '<img src="' + esc(item.picture) + '" alt="" draggable="false"></span></span>';
+  }
 
   function buildTray() {
     tray.innerHTML = "";
@@ -482,7 +500,7 @@
       btn.type = "button";
       btn.className = "card" + (item.kind === "spread" ? " is-spread" : "");
       btn.dataset.id = item.id;
-      btn.innerHTML = picHtml(item.picture, "card-pic") +
+      btn.innerHTML = itemPicHtml(item, "card-pic") +
         '<span class="card-name">' + esc(cap(item.name)) + "</span>" +
         '<span class="card-count" aria-hidden="true"></span>';
       btn.addEventListener("pointerdown", function (e) { onCardPointerDown(item.id, e); });
@@ -519,7 +537,7 @@
       if (line.count) {
         for (var i = 0; i < line.count; i++) dots += '<span class="dot"></span>';
       }
-      li.innerHTML = picHtml(line.item.picture, "line-pic") +
+      li.innerHTML = itemPicHtml(line.item, "line-pic") +
         '<span class="line-text" aria-hidden="true">' +
           (line.count ? '<span class="line-num">' + line.count + "</span>" : "") +
           '<span class="line-name">' + esc(cap(line.count ? things(line.item, line.count) : line.item.name)) + "</span>" +
@@ -570,7 +588,7 @@
   }
 
   function updatePlate() {
-    var label = cap(base.name) + ". " + describe().replace(/^Your \w+ /, "It ").replace("It is plain so far.", "Plain so far.");
+    var label = cap(base.name) + ". " + describe().replace("Your " + base.name + " ", "It ").replace("It is plain so far.", "Plain so far.");
     if (selected) label += " Press to put on a " + base.items[selected].name + ".";
     plate.setAttribute("aria-label", label);
     plate.classList.toggle("is-ready", !!selected && !finished);
@@ -582,7 +600,7 @@
     placed.forEach(function (p) { p.el.classList.toggle("is-picked", p === moving); });
     if (moving) {
       var it = base.items[moving.id];
-      plate.setAttribute("aria-label", cap(base.name) + ". Moving a " + it.name + ". " + describe().replace(/^Your \w+ /, "It "));
+      plate.setAttribute("aria-label", cap(base.name) + ". Moving a " + it.name + ". " + describe().replace("Your " + base.name + " ", "It "));
     }
   }
 
@@ -664,21 +682,45 @@
   }
 
   /* ---------- Toppings ---------- */
-  function inArea(x, y) {
-    var a = base.area, dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
+  // The area can be several ovals (gingerbread man): inside any of them counts.
+  function inOval(a, x, y) {
+    var dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
     return dx * dx + dy * dy <= 1;
   }
-  // Pull a point that is just outside onto the edge of the area.
+  function inArea(x, y) {
+    return base.areas.some(function (a) { return inOval(a, x, y); });
+  }
+  // Pull a point that is just outside onto the edge of the nearest oval.
   function clampToArea(x, y) {
     if (inArea(x, y)) return { x: x, y: y };
-    var a = base.area, dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
-    var d = Math.sqrt(dx * dx + dy * dy) || 1;
-    return { x: a.x + dx / d * a.rx * 0.97, y: a.y + dy / d * a.ry * 0.97 };
+    var best = null, bestD = Infinity;
+    base.areas.forEach(function (a) {
+      var dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
+      var d = Math.sqrt(dx * dx + dy * dy) || 1;
+      var p = { x: a.x + dx / d * a.rx * 0.97, y: a.y + dy / d * a.ry * 0.97 };
+      var far = Math.hypot(p.x - x, p.y - y);
+      if (far < bestD) { bestD = far; best = p; }
+    });
+    return best;
+  }
+  // A random oval of a list, bigger ones more often.
+  function randomOval(list) {
+    var total = 0;
+    list.forEach(function (a) { total += a.rx * a.ry; });
+    var r = Math.random() * total;
+    for (var i = 0; i < list.length; i++) {
+      r -= list[i].rx * list[i].ry;
+      if (r <= 0) return list[i];
+    }
+    return list[0];
   }
   // A free spot: try some random spots and keep the one furthest from the others.
-  function freeSpot() {
-    var a = base.area, best = null, bestD = -1;
+  // A topping with its own "area" (eyes on the head) goes there when it goes on by itself.
+  function freeSpot(item) {
+    var best = null, bestD = -1;
+    var list = item && item.areas ? item.areas : base.areas;
     for (var i = 0; i < 40; i++) {
+      var a = randomOval(list);
       var ang = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.92;
       var x = a.x + Math.cos(ang) * r * a.rx, y = a.y + Math.sin(ang) * r * a.ry;
       var d = 999;
@@ -706,7 +748,7 @@
     if (finished && setup.mode === "recipe") return;
     var item = base.items[id];
     if (!allowed(item)) return;
-    var p = spot ? clampToArea(spot.x, spot.y) : freeSpot();
+    var p = spot ? clampToArea(spot.x, spot.y) : freeSpot(item);
     p.id = id;
     p.rot = item.spin === false ? 0 : Math.round(Math.random() * 70 - 35);
     p.el = makeToppingEl(item, p, settings.animation && !quiet);
@@ -1633,7 +1675,7 @@
   });
   $("btn-print").addEventListener("click", function () {
     ensureAudio();
-    var what = base.name.charAt(0).toUpperCase() + base.name.slice(1);
+    var what = base.name.replace(/\b\w/g, function (c) { return c.toUpperCase(); }); // "Gingerbread Man"
     // The name is only kept while the page is open: never saved (privacy rule).
     var who = $("print-name-input").value.trim().replace(/\s+/g, " ");
     // "Sam's Pizza". With no name: "My Pizza" and a line to write a name on.

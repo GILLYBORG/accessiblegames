@@ -3,6 +3,11 @@
 Make a pizza or decorate a cake. An original decorating game: choose a base, then add
 sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in free play.
 
+- Gingerbread man (`?base=gingerbread`): icing (white, pink or blue piped lines), sprinkles
+  or sugar sparkles, and decorations: eyes, smile, buttons, gumdrops, peppermints, bow tie,
+  hearts and chocolate chips. In one-tap mode (and with a switch) eyes and the smile go on
+  the head, buttons down the middle and the bow tie at the neck. No oven.
+
 - Tap a topping, then tap where it goes on the pizza or cake (it stays chosen, so more
   taps add more), or drag it on. Sauce, cheese, frosting and sprinkles go on with one tap.
 - Toppings can be moved after they go on: drag one to a new spot (drag it off the edge to
@@ -19,7 +24,7 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
 - Follow a recipe (Teacher setup): a recipe card asks for things like "3 mushrooms", with
   dots that fill in as you count. Things not on the recipe, or more than it needs, kindly
   do not go on, and the game says what is still needed.
-- Teacher setup: pizza, cake or students choose; free play or recipe; numbers up to 3, 5
+- Teacher setup: pizza, cake, gingerbread man or students choose; free play or recipe; numbers up to 3, 5
   or 10; 1 to 3 different toppings; one-tap toppings; a share link
   (`?base=pizza&mode=recipe&max=5&kinds=2&spreads=1&place=tap&lock=1`).
 - Pizza Problems (Teacher setup > Open Pizza Problems, or `problems/`): slideshows for the
@@ -42,6 +47,8 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
 
 Pictures, names and words are in `js/config.js`. The pictures in `images/` are
 placeholders: save new PNGs over them with the same names.
-- Bases (pizza crust, cake): 1000 x 1000, in the middle.
-- Spreads (sauce, cheese, frosting, sprinkles): 1000 x 1000, lined up with the base.
+- Bases (pizza crust, cake, gingerbread man): 1000 x 1000, in the middle.
+- Spreads (sauce, cheese, frosting, sprinkles, icing): 1000 x 1000, lined up with the base.
+  For the gingerbread man, draw the icing on a copy of `images/gingerbread/gingerbread-base.png`,
+  then hide the cookie layer before saving, so the icing lines up.
 - Toppings: 400 x 400, one item per file, in the middle.
