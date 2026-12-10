@@ -120,7 +120,7 @@
   function toCode(kind, list) { return list.map(codes[kind].to).join("~"); }
   function fromCode(kind, s) { return clean(kind, String(s || "").split("~").map(codes[kind].from)); }
 
-  var state = { kind: "make", sets: {}, pics: true, contrast: false };
+  var state = { kind: "make", sets: {}, pics: true, words: false, contrast: false };
   KINDS.forEach(function (k) { state.sets[k] = clean(k, START[k]); });
   var params = new URLSearchParams(location.search);
   var saved = null;
@@ -134,6 +134,7 @@
     if (KINDS.indexOf(saved.kind) >= 0) state.kind = saved.kind;
     if (typeof saved.pics === "boolean") state.pics = saved.pics;
     if (typeof saved.contrast === "boolean") state.contrast = saved.contrast;
+    if (typeof saved.words === "boolean") state.words = saved.words;
   }
   if (params.has("p")) params.set("make", params.get("p"));
   KINDS.forEach(function (k) {
@@ -144,12 +145,14 @@
   if (KINDS.indexOf(params.get("kind")) >= 0) state.kind = params.get("kind");
   else if (params.has("p")) state.kind = "make";
   if (params.has("pics")) state.pics = params.get("pics") !== "0";
+  if (params.has("words")) state.words = params.get("words") === "1";
   KINDS.forEach(function (k) { if (!state.sets[k].length) state.sets[k] = clean(k, FALLBACK[k]); });
 
   function shareLink() {
     var q = "?kind=" + state.kind;
     KINDS.forEach(function (k) { q += "&" + k + "=" + toCode(k, state.sets[k]); });
     if (!state.pics) q += "&pics=0";
+    if (state.words) q += "&words=1";
     return location.origin + location.pathname + q;
   }
   function save() {
@@ -222,6 +225,7 @@
       // A box with just a number (the total).
     } else if (state.pics && n > 0 && !opts.onePic) {
       var pics = el("div", "pics");
+      pics.style.setProperty("--cols", String(Math.min(5, n)));
       for (var k = 0; k < n; k++) pics.appendChild(img(t));
       g.appendChild(pics);
     } else {
@@ -411,7 +415,9 @@
     if (index >= l.length) index = l.length - 1;
     if (index < 0) index = 0;
     var s = current();
-    $("slide-count").textContent = KIND_NAMES[state.kind] + ": problem " + (index + 1) + " of " + l.length;
+    $("slide-count").textContent = (index + 1) + " of " + l.length;
+    $("slide-count").setAttribute("aria-label", KIND_NAMES[state.kind] + ": problem " + (index + 1) + " of " + l.length);
+    root.classList.toggle("no-words", !state.words);
     var text = $("slide-text");
     text.textContent = "";
     s.text.forEach(function (n) { text.appendChild(n); });
@@ -424,9 +430,9 @@
     s.sum.forEach(function (n) { sum.appendChild(n); });
     $("slide-question").textContent = s.question;
     var a = $("slide-answer");
-    a.hidden = !answerShown;
+    a.hidden = !answerShown || !state.words;
     a.textContent = "";
-    if (answerShown) {
+    if (answerShown && state.words) {
       if (s.eq && state.kind !== "compare") a.appendChild(el("span", "eq", s.eq));
       a.appendChild(el("span", "ans", s.answer));
     }
@@ -437,7 +443,30 @@
     document.querySelectorAll("#kinds .btn").forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-kind") === state.kind ? "true" : "false");
     });
+    fit();
   }
+
+  // Make the pictures as big as the screen allows: try sizes until the slide just fits.
+  function fit() {
+    var slide = $("slide"), sum = $("sum");
+    if (!slide.clientHeight) return;
+    var lo = 24, hi = 420;
+    function fits(px) {
+      sum.style.setProperty("--pic", px + "px");
+      return slide.scrollHeight <= slide.clientHeight + 1 && sum.scrollWidth <= sum.clientWidth + 1 &&
+        slide.scrollWidth <= slide.clientWidth + 1;
+    }
+    if (fits(hi)) return;
+    for (var i = 0; i < 9; i++) {
+      var mid = Math.floor((lo + hi) / 2);
+      if (fits(mid)) lo = mid; else hi = mid;
+    }
+    fits(lo);
+  }
+  var fitTimer = 0;
+  window.addEventListener("resize", function () { clearTimeout(fitTimer); fitTimer = setTimeout(fit, 80); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  window.addEventListener("load", fit);
   function spokenAnswer(s) {
     return (s.eqSaid ? s.eqSaid + ". " : "") + s.answer;
   }
@@ -640,6 +669,7 @@
     $("btn-add").disabled = l.length >= MAX_PROBLEMS;
     $("set-pics").checked = state.pics;
     $("set-contrast").checked = state.contrast;
+    $("set-words").checked = state.words;
     $("share-link").value = shareLink();
   }
   function changed(focusAfter) {
@@ -669,6 +699,7 @@
     changed($("btn-reset"));
   });
   $("set-pics").addEventListener("change", function (e) { state.pics = e.target.checked; save(); render(); $("share-link").value = shareLink(); });
+  $("set-words").addEventListener("change", function (e) { state.words = e.target.checked; save(); render(); $("share-link").value = shareLink(); });
   $("set-contrast").addEventListener("change", function (e) {
     state.contrast = e.target.checked;
     root.classList.toggle("hc", state.contrast);
@@ -732,6 +763,7 @@
     root.classList.toggle("is-fullscreen", on);
     $("btn-exit-fs").hidden = !on;
     $("fullscreen-label").textContent = on ? "Exit full screen" : "Full screen";
+    setTimeout(fit, 120);
   }
   function toggleFs(e) {
     if (fsElement()) {

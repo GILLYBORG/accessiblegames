@@ -237,3 +237,26 @@ h1 { margin: 0; font-size: clamp(1.4rem, 3vmin + 0.6rem, 2.2rem); line-height: 1
   .kinds .btn { min-height: 44px; padding: 0 10px; font-size: 0.95rem; }
   .sliced { width: min(70vw, 40vh); }
 }
+
+/* ---------- Pictures first (2026-12-10): the teacher talks through the slide ----------
+   The pictures fill the screen (problems.js picks --pic so the slide just fits).
+   With "Show the problem in words" off, the sentence, question, names and answer
+   sentence are only for screen readers and Read aloud. */
+.slide { overflow: hidden; gap: clamp(6px, 1.5vh, 18px); }
+.sum { --pic: 80px; flex-wrap: nowrap; gap: calc(var(--pic) * 0.18); max-width: 100%; }
+.pics { gap: calc(var(--pic) * 0.08); }
+.group { min-width: 0; padding: calc(var(--pic) * 0.16); border-radius: calc(var(--pic) * 0.22); gap: calc(var(--pic) * 0.04); }
+.group .one { width: calc(var(--pic) * 1.5); height: calc(var(--pic) * 1.5); }
+.group .num { font-size: max(2rem, calc(var(--pic) * 0.9)); }
+.sign { font-size: max(2rem, calc(var(--pic) * 1)); }
+.group-answer, .group-total { min-width: calc(var(--pic) * 1.6); }
+.group-answer .num, .group-total .num { font-size: max(2.6rem, calc(var(--pic) * 1.4)); }
+.sliced { width: calc(var(--pic) * 5); }
+.slide-count { font-size: clamp(1rem, 2vmin, 1.5rem); }
+.no-words .slide-text, .no-words .slide-question, .no-words .group .name {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.sum > * { flex: none; }
+.slide { justify-content: center; }
+.slide > :first-child, .slide > :last-child { margin-top: 0; margin-bottom: 0; }
