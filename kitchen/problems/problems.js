@@ -300,6 +300,43 @@
     return wrap;
   }
 
+  // The finished pizza for Show answer: crust, tomato sauce, cheese, then the toppings
+  // spread evenly (a sunflower pattern) and mixed, the same way each time.
+  function assembledPizza(parts, seed) {
+    var wrap = el("div", "assembled");
+    var layers = [pizza.picture];
+    (pizza.spreads || []).forEach(function (sp) {
+      if (sp.id === "tomato-sauce" || sp.id === "cheese") layers.push(sp.picture);
+    });
+    layers.forEach(function (src) {
+      var b = el("img", "assembled-layer");
+      b.src = pic({ picture: src });
+      b.alt = "";
+      b.draggable = false;
+      wrap.appendChild(b);
+    });
+    var r = seed * 9301 + 49297;
+    function rand() { r = (r * 9301 + 49297) % 233280; return r / 233280; }
+    var items = [];
+    parts.forEach(function (x) { for (var k = 0; k < x[1]; k++) items.push(toppings[x[0]]); });
+    for (var i = items.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)); var tmp = items[i]; items[i] = items[j]; items[j] = tmp; }
+    var N = items.length, R = ((pizza.area && pizza.area.rx) || 36) * 0.86;
+    var turn = rand() * 360;
+    var spacing = 2 * R * Math.sqrt(1 / Math.max(1, N)) * 0.95;
+    items.forEach(function (t, i) {
+      var rad = N === 1 ? 0 : R * Math.sqrt((i + 0.5) / N);
+      var ang = (turn + i * 137.508) * Math.PI / 180;
+      var im = img(t, "assembled-top");
+      im.style.left = (50 + rad * Math.cos(ang)) + "%";
+      im.style.top = (50 + rad * Math.sin(ang)) + "%";
+      // Big enough to see on the board, small enough not to pile up.
+      im.style.width = Math.min((t.size || pizza.toppingSize || 14) * 1.6, spacing) + "%";
+      im.style.transform = "translate(-50%, -50%) rotate(" + Math.round(rand() * 360) + "deg)";
+      wrap.appendChild(im);
+    });
+    return wrap;
+  }
+
   /* ---------- The four kinds of problem ---------- */
   // Each gives: text (nodes for the big sentence), said (the sentence spoken),
   // question, sum (the picture row), answer (said and shown when revealed), label (for screen readers).
@@ -323,7 +360,7 @@
       return {
         text: text, said: "Put " + listJoin(parts) + " on your pizza.",
         question: "How many toppings in all?",
-        sum: sum, cols: Math.max.apply(null, nums), parts: p.length,
+        sum: sum, cols: Math.max.apply(null, nums), parts: p.length, finished: p,
         eq: nums.join(" + ") + " = " + total, eqSaid: nums.join(" plus ") + " equals " + total,
         answer: total + " " + toppingsWord(total) + " in all!",
         label: parts.join(" plus ") + " equals " + (shown ? total + " " + toppingsWord(total) : "how many?")
@@ -342,7 +379,7 @@
         text: text,
         said: "Your pizza needs " + total + " " + toppingsWord(total) + ". You have " + words(n, have) + ". The rest are " + many(need) + ".",
         question: "How many " + many(need) + " do you need?",
-        sum: sum, cols: Math.max(n, shown ? gap : 1), parts: 2,
+        sum: sum, cols: Math.max(n, shown ? gap : 1), parts: 2, finished: [[p[1], n], [p[3], gap]],
         eq: n + " + " + gap + " = " + total, eqSaid: n + " plus " + gap + " equals " + total,
         answer: words(gap, need) + "!",
         label: words(n, have) + " plus how many " + many(need) + " equals " + total + " " + toppingsWord(total) +
@@ -398,6 +435,7 @@
         said: "Put " + words(n, a) + " on your pizza. Now put " + relWord + " " + many(b) + (rel === "same" ? " as " : " than ") + many(a) + ".",
         question: "How many " + many(b) + " could you put on?",
         sum: sum, cols: n, parts: 2, relName: relName,
+        finished: [[p[0], n], [p[3], rel === "more" ? n + 1 : rel === "fewer" ? n - 1 : n]],
         eq: eq, eqSaid: "",
         answer: ans,
         label: words(n, a) + ", then " + relName + " that many " + many(b) + (shown ? ". " + ans : ".")
@@ -428,6 +466,7 @@
     sum.style.setProperty("--parts", String(s.parts));
     sum.setAttribute("aria-label", s.label);
     s.sum.forEach(function (n) { sum.appendChild(n); });
+    if (answerShown && s.finished) sum.appendChild(assembledPizza(s.finished, index + 1 + KINDS.indexOf(state.kind) * 17));
     $("slide-question").textContent = s.question;
     var a = $("slide-answer");
     a.hidden = !answerShown || !state.words;
