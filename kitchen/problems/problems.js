@@ -409,7 +409,8 @@
     compare: function (p, shown) {
       var a = toppings[p[0]], n = p[1], rel = p[2], b = toppings[p[3]];
       var relWord = { more: "more", fewer: "fewer", same: "the same number of" }[rel];
-      var relSign = { more: ">", fewer: "<", same: "=" }[rel];
+      // The sign reads from the first topping to the second: "more peppers than mushrooms" is 5 < ?.
+      var relSign = { more: "<", fewer: ">", same: "=" }[rel];
       var relName = { more: "more than", fewer: "fewer than", same: "same as" }[rel];
       var text = [document.createTextNode("Put "), strong(words(n, a)), document.createTextNode(" on your pizza. Now put "),
         strong(relWord + " " + many(b)), document.createTextNode(rel === "same" ? "." : " than " + many(a) + ".")];
@@ -435,7 +436,7 @@
         said: "Put " + words(n, a) + " on your pizza. Now put " + relWord + " " + many(b) + (rel === "same" ? " as " : " than ") + many(a) + ".",
         question: "How many " + many(b) + " could you put on?",
         sum: sum, cols: n, parts: 2, relName: relName,
-        finished: [[p[0], n], [p[3], rel === "more" ? n + 1 : rel === "fewer" ? n - 1 : n]],
+        finished: [[p[0], n], [p[3], rel === "more" ? n + 1 : rel === "fewer" ? n - 1 : n]], joiner: relSign, noTotal: true,
         eq: eq, eqSaid: "",
         answer: ans,
         label: words(n, a) + ", then " + relName + " that many " + many(b) + (shown ? ". " + ans : ".")
@@ -465,8 +466,28 @@
     sum.style.setProperty("--cols", String(Math.max(1, Math.min(5, s.cols))));
     sum.style.setProperty("--parts", String(s.parts));
     sum.setAttribute("aria-label", s.label);
-    s.sum.forEach(function (n) { sum.appendChild(n); });
-    if (answerShown && s.finished) sum.appendChild(assembledPizza(s.finished, index + 1 + KINDS.indexOf(state.kind) * 17));
+    if (answerShown && s.finished) {
+      // Big reveal: the finished pizza in the middle, with a short strip of the numbers under it.
+      sum.classList.add("reveal");
+      sum.appendChild(assembledPizza(s.finished, index + 1 + KINDS.indexOf(state.kind) * 17));
+      var strip = el("div", "strip");
+      var total = 0;
+      s.finished.forEach(function (x, i) {
+        if (i > 0) strip.appendChild(el("span", "strip-sign", s.joiner || "+"));
+        var item = el("span", "strip-item");
+        item.appendChild(img(toppings[x[0]]));
+        item.appendChild(el("span", "strip-num", String(x[1])));
+        strip.appendChild(item);
+        total += x[1];
+      });
+      if (!s.noTotal) {
+        strip.appendChild(el("span", "strip-sign", "="));
+        strip.appendChild(el("span", "strip-num strip-total", String(total)));
+      }
+      sum.appendChild(strip);
+    } else {
+      s.sum.forEach(function (n) { sum.appendChild(n); });
+    }
     $("slide-question").textContent = s.question;
     var a = $("slide-answer");
     a.hidden = !answerShown || !state.words;
