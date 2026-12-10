@@ -27,7 +27,7 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
   the topping pictures and numbers fill the screen, sized to fit, and the teacher talks it through
   (Change problems > "Show the problem in words too" adds the sentence, names and answer line;
   `&words=1`). Show answer, Read aloud, Back/Next (arrow keys and clicker Page Up/Down; A = answer,
-  R = read). Show answer also shows the finished pizza with those toppings (not for Equal groups,
+  R = read). Show answer is a big reveal: the finished pizza with those toppings, centred, with a strip of the numbers under it (not for Equal groups,
   where the sliced pizza is already the picture). Four kinds, 5 problems each to start:
   Make it ("Put 3 pepperoni and 2 mushrooms on your pizza. How many toppings in all?"),
   Missing part ("Your pizza needs 7 toppings. You have 4 olives. How many green peppers?"),
