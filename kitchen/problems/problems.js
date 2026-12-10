@@ -466,28 +466,17 @@
     sum.style.setProperty("--cols", String(Math.max(1, Math.min(5, s.cols))));
     sum.style.setProperty("--parts", String(s.parts));
     sum.setAttribute("aria-label", s.label);
-    if (answerShown && s.finished) {
-      // Big reveal: the finished pizza in the middle, with a short strip of the numbers under it.
-      sum.classList.add("reveal");
-      sum.appendChild(assembledPizza(s.finished, index + 1 + KINDS.indexOf(state.kind) * 17));
-      var strip = el("div", "strip");
-      var total = 0;
-      s.finished.forEach(function (x, i) {
-        if (i > 0) strip.appendChild(el("span", "strip-sign", s.joiner || "+"));
-        var item = el("span", "strip-item");
-        item.appendChild(img(toppings[x[0]]));
-        item.appendChild(el("span", "strip-num", String(x[1])));
-        strip.appendChild(item);
-        total += x[1];
-      });
-      if (!s.noTotal) {
-        strip.appendChild(el("span", "strip-sign", "="));
-        strip.appendChild(el("span", "strip-num strip-total", String(total)));
-      }
-      sum.appendChild(strip);
-    } else {
-      s.sum.forEach(function (n) { sum.appendChild(n); });
+    if (s.finished) {
+      // The box at the end of the row is a pizza: plain until Show answer, then the
+      // toppings go on in the same spot, so nothing else on the slide moves.
+      var last = s.sum[s.sum.length - 1];
+      var numEl = last.querySelector(".num");
+      var box = el("div", "group group-answer group-pizza" + (answerShown ? " shown" : ""));
+      box.appendChild(assembledPizza(answerShown ? s.finished : [], index + 1 + KINDS.indexOf(state.kind) * 17));
+      box.appendChild(el("span", "num", numEl ? numEl.textContent : ""));
+      s.sum[s.sum.length - 1] = box;
     }
+    s.sum.forEach(function (n) { sum.appendChild(n); });
     $("slide-question").textContent = s.question;
     var a = $("slide-answer");
     a.hidden = !answerShown || !state.words;
