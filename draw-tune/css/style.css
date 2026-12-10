@@ -157,6 +157,8 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .btn-play.is-playing { background: #ff5d8f; border-color: #ff5d8f; }
 .btn-video[aria-pressed="false"] { border-style: dashed; }
 .btn-beat[aria-pressed="true"] { background: #ffb547; border-color: #ffb547; color: #000; }
+.btn-erase[aria-pressed="true"] { background: #ff8fb8; border-color: #ff8fb8; color: #000; }
+.canvas-wrap.erasing canvas { cursor: cell; }
 .btn[aria-pressed="true"].btn-cam { background: var(--focus); border-color: var(--focus); color: #000; }
 
 .instruments { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }

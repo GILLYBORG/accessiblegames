@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261209m">
+<link rel="stylesheet" href="css/style.css?v=20261210a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -63,6 +63,11 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 15c2-6 4-9 6-4s3 8 5.5 2 3.5-9 7.5-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
         <span>Surprise line</span>
       </button>
+      <button type="button" class="btn btn-big btn-erase" id="btn-erase" aria-pressed="false" aria-describedby="erase-desc">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-9 9H6l-2.5-2.5a1.5 1.5 0 0 1 0-2.1z M9 9.9l5 5 M10.5 18.5H20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Eraser</span>
+      </button>
+      <span hidden id="erase-desc">Turn on, then rub a line to take it away. With a switch, it takes away the newest line.</span>
       <button type="button" class="btn btn-big" id="btn-clear">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4.5h6V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Clear</span>
@@ -164,6 +169,14 @@
             <option value="neon">Neon glow</option>
           </select>
         </div>
+        <div class="field">
+          <label for="set-limit">How many lines</label>
+          <select id="set-limit" aria-describedby="limit-desc">
+            <option value="20">Up to 20 (the oldest fade away)</option>
+            <option value="none">No limit</option>
+          </select>
+        </div>
+        <p class="help" id="limit-desc">With no limit, lines stay until you erase or clear them. Very many lines can make older tablets slower.</p>
         <label class="toggle" for="set-calm">
           <input type="checkbox" id="set-calm">
           <span class="toggle-track" aria-hidden="true"></span>
@@ -283,8 +296,8 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="../loops/js/sounds.js?v=20261206a"></script>
-<script src="js/instruments.js?v=20261209m"></script>
-<script src="js/hands.js?v=20261209m"></script>
-<script src="js/draw-tune.js?v=20261209m"></script>
+<script src="js/instruments.js?v=20261210a"></script>
+<script src="js/hands.js?v=20261210a"></script>
+<script src="js/draw-tune.js?v=20261210a"></script>
 </body>
 </html>
