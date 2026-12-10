@@ -23,8 +23,10 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
   or 10; 1 to 3 different toppings; one-tap toppings; a share link
   (`?base=pizza&mode=recipe&max=5&kinds=2&spreads=1&place=tap&lock=1`).
 - Pizza Problems (Teacher setup > Open Pizza Problems, or `problems/`): slideshows for the
-  board while students build each pizza on their iPads. One problem per screen with topping
-  pictures, Show answer, Read aloud, Back/Next (arrow keys and clicker Page Up/Down; A = answer,
+  board while students build each pizza on their iPads. One problem per screen, pictures first:
+  the topping pictures and numbers fill the screen, sized to fit, and the teacher talks it through
+  (Change problems > "Show the problem in words too" adds the sentence, names and answer line;
+  `&words=1`). Show answer, Read aloud, Back/Next (arrow keys and clicker Page Up/Down; A = answer,
   R = read). Four kinds, 5 problems each to start:
   Make it ("Put 3 pepperoni and 2 mushrooms on your pizza. How many toppings in all?"),
   Missing part ("Your pizza needs 7 toppings. You have 4 olives. How many green peppers?"),
