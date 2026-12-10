@@ -353,7 +353,10 @@ h1 {
   touch-action: manipulation;
   transition: transform 160ms;
 }
+/* Three choices (pizza, cake, gingerbread man) fit in one row on a tablet. */
+.pick-row[data-count="3"] .pick-card { width: min(29vw, 46vh, 330px); }
 .narrow .pick-card { width: min(72vw, 34vh, 360px); }
+.narrow .pick-row[data-count="3"] .pick-card { width: min(42vw, 30vh, 300px); }
 .pick-card:hover { border-color: #3a3a3a; transform: translateY(-3px); }
 .pick-pic { width: 100%; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
 .pick-pic img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
@@ -483,6 +486,9 @@ h1 {
   pointer-events: none;
 }
 .card-pic img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; -webkit-user-drag: none; }
+/* A spread shown on its base (gingerbread icing and sprinkles). */
+.pic-stack { position: relative; height: 100%; max-width: 100%; aspect-ratio: 1 / 1; }
+.pic-stack img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; transform: scale(1.2); }
 .card-name { font-size: clamp(0.8rem, 1.7vmin + 0.25rem, 1.25rem); line-height: 1.1; text-align: center; pointer-events: none; overflow-wrap: anywhere; }
 .card-count {
   position: absolute;
@@ -553,6 +559,9 @@ h1 {
 [data-base="cake"] .plate-area { background-color: #eef6ff; background-image:
     linear-gradient(45deg, rgba(58, 134, 255, 0.12) 25%, transparent 25%, transparent 75%, rgba(58, 134, 255, 0.12) 75%),
     linear-gradient(45deg, rgba(58, 134, 255, 0.12) 25%, transparent 25%, transparent 75%, rgba(58, 134, 255, 0.12) 75%); }
+[data-base="gingerbread"] .plate-area { background-color: #f1faf3; background-image:
+    linear-gradient(45deg, rgba(42, 157, 90, 0.13) 25%, transparent 25%, transparent 75%, rgba(42, 157, 90, 0.13) 75%),
+    linear-gradient(45deg, rgba(42, 157, 90, 0.13) 25%, transparent 25%, transparent 75%, rgba(42, 157, 90, 0.13) 75%); }
 .hc .plate-area, .hc[data-base] .plate-area { background: #000; }
 .plate {
   position: relative;
