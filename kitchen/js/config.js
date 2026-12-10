@@ -94,6 +94,47 @@ window.GAME_CONFIG = {
     }
   ],
 
+  // Pizza Problems (Teacher setup > Open Pizza Problems): the starting problems
+  // for the board. Teachers can change them on the page without editing this.
+  //   make:    Make it. [topping, how many] for up to 3 toppings (1 to 20 each).
+  //            "Put 3 pepperoni and 2 mushrooms on your pizza. How many toppings in all?"
+  //   missing: Missing part. [toppings needed, topping you have, how many, the other topping].
+  //            "Your pizza needs 7 toppings. You have 4 olives. How many green peppers?"
+  //   groups:  Equal groups. [topping, how many on each slice (1-5), slices (2-8)].
+  //            "Your pizza has 4 slices. Put 2 pepperoni on each slice. How many in all?"
+  //   compare: More or fewer. [topping, how many, "more" / "fewer" / "same", other topping].
+  //            "Put 5 mushrooms on your pizza. Now put more green peppers than mushrooms."
+  problems: {
+    make: [
+      [["pepperoni", 3], ["mushroom", 2]],
+      [["olive", 4], ["green-pepper", 1]],
+      [["pineapple", 2], ["tomato", 5]],
+      [["basil", 6], ["pepperoni", 3]],
+      [["mushroom", 5], ["olive", 5]]
+    ],
+    missing: [
+      [7, "olive", 4, "green-pepper"],
+      [5, "pepperoni", 2, "mushroom"],
+      [10, "tomato", 6, "basil"],
+      [8, "pineapple", 3, "olive"],
+      [9, "mushroom", 5, "pepperoni"]
+    ],
+    groups: [
+      ["pepperoni", 2, 4],
+      ["olive", 3, 2],
+      ["mushroom", 1, 6],
+      ["basil", 2, 3],
+      ["tomato", 3, 3]
+    ],
+    compare: [
+      ["mushroom", 5, "more", "green-pepper"],
+      ["pepperoni", 6, "fewer", "olive"],
+      ["basil", 4, "same", "tomato"],
+      ["pineapple", 3, "more", "anchovy"],
+      ["olive", 8, "fewer", "mushroom"]
+    ]
+  },
+
   // The most toppings on one pizza or cake.
   maxToppings: 60,
 

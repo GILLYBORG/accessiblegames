@@ -1,0 +1,239 @@
+/* Pizza Problems: big and plain for a classroom board. Light colours by default,
+   because projectors wash out dark pages; High contrast is black, white and yellow. */
+:root {
+  --bg: #fff8ef;
+  --surface: #ffffff;
+  --fg: #1d1a2e;
+  --muted: #4a4560;
+  --accent: #b3261e;
+  --accent-fg: #ffffff;
+  --answer: #1b6e3a;
+  --edge: #d8cbb8;
+  --focus: #1e47c2;
+  --focus-inner: #ffffff;
+  --overlay: rgba(20, 16, 40, 0.55);
+  --font: "Atkinson Hyperlegible", "Verdana", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root.hc {
+  --bg: #000000;
+  --surface: #000000;
+  --fg: #ffffff;
+  --muted: #ffffff;
+  --accent: #ffff00;
+  --accent-fg: #000000;
+  --answer: #00ff66;
+  --edge: #ffffff;
+  --focus: #00ffff;
+  --focus-inner: #000000;
+  --overlay: rgba(0, 0, 0, 0.85);
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 18px;
+  line-height: 1.35;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+           max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  gap: 10px;
+}
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.bar-left, .bar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+h1 { margin: 0; font-size: clamp(1.4rem, 3vmin + 0.6rem, 2.2rem); line-height: 1.1; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 56px; min-width: 56px; padding: 0 18px;
+  border: 3px solid var(--fg); border-radius: 12px;
+  background: var(--surface); color: var(--fg);
+  font: inherit; font-weight: 700; font-size: 1.05rem;
+  text-decoration: none; cursor: pointer; touch-action: manipulation;
+}
+.btn svg { width: 26px; height: 26px; flex: none; }
+.btn-primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn-small { min-height: 48px; font-size: 1rem; }
+:focus { outline: none; }
+:focus-visible { outline: 5px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 3px var(--focus-inner); }
+
+/* ---------- The slide ---------- */
+.slide {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.2vh, 28px);
+  text-align: center;
+  overflow: auto;
+}
+.slide-count { margin: 0; color: var(--muted); font-weight: 700; font-size: clamp(1.1rem, 2.6vmin, 2rem); }
+.slide-text {
+  margin: 0;
+  max-width: 30ch;
+  font-size: clamp(1.6rem, 5.4vmin, 4.4rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.slide-text .word { color: var(--accent); white-space: nowrap; }
+.slide-question { margin: 0; font-weight: 700; font-size: clamp(1.4rem, 4.4vmin, 3.6rem); }
+.slide-answer {
+  margin: 0;
+  color: var(--answer);
+  font-weight: 700;
+  font-size: clamp(1.4rem, 4.6vmin, 3.8rem);
+  white-space: pre-wrap;
+}
+
+.sum {
+  --cols: 5;
+  --parts: 2;
+  /* Picture size: share the width between the groups, and never too tall. */
+  --pic: min(calc(62vw / (var(--cols) * var(--parts))), 8.5vh, 90px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2vmin, 24px);
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: clamp(8px, 1.6vmin, 18px);
+  border: 3px solid var(--edge);
+  border-radius: 18px;
+  background: var(--surface);
+  min-width: clamp(90px, 14vmin, 180px);
+}
+.pics {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--pic));
+  justify-content: center;
+  gap: 4px;
+}
+.pics img, .group .one { width: var(--pic); height: var(--pic); object-fit: contain; user-select: none; -webkit-user-select: none; }
+.no-pics .group .one { --pic: min(14vmin, 120px); }
+.group .num { font-size: clamp(2.2rem, 8vmin, 6rem); font-weight: 700; line-height: 1; }
+.group .name { color: var(--muted); font-size: clamp(1rem, 2.4vmin, 1.8rem); font-weight: 700; }
+.sign { font-size: clamp(2.4rem, 8vmin, 6rem); font-weight: 700; line-height: 1; }
+.group-answer { border-style: dashed; justify-content: center; }
+.group-answer .num { color: var(--muted); font-size: clamp(3rem, 12vmin, 9rem); }
+.group-answer.shown { border-style: solid; border-color: var(--answer); }
+.group-answer.shown .num { color: var(--answer); }
+
+/* ---------- Buttons under the slide ---------- */
+.nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.btn-big { min-height: 72px; padding: 0 26px; font-size: clamp(1.1rem, 2.4vmin, 1.6rem); }
+.btn-big svg { width: 32px; height: 32px; }
+
+/* Full screen: the slide and its buttons stay (the teacher moves through the
+   problems), the top bar goes, and an Exit full screen button sits in the corner. */
+.is-fullscreen .bar { display: none; }
+.fs-exit { position: fixed; top: max(10px, env(safe-area-inset-top, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); z-index: 5; }
+.is-fullscreen .app { padding-top: 76px; }
+
+/* ---------- Panels ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: var(--overlay);
+}
+.panel {
+  width: min(720px, 100%);
+  max-height: 100%;
+  display: flex; flex-direction: column;
+  background: var(--surface); color: var(--fg);
+  border: 3px solid var(--fg); border-radius: 18px;
+  overflow: hidden;
+}
+.panel-small { width: min(520px, 100%); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 2px solid var(--edge); }
+.panel-head h2 { margin: 0; font-size: 1.5rem; }
+.panel-body { padding: 8px 18px 20px; overflow: auto; -webkit-overflow-scrolling: touch; }
+.panel-body h3 { margin: 22px 0 8px; font-size: 1.2rem; }
+.help { color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+
+.edit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.edit-item fieldset { margin: 0; border: 2px solid var(--edge); border-radius: 14px; padding: 8px 14px 14px; }
+.edit-item legend { font-weight: 700; font-size: 1.1rem; padding: 0 6px; }
+.edit-row { display: flex; gap: 10px; margin: 8px 0; }
+.edit-row select { min-height: 50px; font: inherit; font-size: 1.05rem; padding: 0 10px; border: 2px solid var(--fg); border-radius: 10px; background: var(--surface); color: var(--fg); }
+.edit-row select:first-child { width: 5.5em; }
+.edit-row select:last-child { flex: 1; min-width: 0; }
+.edit-row select:disabled { opacity: 0.4; }
+.edit-total { margin: 6px 0 10px; font-weight: 700; }
+
+.toggle { display: flex; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.toggle-track { position: relative; flex: none; width: 58px; height: 32px; border-radius: 16px; border: 3px solid var(--fg); background: var(--surface); }
+.toggle-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); transition: left 0.15s; }
+.toggle input:checked + .toggle-track { background: var(--accent); border-color: var(--accent); }
+.toggle input:checked + .toggle-track::after { left: 29px; background: var(--accent-fg); }
+.toggle input:focus-visible + .toggle-track { outline: 5px solid var(--focus); outline-offset: 3px; }
+.toggle-text { font-weight: 700; }
+.share-link { width: 100%; min-height: 50px; font: inherit; font-size: 0.95rem; padding: 0 10px; border: 2px solid var(--fg); border-radius: 10px; background: var(--surface); color: var(--fg); }
+
+@media (max-width: 600px) {
+  .btn-big { min-height: 60px; padding: 0 14px; }
+  .bar-right .btn span { font-size: 0.95rem; }
+}
+@media (prefers-reduced-motion: reduce) { .toggle-track::after { transition: none; } }
+
+/* ---------- Kinds of problem ---------- */
+.kinds { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.kinds .btn { min-height: 50px; border-width: 2px; }
+.kinds .btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.is-fullscreen .kinds { display: none; }
+
+/* Keep tall slides scrollable from the top instead of cut off. */
+.slide > :first-child { margin-top: auto; }
+.slide > :last-child { margin-bottom: auto; }
+.slide { justify-content: flex-start; }
+
+.group .one.faded { opacity: 0.45; filter: grayscale(0.6); }
+.group-total { justify-content: center; min-height: 100%; }
+.group-total .num { font-size: clamp(3rem, 12vmin, 9rem); }
+.slide-answer .eq, .slide-answer .ans { display: block; }
+.slide-answer .eq { white-space: pre-line; }
+
+/* A pizza cut into slices (Equal groups). */
+.sliced { position: relative; width: min(40vh, 40vw, 440px); aspect-ratio: 1; flex: none; }
+.sliced-base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.sliced-cuts { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sliced-cuts line { stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; }
+.hc .sliced-cuts line { stroke: #000000; stroke-width: 2.2; }
+.sliced-top { position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1; object-fit: contain; pointer-events: none; }
+
+.edit-word { align-self: center; font-weight: 700; white-space: nowrap; }
+.edit-row select:not(:first-child):last-child, .edit-row select + .edit-word + select { flex: 1; }
+.edit-row { align-items: center; flex-wrap: wrap; }
+
+@media (max-width: 600px) {
+  .kinds .btn { min-height: 44px; padding: 0 10px; font-size: 0.95rem; }
+  .sliced { width: min(70vw, 40vh); }
+}

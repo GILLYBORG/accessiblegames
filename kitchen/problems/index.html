@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pizza Problems</title>
+<meta name="description" content="Pizza math problems to show on the board while students build each pizza in Pizza Kitchen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="problems.css?v=20261210c">
+<meta name="theme-color" content="#14213d">
+<link rel="icon" href="../images/icon-192.png" type="image/png">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="bar-left">
+      <a class="btn" href="../?base=pizza" id="btn-kitchen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Pizza Kitchen</span>
+      </a>
+      <h1>Pizza Problems</h1>
+    </div>
+    <div class="bar-right">
+      <button type="button" class="btn" id="btn-edit" aria-haspopup="dialog" aria-controls="panel-edit">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="m13 7 4 4" stroke="currentColor" stroke-width="2.4"/></svg>
+        <span>Change problems</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="kinds" id="kinds" role="group" aria-label="Kind of problem">
+    <button type="button" class="btn" data-kind="make" aria-pressed="true">Make it</button>
+    <button type="button" class="btn" data-kind="missing" aria-pressed="false">Missing part</button>
+    <button type="button" class="btn" data-kind="groups" aria-pressed="false">Equal groups</button>
+    <button type="button" class="btn" data-kind="compare" aria-pressed="false">More or fewer</button>
+  </div>
+
+  <main class="slide" id="slide" aria-labelledby="slide-count">
+    <p class="slide-count" id="slide-count">Problem 1 of 5</p>
+    <p class="slide-text" id="slide-text"></p>
+    <div class="sum" id="sum"></div>
+    <p class="slide-question" id="slide-question">How many toppings in all?</p>
+    <p class="slide-answer" id="slide-answer" hidden></p>
+  </main>
+
+  <nav class="nav" aria-label="Problems">
+    <button type="button" class="btn btn-big" id="btn-back">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Back</span>
+    </button>
+    <button type="button" class="btn btn-big" id="btn-read">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span>Read aloud</span>
+    </button>
+    <button type="button" class="btn btn-big btn-answer" id="btn-answer" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2.3"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+      <span id="answer-label">Show answer</span>
+    </button>
+    <button type="button" class="btn btn-big btn-primary" id="btn-next">
+      <span id="next-label">Next</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </nav>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-edit" role="dialog" aria-modal="true" aria-labelledby="edit-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="edit-title" tabindex="-1">Change problems</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <p class="help">Choose the toppings and numbers for each problem. Students build each pizza in Pizza Kitchen, then answer. Changes are saved on this device. Each kind of problem (Make it, Missing part, Equal groups, More or fewer) has its own list.</p>
+      <ol class="edit-list" id="edit-list"></ol>
+      <div class="row">
+        <button type="button" class="btn" id="btn-add">Add a problem</button>
+        <button type="button" class="btn" id="btn-reset">Use the starting problems</button>
+      </div>
+
+      <h3>On the board</h3>
+      <label class="toggle" for="set-pics">
+        <input type="checkbox" id="set-pics">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Show topping pictures to count</span>
+      </label>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+
+      <h3>Share these problems</h3>
+      <p class="help">Open this link on another board or computer to get the same problems (all four kinds).</p>
+      <label class="sr-only" for="share-link">Link to these problems</label>
+      <input type="text" class="share-link" id="share-link" readonly>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-copy">Copy link</button>
+      </div>
+      <p class="help" id="copied" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel panel-small">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Full screen</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <p>This browser cannot switch to full screen by itself. On an iPad, add the page to the Home Screen from the Share button. On a computer, press F11.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../../shared/audio-wake.js?v=20261129a"></script>
+<script src="../js/config.js?v=20261210a"></script>
+<script src="problems.js?v=20261210c"></script>
+</body>
+</html>
