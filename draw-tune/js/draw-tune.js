@@ -27,7 +27,7 @@
   var SKEY = "draw-tune-settings";
   var DEFAULTS = {
     scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
-    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, hands: 1, engine: "auto", camera: "", turn: "auto", turnBy: {}, preload: true, beat: false, beatStyle: "simple",
+    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, hands: 1, engine: "auto", limit: "20", camera: "", turn: "auto", turnBy: {}, preload: true, beat: false, beatStyle: "simple",
     inst: "bells", fsTipSeen: false
   };
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
@@ -154,7 +154,7 @@
   function addLine(line) {
     lines.push(line);
     // Too many: the oldest fade away (never one that someone is still drawing).
-    while (lines.length > MAX_LINES) {
+    while (settings.limit !== "none" && lines.length > MAX_LINES) {
       var i = 0;
       while (i < lines.length && Object.keys(drawing).some(function (k) { return drawing[k].line === lines[i]; })) i++;
       if (i >= lines.length - 1) break;
@@ -334,16 +334,18 @@
     if (scanning() || openPanel || e.button > 0) return;
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    if (erasing) { var p0 = pos(e); erasers[e.pointerId] = p0; eraseAlong(p0, p0); return; }
     penDown(e.pointerId, pos(e));
   });
   canvas.addEventListener("pointermove", function (e) {
+    if (erasers[e.pointerId]) { var p1 = pos(e); eraseAlong(erasers[e.pointerId], p1); erasers[e.pointerId] = p1; return; }
     if (!drawing[e.pointerId]) return;
     var list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
     if (list && list.length) list.forEach(function (ce) { penMove(e.pointerId, pos(ce)); });
     else penMove(e.pointerId, pos(e));
   });
   ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) {
-    canvas.addEventListener(t, function (e) { penUp(e.pointerId); });
+    canvas.addEventListener(t, function (e) { delete erasers[e.pointerId]; penUp(e.pointerId); });
   });
   // No page scroll or zoom while drawing on an iPad.
   canvas.addEventListener("touchstart", function (e) { if (!scanning()) e.preventDefault(); }, { passive: false });
@@ -399,6 +401,55 @@
     announce("Cleared. Press Bring it back to undo.");
   });
 
+  /* ---------- Eraser: rub a line to take it away (it fades out; Bring it back undoes it) ---------- */
+  var erasing = false, erasers = {}; // pointerId -> last point
+  function setErasing(on, say) {
+    erasing = on;
+    $("btn-erase").setAttribute("aria-pressed", on ? "true" : "false");
+    wrap.classList.toggle("erasing", on);
+    if (on) Object.keys(drawing).forEach(function (k) { if (k.indexOf("hand") !== 0) penUp(k); });
+    if (say) announce(on ? "Eraser on. Rub a line to take it away." : "Eraser off. Draw again.");
+  }
+  function busyLine(line) { return Object.keys(drawing).some(function (k) { return drawing[k].line === line; }); }
+  function segDist(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? clamp(((px - ax) * dx + (py - ay) * dy) / l, 0, 1) : 0;
+    return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  }
+  function eraseLines(list, why) {
+    if (!list.length) return;
+    if (!undo) undo = lines.slice(); // Bring it back gives back everything erased in the last 10 seconds
+    var now = performance.now();
+    lines = lines.filter(function (l) { return list.indexOf(l) < 0; });
+    list.forEach(function (l) { l.gone = now; fading.push(l); sparkle(l.pts[0].x, l.pts[0].y, l.inst, 1); });
+    if (settings.hear) playNote(list[0].inst, 0, 0.12);
+    replan(); updateHint();
+    $("btn-clear").querySelector("span").textContent = "Bring it back";
+    clearTimeout(undoTimer); undoTimer = setTimeout(clearUndo, 10000);
+    announce(why || (list.length === 1 ? "A line was erased." : list.length + " lines were erased."));
+  }
+  // Take away every line that the eraser passes over, from a to b (0..1 across and down).
+  function eraseAlong(a, b) {
+    var r = Math.max(22, lineWidth() * 0.9), ax = a.x * W, ay = a.y * H, bx = b.x * W, by = b.y * H, hit = [];
+    lines.forEach(function (line) {
+      if (busyLine(line)) return;
+      var n = line.surprise ? Math.max(1, Math.round(line.pts.length * line.shown)) : line.pts.length;
+      for (var i = 0; i < n; i++) {
+        var q = line.pts[i], c = line.pts[Math.min(n - 1, i + 1)];
+        // the eraser's path against this piece of the line: close at either end, or crossing it
+        if (segDist(q.x * W, q.y * H, ax, ay, bx, by) < r || segDist(ax, ay, q.x * W, q.y * H, c.x * W, c.y * H) < r || segDist(bx, by, q.x * W, q.y * H, c.x * W, c.y * H) < r) { hit.push(line); return; }
+      }
+    });
+    eraseLines(hit);
+  }
+  $("btn-erase").addEventListener("click", function () {
+    // A switch can't rub, so with switch scanning the button takes away the newest line.
+    if (scanning()) {
+      for (var i = lines.length - 1; i >= 0; i--) if (!busyLine(lines[i])) { eraseLines([lines[i]], "The newest line was erased. Press Clear (Bring it back) to undo."); return; }
+      announce("There are no lines to erase."); return;
+    }
+    setErasing(!erasing, true);
+  });
+
   /* ---------- Instruments ---------- */
   var SHAPES = {
     circle: '<circle cx="12" cy="12" r="8"/>',
@@ -420,6 +471,7 @@
     instBtns.push(b);
   });
   function chooseInst(id, say) {
+    if (say && erasing) setErasing(false, false);
     settings.inst = id;
     if (!fromLink.inst || id !== fromLink.inst) { delete fromLink.inst; setSetting("inst", id); }
     instBtns.forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.inst === id ? "true" : "false"); });
@@ -593,6 +645,14 @@
     var want = wantsToDraw(h, handPen);
     if (want) { handPen.noSince = 0; if (!handPen.yesSince) handPen.yesSince = now; }
     else { handPen.yesSince = 0; if (!handPen.noSince) handPen.noSince = now; }
+    if (erasing) {
+      // The eraser: the drawing shape rubs out lines instead of drawing.
+      if (handPen.down) handPenUp(handPen);
+      if (want && now - handPen.yesSince >= START && !scanning()) { eraseAlong(handPen.erasePrev || hand, hand); handPen.erasePrev = hand; handPen.rubbing = true; }
+      else { handPen.erasePrev = null; handPen.rubbing = false; }
+      return;
+    }
+    handPen.rubbing = false;
     if (!handPen.down && want && now - handPen.yesSince >= START && !scanning()) {
       handPen.down = true; handPen.trail = []; handPen.downAt = now;
       penDown(handPen.id, { x: hand.x, y: hand.y }, penInst(handPen));
@@ -852,12 +912,12 @@
       // The hand's outline: always when the camera picture is hidden, and if chosen when it shows.
       if (pen.bones && (!settings.showCam || settings.bones)) drawBones(pen.bones);
       // Where the hand is pointing (draw in the air): a ring in its instrument's colour, filled while drawing.
-      var hc = instById(penInst(pen)).color, hr = Math.max(14, lineWidth() * 1.4);
+      var hc = erasing ? "#ff8fb8" : instById(penInst(pen)).color, hr = Math.max(14, lineWidth() * 1.4);
       g.lineWidth = 4; g.strokeStyle = "#000";
       g.beginPath(); g.arc(hand.x * W, hand.y * H, hr + 2, 0, 6.283); g.stroke();
       g.lineWidth = 4; g.strokeStyle = hc;
       g.beginPath(); g.arc(hand.x * W, hand.y * H, hr, 0, 6.283); g.stroke();
-      if (pen.down) { g.fillStyle = hc; g.beginPath(); g.arc(hand.x * W, hand.y * H, hr * 0.55, 0, 6.283); g.fill(); }
+      if (pen.down || pen.rubbing) { g.fillStyle = hc; g.beginPath(); g.arc(hand.x * W, hand.y * H, hr * 0.55, 0, 6.283); g.fill(); }
     });
   }
   var BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -876,7 +936,7 @@
 
   /* ---------- Switch: a press draws a surprise line or starts and stops the music; or scanning ---------- */
   var scan = { timer: null, i: -1 };
-  function scanItems() { return ["btn-play", "btn-beat", "btn-surprise", "btn-clear", "btn-cam", "btn-video", "btn-next-cam"].map($).filter(function (b) { return !b.hidden; }).concat(instBtns); }
+  function scanItems() { return ["btn-play", "btn-beat", "btn-surprise", "btn-erase", "btn-clear", "btn-cam", "btn-video", "btn-next-cam"].map($).filter(function (b) { return !b.hidden; }).concat(instBtns); }
   function paintScan() {
     Array.prototype.forEach.call(document.querySelectorAll(".scan-on"), function (el) { el.classList.remove("scan-on"); });
     if (!scanning() || scan.i < 0) return;
@@ -1013,6 +1073,9 @@
   chk("set-names", "names");
   sel("set-width", "lineSize", false);
   sel("set-look", "look", false);
+  sel("set-limit", "limit", false, function () {
+    announce(settings.limit === "none" ? "No line limit. Lines stay until you erase or clear them." : "Up to 20 lines. The oldest fade away.");
+  });
   chk("set-calm", "calm");
   sel("set-press", "press", false, function () { applyPressMode(); clearInterval(scan.timer); });
   sel("set-scan-speed", "scanSeconds", true);
