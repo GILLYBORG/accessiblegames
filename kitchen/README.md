@@ -22,6 +22,17 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
 - Teacher setup: pizza, cake or students choose; free play or recipe; numbers up to 3, 5
   or 10; 1 to 3 different toppings; one-tap toppings; a share link
   (`?base=pizza&mode=recipe&max=5&kinds=2&spreads=1&place=tap&lock=1`).
+- Pizza Problems (Teacher setup > Open Pizza Problems, or `problems/`): slideshows for the
+  board while students build each pizza on their iPads. One problem per screen with topping
+  pictures, Show answer, Read aloud, Back/Next (arrow keys and clicker Page Up/Down; A = answer,
+  R = read). Four kinds, 5 problems each to start:
+  Make it ("Put 3 pepperoni and 2 mushrooms on your pizza. How many toppings in all?"),
+  Missing part ("Your pizza needs 7 toppings. You have 4 olives. How many green peppers?"),
+  Equal groups (a pizza cut into slices: "4 slices, 2 pepperoni on each slice"),
+  More or fewer ("Put 5 mushrooms on. Now put more green peppers than mushrooms.").
+  Change problems sets the toppings and numbers (1 to 10 problems per kind), saved on that
+  device, with a share link (`problems/?kind=make&make=pepperoni.3_mushroom.2&missing=7.olive.4.green-pepper&groups=pepperoni.2.4&compare=mushroom.5.more.green-pepper&pics=0`).
+  Starting problems are `problems` in `js/config.js`.
 - Settings: voice, sounds, volume, movement effects, high contrast, switch scanning
   (toppings go on by themselves; one press per topping).
 - Full screen hides everything but an Exit full screen button.
