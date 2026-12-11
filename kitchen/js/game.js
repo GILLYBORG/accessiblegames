@@ -1,5 +1,5 @@
 /*
- * Pizza and Cake Kitchen - game logic.
+ * Kitchen Math (pizza, cake, gingerbread man) - game logic.
  * You should not need to edit this file. Change pictures, names and words in
  * js/config.js.
  *
@@ -24,7 +24,7 @@
   /* ---------- Config ---------- */
   var userCfg = window.GAME_CONFIG || {};
   var cfg = {
-    title: userCfg.title || "Pizza and Cake Kitchen",
+    title: userCfg.title || "Kitchen Math",
     bases: (userCfg.bases || []).filter(function (b) { return b && b.id && b.picture; }),
     maxToppings: Number(userCfg.maxToppings) || 60,
     phrases: Object.assign({

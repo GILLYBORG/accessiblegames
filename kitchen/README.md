@@ -1,6 +1,6 @@
-# Pizza and Cake Kitchen
+# Kitchen Math
 
-Make a pizza or decorate a cake. An original decorating game: choose a base, then add
+(Was Pizza and Cake Kitchen.) Make a pizza, decorate a cake or a gingerbread man. An original decorating game: choose a base, then add
 sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in free play.
 
 - Gingerbread man (`?base=gingerbread`): icing (white, pink or blue piped lines), sprinkles

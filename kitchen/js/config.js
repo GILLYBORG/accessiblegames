@@ -1,5 +1,5 @@
 /*
- * PIZZA AND CAKE KITCHEN - things you can change. This is the only file you need to edit.
+ * KITCHEN MATH (was Pizza and Cake Kitchen) - things you can change. This is the only file you need to edit.
  *
  * Students choose a pizza or a cake, then add sauce, cheese, frosting, sprinkles
  * and toppings. In "Follow a recipe" mode a recipe card says what to add
@@ -35,7 +35,7 @@
  *   plural - the name for more than one ("tomatoes").
  */
 window.GAME_CONFIG = {
-  title: "Pizza and Cake Kitchen",
+  title: "Kitchen Math",
 
   // Change this (for example to today's date) after saving new pictures, so
   // iPads and Chromebooks show the new pictures instead of old saved copies.
