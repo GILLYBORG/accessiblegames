@@ -882,3 +882,9 @@ h1 {
 #write-colors .btn { gap: 8px; }
 #write-colors .btn[aria-pressed="true"] { outline: 4px solid #1d4ed8; outline-offset: 2px; }
 .swatch { display: inline-block; width: 24px; height: 24px; border-radius: 50%; border: 3px solid; }
+
+/* Write a name: the name flying from the tracing window onto the base. */
+.word-fly { position: fixed; left: 0; top: 0; z-index: 2000; pointer-events: none; transform-origin: 0 0;
+            filter: drop-shadow(0 6px 6px rgba(20, 33, 61, 0.28)); will-change: transform; }
+.word-fly svg { display: block; overflow: visible; }
+.plate-writing { transition: opacity 0.18s ease; }

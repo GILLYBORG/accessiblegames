@@ -949,17 +949,44 @@
     for (var i = 0; i < n; i++) out.push(pts[i].x.toFixed(2) + "," + pts[i].y.toFixed(2));
     return out.join(" ");
   }
-  function icingSvg(c, pts, w, upto) {
-    var p = polyPts(pts, upto);
-    return '<polyline points="' + p + '" fill="none" stroke="' + c.edge + '" stroke-width="' + (w * 1.45).toFixed(2) + '" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<polyline points="' + p + '" fill="none" stroke="' + c.fill + '" stroke-width="' + w.toFixed(2) + '" stroke-linecap="round" stroke-linejoin="round"/>';
+  function motionOn() { return !!settings.animation; }
+  function hyp(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  // Piped icing as a thick, glossy rope with ridges. widths (one per point, in the
+  // same units as pts) let it swell where the finger went slowly and thin where it
+  // went fast. mul scales the widths (the cake is smaller than the big window).
+  function ropeSvg(c, pts, widths, upto, mul) {
+    var n = upto === undefined ? pts.length : Math.max(1, Math.min(pts.length, upto));
+    mul = mul || 1;
+    if (n < 2) {
+      var w0 = ((widths && widths[0]) || LINE) * mul, p0 = pts[0];
+      return '<circle cx="' + p0.x.toFixed(2) + '" cy="' + p0.y.toFixed(2) + '" r="' + (w0 * 0.72).toFixed(2) + '" fill="' + c.fill + '" stroke="' + c.edge + '" stroke-width="' + (w0 * 0.22).toFixed(2) + '"/>';
+    }
+    // Runs of segments with about the same width share one path.
+    var runs = [], cur = null;
+    for (var i = 0; i < n - 1; i++) {
+      var a = widths && widths[i] !== undefined ? widths[i] : LINE, b = widths && widths[i + 1] !== undefined ? widths[i + 1] : a;
+      var w = Math.round(((a + b) / 2) * 20) / 20 * mul;
+      if (!cur || Math.abs(cur.w - w) > 0.001) {
+        cur = { w: w, d: "M" + pts[i].x.toFixed(2) + " " + pts[i].y.toFixed(2) };
+        runs.push(cur);
+      }
+      cur.d += "L" + pts[i + 1].x.toFixed(2) + " " + pts[i + 1].y.toFixed(2);
+    }
+    var cap = '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', h = "";
+    runs.forEach(function (r) { h += '<path d="' + r.d + '" stroke="' + c.edge + '" stroke-width="' + (r.w * 1.45).toFixed(2) + cap; });
+    runs.forEach(function (r) { h += '<path d="' + r.d + '" stroke="' + c.fill + '" stroke-width="' + r.w.toFixed(2) + cap; });
+    // ridges from the star tip, then a shine along the top
+    runs.forEach(function (r) { h += '<path d="' + r.d + '" stroke="' + c.edge + '" stroke-opacity="0.32" stroke-width="' + (r.w * 0.16).toFixed(2) + '" stroke-dasharray="' + (r.w * 0.5).toFixed(2) + " " + (r.w * 0.35).toFixed(2) + cap; });
+    runs.forEach(function (r) { h += '<path d="' + r.d + '" stroke="#ffffff" stroke-opacity="0.6" stroke-width="' + (r.w * 0.2).toFixed(2) + '" transform="translate(' + (-r.w * 0.15).toFixed(2) + " " + (-r.w * 0.2).toFixed(2) + ')' + cap; });
+    return h;
   }
   function icingWidth(w) { return Math.max(1.2, w.k * LINE); }
   // The name on the cake (or gingerbread person).
   function renderWord() {
     if (!word) { writingEl.innerHTML = ""; return; }
-    var c = ICING[word.color] || ICING.white, h = "";
-    word.mapped.forEach(function (pts) { h += icingSvg(c, pts, icingWidth(word)); });
+    var c = ICING[word.color] || ICING.white, h = "", mul = icingWidth(word) / LINE;
+    word.mapped.forEach(function (pts, i) { h += ropeSvg(c, pts, word.widths && word.widths[i], undefined, mul); });
     writingEl.innerHTML = h;
   }
 
@@ -986,12 +1013,24 @@
     showPanel("panel-write", opener);
     setTimeout(function () { $("write-text").focus(); }, 60);
   }
+  // The key press or switch press that opens the window must not also pipe the
+  // first line, so presses are ignored for a moment after it opens.
+  var traceReadyAt = 0;
   function startWriting() {
     var text = cleanWord($("write-text").value);
     if (!text) { $("write-status").textContent = "Type a name or word first (letters A to Z)."; $("write-text").focus(); return; }
     var on = $("write-colors").querySelector('[aria-pressed="true"]');
     var lay = layoutFlat(text);
-    draft = { text: text, color: on ? on.dataset.color : "white", flat: lay.flat, letterOf: lay.letterOf, total: lay.total, done: 0, idx: 0 };
+    draft = { text: text, color: on ? on.dataset.color : "white", flat: lay.flat, letterOf: lay.letterOf, total: lay.total, done: 0, idx: 0,
+      widths: lay.flat.map(function () { return []; }) };
+    traceReadyAt = performance.now() + 450;
+    stopPiping();
+    fx = [];
+    pen = null;
+    traceDown = null;
+    stretch = { x: 0, y: 0 };
+    bag.ready = false;
+    glideT0 = performance.now() + 600;
     // Room above the letters for the piping bag.
     traceSvg.setAttribute("viewBox", "0 -6 " + (lay.total + PAD * 2).toFixed(1) + " " + (10 + PAD * 2 + 6));
     $("trace-title").textContent = "Trace " + text;
@@ -999,64 +1038,235 @@
     hidePanel(true);
     showPanel("panel-trace", $("btn-write"));
     renderDraft();
+    startLoop();
     tell("Trace " + text.split("").join(" ") + " with your finger. Start at the green dot." +
       (settings.scanning ? " Press your switch to pipe each line." : " Or press Pipe it for me."),
       "Trace the dots to write " + text + "!");
   }
   $("btn-write-go").addEventListener("click", startWriting);
-  $("write-text").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); startWriting(); } });
+  $("write-text").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); startWriting(); }
+  });
+
+  /* Motion in the tracing window (all of it off in calm mode):
+     - the bag follows the tip, tilts the way it is going, squeezes while icing
+       comes out and slowly empties;
+     - a soft glowing dot slides along the next line to show the way;
+     - dots pop as the icing covers them, and a few sparkles when a letter is done;
+     - a gentle magnet: near the line, the bag and the end of the icing are pulled
+       onto the line, and stretch back to it when the finger strays. */
+  var pen = null;          // where the finger is on the board, while it is down
+  var traceDown = null;
+  var fx = [];             // pops and sparkles
+  var bag = { x: 0, y: 0, ang: 32, sq: 0, ready: false };
+  var stretch = { x: 0, y: 0 };
+  var lastAdvance = 0, travel = { x: 1, y: 0 }, penSpeed = 0, lastPen = null, glideT0 = 0;
+  var loopId = 0, pipeWait = 0;
+  var MAG = 4.5, TOL = 2.8;
 
   function draftDone() { return draft && draft.done >= draft.flat.length; }
+  function anchorPt() {
+    var pts = draft.flat[draft.done];
+    return pts[Math.max(0, Math.min(draft.idx, pts.length) - 1)];
+  }
+  function nearestAhead(p) {
+    var pts = draft.flat[draft.done], best = 1e9;
+    for (var j = Math.max(0, draft.idx - 1); j <= Math.min(pts.length - 1, draft.idx + 6); j++) best = Math.min(best, hyp(pts[j], p));
+    return best;
+  }
+  function piped() {
+    var n = 0, all = 0;
+    draft.flat.forEach(function (pts, i) { all += pts.length; if (i < draft.done) n += pts.length; });
+    return (n + draft.idx) / Math.max(1, all);
+  }
+  // Where the bag's tip goes now.
+  function bagTarget() {
+    var a = anchorPt();
+    if (pen && motionOn()) {
+      var d = nearestAhead(pen), s = clamp((d - 2) / 4, 0.3, 1);
+      return { x: a.x + (pen.x - a.x) * s, y: a.y + (pen.y - a.y) * s };
+    }
+    if (pen) return pen;
+    return { x: a.x + stretch.x, y: a.y + stretch.y };
+  }
+
   function renderDraft() {
     if (!draft) return;
     var c = ICING[draft.color] || ICING.white, h = "";
     // A line along the bottom, like writing on a line.
     h += '<line x1="1" y1="' + (PAD + 10) + '" x2="' + (draft.total + PAD * 2 - 1) + '" y2="' + (PAD + 10) + '" stroke="rgba(20,33,61,0.18)" stroke-width="0.25" stroke-linecap="round"/>';
     draft.flat.forEach(function (pts, i) {
-      if (i < draft.done) { h += icingSvg(c, pts, LINE); return; }
+      if (i < draft.done) { h += ropeSvg(c, pts, draft.widths[i]); return; }
       var now = i === draft.done;
-      h += '<polyline points="' + polyPts(pts) + '" fill="none" stroke="' + (now ? "#14213d" : "rgba(20,33,61,0.35)") +
+      var rest = now ? pts.slice(Math.max(0, draft.idx - 1)) : pts;
+      if (rest.length > 1) h += '<polyline points="' + polyPts(rest) + '" fill="none" stroke="' + (now ? "#14213d" : "rgba(20,33,61,0.35)") +
         '" stroke-width="' + (now ? 0.75 : 0.55) + '" stroke-linecap="round" stroke-dasharray="0.01 1.5"/>';
-      if (now) {
-        if (draft.idx > 0) h += icingSvg(c, pts, LINE, draft.idx);
-        var at = pts[Math.min(draft.idx, pts.length - 1)];
-        // An arrow pointing the way to go.
-        var nx = pts[Math.min(draft.idx + 3, pts.length - 1)], ang = Math.atan2(nx.y - at.y, nx.x - at.x) * 180 / Math.PI;
-        if (draft.idx < pts.length - 1) h += '<path d="M1.7 0 L4.2 0 M3.1 -1 L4.3 0 L3.1 1" fill="none" stroke="#2a9d5a" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(' + at.x.toFixed(2) + " " + at.y.toFixed(2) + ") rotate(" + ang.toFixed(1) + ')"/>';
-        h += '<circle class="trace-start" cx="' + at.x.toFixed(2) + '" cy="' + at.y.toFixed(2) + '" r="1.2" fill="#2a9d5a" stroke="#ffffff" stroke-width="0.35"/>';
-      }
     });
-    // The piping bag: its tip is where the icing comes out (the finger, or the
-    // end of the icing while "Pipe it for me" runs). It leans up and to the right,
-    // so it does not hide the letters.
-    if (!draftDone()) {
-      var cur = draft.flat[draft.done], tip = pen || cur[Math.max(0, Math.min(draft.idx, cur.length - 1))];
-      h += bagSvg(tip, c);
-    }
+    h += '<g id="tr-now"></g><g id="tr-glide"></g><g id="tr-fx"></g><g id="tr-bag"></g>';
     traceSvg.innerHTML = h;
+    paintNow();
+    paintBag();
+    paintFx(performance.now());
     var done = draftDone();
     $("btn-trace-put").disabled = !done;
     $("btn-trace-auto").hidden = done;
     $("btn-trace-all").hidden = done;
   }
-  var pen = null; // where the finger is on the board, while it is down
-  function bagSvg(tip, c) {
-    return '<g class="piping-bag" transform="translate(' + tip.x.toFixed(2) + " " + tip.y.toFixed(2) + ') rotate(32) scale(0.8)" pointer-events="none">' +
-      // the icing inside, then the see-through bag, the twist at the top and the metal tip
-      '<path d="M-0.5 -1.4 L-2.15 -6 Q0 -7 2.15 -6 L0.5 -1.4 Z" fill="' + c.fill + '" stroke="' + c.edge + '" stroke-width="0.15"/>' +
+  // The line being piped: its icing, the stretch toward the finger, and the start dot.
+  function paintNow() {
+    var g = traceSvg.querySelector("#tr-now");
+    if (!g || !draft) return;
+    if (draftDone()) { g.innerHTML = ""; return; }
+    var c = ICING[draft.color] || ICING.white, pts = draft.flat[draft.done], h = "";
+    if (draft.idx > 0) h += ropeSvg(c, pts, draft.widths[draft.done], draft.idx);
+    var a = anchorPt();
+    if (draft.idx > 0 && Math.hypot(stretch.x, stretch.y) > 0.05) {
+      var e = { x: a.x + stretch.x, y: a.y + stretch.y }, w = (draft.widths[draft.done][draft.idx - 1] || LINE) * 0.8;
+      h += ropeSvg(c, [a, e], [w, w * 0.7]);
+    }
+    if (draft.idx < pts.length - 1) {
+      var at = pts[Math.min(draft.idx, pts.length - 1)];
+      if (!motionOn()) {
+        // An arrow pointing the way to go (calm mode; otherwise the glowing dot shows it).
+        var nx = pts[Math.min(draft.idx + 3, pts.length - 1)], ang = Math.atan2(nx.y - at.y, nx.x - at.x) * 180 / Math.PI;
+        h += '<path d="M1.7 0 L4.2 0 M3.1 -1 L4.3 0 L3.1 1" fill="none" stroke="#2a9d5a" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(' + at.x.toFixed(2) + " " + at.y.toFixed(2) + ") rotate(" + ang.toFixed(1) + ')"/>';
+      }
+      h += '<circle class="trace-start" cx="' + at.x.toFixed(2) + '" cy="' + at.y.toFixed(2) + '" r="1.2" fill="#2a9d5a" stroke="#ffffff" stroke-width="0.35"/>';
+    }
+    g.innerHTML = h;
+  }
+  function paintBag() {
+    var g = traceSvg.querySelector("#tr-bag");
+    if (!g || !draft) return;
+    if (draftDone()) { g.innerHTML = ""; return; }
+    if (!motionOn() || !bag.ready) {
+      var t = bagTarget();
+      bag.x = t.x; bag.y = t.y; bag.ang = 32; bag.sq = 0; bag.ready = true;
+    }
+    g.innerHTML = bagSvg(bag, ICING[draft.color] || ICING.white, 1 - piped() * 0.7);
+  }
+  // The piping bag: its tip is where the icing comes out. It leans up and to the
+  // right so it does not hide the letters, tilts with the way it moves, squeezes
+  // (narrower, shorter) while icing comes out, and the icing inside goes down.
+  function bagSvg(b, c, fill) {
+    var sx = 1 - 0.16 * b.sq, sy = 1 - 0.07 * b.sq, top = -1.4 - 4.6 * fill, hw = 0.5 + 1.65 * fill;
+    return '<g class="piping-bag" transform="translate(' + b.x.toFixed(2) + " " + b.y.toFixed(2) + ") rotate(" + b.ang.toFixed(1) + ') scale(0.8)" pointer-events="none">' +
+      '<g transform="scale(' + sx.toFixed(3) + " " + sy.toFixed(3) + ')">' +
+      '<path d="M-0.5 -1.4 L' + (-hw).toFixed(2) + " " + top.toFixed(2) + " Q0 " + (top - 1 * fill).toFixed(2) + " " + hw.toFixed(2) + " " + top.toFixed(2) + ' L0.5 -1.4 Z" fill="' + c.fill + '" stroke="' + c.edge + '" stroke-width="0.15"/>' +
       '<path d="M-0.55 -1.3 L-3.1 -8.2 Q0 -9.6 3.1 -8.2 L0.55 -1.3 Z" fill="rgba(255,255,255,0.45)" stroke="#5b6b8c" stroke-width="0.22" stroke-linejoin="round"/>' +
+      '<path d="M-2.2 -6.6 Q-1.6 -4 -0.6 -2.2" fill="none" stroke="#ffffff" stroke-opacity="0.8" stroke-width="0.3" stroke-linecap="round"/>' +
       '<path d="M-1.4 -9.1 Q0 -8.4 1.4 -9.1 L0.9 -10.4 Q0 -10 -0.9 -10.4 Z" fill="#e9eef8" stroke="#5b6b8c" stroke-width="0.2"/>' +
+      "</g>" +
       '<path d="M-0.6 -1.5 L0.6 -1.5 L0.15 0 L-0.15 0 Z" fill="#c9d1dc" stroke="#6c7686" stroke-width="0.12"/>' +
       "</g>";
+  }
+  // Pops and sparkles: small, soft and short. Nothing flashes.
+  function popAt(p) { fx.push({ kind: "pop", x: p.x, y: p.y, t0: performance.now(), dur: 380 }); }
+  function sparkleLetter(li) {
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    draft.flat.forEach(function (pts, i) {
+      if (draft.letterOf[i] !== li) return;
+      pts.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+    });
+    if (x0 > x1) return;
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, now = performance.now();
+    for (var i = 0; i < 8; i++) {
+      var a = i / 8 * Math.PI * 2 + 0.3;
+      fx.push({ kind: "spark", x: cx, y: cy, dx: Math.cos(a), dy: Math.sin(a), r: Math.max(x1 - x0, y1 - y0) / 2 + 1.5, t0: now + i * 25, dur: 750 });
+    }
+  }
+  function paintFx(now) {
+    var g = traceSvg.querySelector("#tr-fx");
+    if (!g) return;
+    var h = "", c = draft ? (ICING[draft.color] || ICING.white) : ICING.white;
+    fx = fx.filter(function (f) { return now < f.t0 + f.dur; });
+    fx.forEach(function (f) {
+      var t = clamp((now - f.t0) / f.dur, 0, 1);
+      if (now < f.t0) return;
+      var e = 1 - (1 - t) * (1 - t);
+      if (f.kind === "pop") {
+        h += '<circle cx="' + f.x.toFixed(2) + '" cy="' + f.y.toFixed(2) + '" r="' + (0.35 + 0.9 * e).toFixed(2) + '" fill="none" stroke="' + c.edge + '" stroke-width="0.18" opacity="' + (0.8 * (1 - t)).toFixed(2) + '"/>';
+      } else {
+        var x = f.x + f.dx * f.r * (0.55 + 0.45 * e), y = f.y + f.dy * f.r * (0.55 + 0.45 * e), s = 0.9 * (1 - t * 0.6);
+        h += '<path d="M0 -1 L0.25 -0.25 L1 0 L0.25 0.25 L0 1 L-0.25 0.25 L-1 0 L-0.25 -0.25 Z" fill="#ffc83d" stroke="#c98a00" stroke-width="0.08" opacity="' + (Math.sin(Math.PI * Math.min(1, t * 1.4 + 0.05)) * 0.95).toFixed(2) +
+          '" transform="translate(' + x.toFixed(2) + " " + y.toFixed(2) + ") rotate(" + (t * 90).toFixed(0) + ") scale(" + s.toFixed(2) + ')"/>';
+      }
+    });
+    g.innerHTML = h;
+  }
+  // A soft glowing dot that slides along the line still to pipe, then rests a moment.
+  function paintGlide(now) {
+    var g = traceSvg.querySelector("#tr-glide");
+    if (!g) return;
+    if (!draft || draftDone() || pen || piping || pipeWait) { g.innerHTML = ""; return; }
+    var pts = draft.flat[draft.done].slice(Math.max(0, draft.idx - 1));
+    if (pts.length < 3) { g.innerHTML = ""; return; }
+    var len = 0, seg = [];
+    for (var i = 1; i < pts.length; i++) { var l = hyp(pts[i - 1], pts[i]); seg.push(l); len += l; }
+    var run = Math.max(1100, len / 9 * 1000), period = run + 700, t = ((now - glideT0) % period) / run;
+    if (now < glideT0 || t > 1) { g.innerHTML = ""; return; }
+    var want = len * (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2), k = 0;
+    while (k < seg.length - 1 && want > seg[k]) { want -= seg[k]; k++; }
+    var f = seg[k] ? want / seg[k] : 0, p = { x: pts[k].x + (pts[k + 1].x - pts[k].x) * f, y: pts[k].y + (pts[k + 1].y - pts[k].y) * f };
+    var o = Math.pow(Math.sin(Math.PI * t), 0.6);
+    g.innerHTML = '<circle cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="1.5" fill="#3ec97a" opacity="' + (0.28 * o).toFixed(2) + '"/>' +
+      '<circle cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="0.6" fill="#2a9d5a" stroke="#ffffff" stroke-width="0.2" opacity="' + (0.9 * o).toFixed(2) + '"/>';
+  }
+  function frame(now) {
+    loopId = 0;
+    if (!draft || !openPanel || openPanel.id !== "panel-trace" || !motionOn()) return;
+    if (!draftDone()) {
+      // the end of the icing reaches toward the finger, and springs back
+      var want = { x: 0, y: 0 };
+      if (pen && draft.idx > 0) {
+        var a = anchorPt(), dx = pen.x - a.x, dy = pen.y - a.y, d = Math.hypot(dx, dy);
+        if (nearestAhead(pen) < MAG && d > 0.01) { var m = Math.min(d, 1.6) / d * 0.85; want = { x: dx * m, y: dy * m }; }
+      }
+      var ox = stretch.x, oy = stretch.y;
+      stretch.x += (want.x - stretch.x) * 0.3;
+      stretch.y += (want.y - stretch.y) * 0.3;
+      if (Math.abs(ox - stretch.x) + Math.abs(oy - stretch.y) > 0.005) paintNow();
+      var t = bagTarget(), busy = now - lastAdvance < 160;
+      bag.x += (t.x - bag.x) * (pen ? 0.55 : 0.3);
+      bag.y += (t.y - bag.y) * (pen ? 0.55 : 0.3);
+      var lean = 32 + clamp(travel.x, -1, 1) * 12 - clamp(travel.y, -1, 1) * 4;
+      bag.ang += ((busy ? lean : 32) - bag.ang) * 0.12;
+      bag.sq += ((busy ? 1 : 0) - bag.sq) * 0.25;
+      paintBag();
+    }
+    paintGlide(now);
+    paintFx(now);
+    loopId = requestAnimationFrame(frame);
+  }
+  function startLoop() { if (!loopId && motionOn()) loopId = requestAnimationFrame(frame); }
+
+  // The icing runs on from point `from` to `to` of the line being piped.
+  function advanceTo(to, width) {
+    var pts = draft.flat[draft.done], from = draft.idx, ws = draft.widths[draft.done];
+    if (to <= from) return;
+    var prev = ws[from - 1] || width;
+    for (var i = from; i < to; i++) {
+      prev = prev * 0.6 + width * 0.4;
+      ws[i] = prev;
+      if (motionOn() && i % 2 === 0) popAt(pts[i]);
+    }
+    var a = pts[Math.max(0, from - 1)], b = pts[to - 1], d = hyp(a, b);
+    if (d > 0.05) travel = { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
+    lastAdvance = performance.now();
+    draft.idx = to;
   }
   function lineDoneSay() {
     var a = draft.letterOf[draft.done - 1], b = draft.letterOf[draft.done];
     if (a !== b) tell("Now " + draft.text.charAt(b) + ".", "Now " + draft.text.charAt(b) + "!");
   }
   function completeLine() {
+    var li = draft.letterOf[draft.done];
     draft.done += 1;
     draft.idx = 0;
+    stretch = { x: 0, y: 0 };
+    glideT0 = performance.now() + 500;
     playSound("plop");
+    if (motionOn() && (draftDone() || draft.letterOf[draft.done] !== li)) sparkleLetter(li);
     renderDraft();
     if (draftDone()) {
       playSound("ding");
@@ -1065,16 +1275,18 @@
     } else lineDoneSay();
   }
   // Trace: the icing follows the finger when it is close to the next dots.
-  var TOL = 2.4;
   function traceAt(x, y) {
-    if (!draft || draftDone() || piping) return;
-    var pts = draft.flat[draft.done], moved = true, before = draft.idx;
-    while (moved && draft.idx < pts.length) {
+    if (!draft || draftDone() || piping || pipeWait) return;
+    var pts = draft.flat[draft.done], moved = true, before = draft.idx, to = draft.idx;
+    while (moved && to < pts.length) {
       moved = false;
-      for (var j = Math.min(pts.length - 1, draft.idx + 6); j >= draft.idx; j--) {
-        if (Math.hypot(pts[j].x - x, pts[j].y - y) < TOL) { draft.idx = j + 1; moved = true; break; }
+      for (var j = Math.min(pts.length - 1, to + 6); j >= to; j--) {
+        if (Math.hypot(pts[j].x - x, pts[j].y - y) < TOL) { to = j + 1; moved = true; break; }
       }
     }
+    // slow fingers make fat icing, fast ones thin icing
+    var speed = penSpeed * 1000;
+    if (to > before) advanceTo(to, LINE * clamp(1.3 - speed * 0.026, 0.78, 1.3));
     if (draft.idx >= pts.length) {
       // Lift the finger before the next line, so it is not traced by accident.
       traceDown = null;
@@ -1084,7 +1296,6 @@
     }
     if (draft.idx !== before) renderDraft();
   }
-  var traceDown = null;
   function boardPoint(e) {
     var m = traceSvg.getScreenCTM();
     if (!m) return { x: -99, y: -99 };
@@ -1092,6 +1303,10 @@
     pt.x = e.clientX; pt.y = e.clientY;
     var q = pt.matrixTransform(m.inverse());
     return { x: q.x, y: q.y };
+  }
+  function notePen(p, t) {
+    if (lastPen && t > lastPen.t) penSpeed = penSpeed * 0.7 + (hyp(p, lastPen) / (t - lastPen.t)) * 0.3;
+    lastPen = { x: p.x, y: p.y, t: t };
   }
   traceSvg.addEventListener("pointerdown", function (e) {
     if (!draft) return;
@@ -1101,6 +1316,8 @@
     try { traceSvg.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     var p = boardPoint(e);
     pen = p;
+    penSpeed = 0;
+    lastPen = { x: p.x, y: p.y, t: e.timeStamp || performance.now() };
     traceAt(p.x, p.y);
     if (traceDown === e.pointerId) renderDraft();
   });
@@ -1111,27 +1328,46 @@
     var list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     if (!list.length) list = [e];
     var p;
-    for (var i = 0; i < list.length && traceDown === e.pointerId; i++) { p = boardPoint(list[i]); traceAt(p.x, p.y); }
-    if (traceDown === e.pointerId && p) { pen = p; renderDraft(); }
+    for (var i = 0; i < list.length && traceDown === e.pointerId; i++) {
+      p = boardPoint(list[i]);
+      notePen(p, list[i].timeStamp || e.timeStamp || performance.now());
+      traceAt(p.x, p.y);
+    }
+    if (traceDown === e.pointerId && p) { pen = p; if (!motionOn()) renderDraft(); }
   });
-  function traceUp(e) { if (traceDown === e.pointerId) traceDown = null; pen = null; renderDraft(); }
+  function traceUp(e) {
+    if (traceDown === e.pointerId) traceDown = null;
+    pen = null;
+    lastPen = null;
+    glideT0 = performance.now() + 400;
+    renderDraft();
+  }
   traceSvg.addEventListener("pointerup", traceUp);
   traceSvg.addEventListener("pointercancel", traceUp);
 
-  // "Pipe it for me": the icing runs along one line (or all that are left).
-  function stopPiping() { if (piping) { cancelAnimationFrame(piping); piping = 0; } }
+  // "Pipe it for me": the bag glides along one line (or all that are left) at a
+  // steady pace you can watch, with a short rest between lines.
+  function stopPiping() {
+    if (piping) { cancelAnimationFrame(piping); piping = 0; }
+    if (pipeWait) { clearTimeout(pipeWait); pipeWait = 0; }
+  }
   function pipe(all) {
-    if (!draft || draftDone() || piping) return;
+    if (!draft || draftDone() || piping || pipeWait) return;
     ensureAudio();
-    var pts = draft.flat[draft.done], from = draft.idx, t0 = performance.now();
-    var dur = settings.animation ? Math.max(350, pts.length * 20) : 0;
+    pen = null;
+    var pts = draft.flat[draft.done], from = draft.idx, t0 = performance.now(), len = 0;
+    for (var i = Math.max(1, from); i < pts.length; i++) len += hyp(pts[i - 1], pts[i]);
+    var dur = motionOn() ? Math.max(450, len / 13 * 1000) : 0;
     function step(now) {
       var f = dur ? Math.min(1, (now - t0) / dur) : 1;
-      draft.idx = Math.max(from, Math.round(from + (pts.length - from) * f));
       piping = 0;
+      advanceTo(Math.max(from, Math.round(from + (pts.length - from) * f)), LINE);
       if (f >= 1) {
         completeLine();
-        if (all && !draftDone()) pipe(true);
+        if (all && !draftDone()) {
+          if (motionOn()) pipeWait = setTimeout(function () { pipeWait = 0; pipe(true); }, 350);
+          else pipe(true);
+        }
         return;
       }
       renderDraft();
@@ -1139,9 +1375,12 @@
     }
     piping = requestAnimationFrame(step);
   }
+  // "Put it on": the name lifts off the board, flies over and settles onto the
+  // cake (or gingerbread person) with a soft squish. Straight on in calm mode.
   function putOn() {
     if (!draftDone()) return;
     stopPiping();
+    var flying = motionOn() && flyWord(draft);
     history.push({ type: "word", prev: word });
     mapWord(draft);
     word = draft;
@@ -1149,17 +1388,75 @@
     hidePanel(true);
     renderWord();
     refresh();
-    playSound("spread");
+    function landed() {
+      playSound("spread");
+      if (settings.animation) { party(true); setTimeout(function () { if (!finished) party(false); }, 1600); }
+    }
     tell(cap(word.text) + " is on the " + base.name + "!", word.text + " is on the " + base.name + "!");
-    if (settings.animation) { party(true); setTimeout(function () { if (!finished) party(false); }, 1600); }
+    if (flying) flying(landed); else landed();
     if (settings.scanning) { scan.idx = 0; paintScan(); restartScanTimer(); }
     else if ($("btn-write")) $("btn-write").focus();
+  }
+  // Builds the flying copy while the window is still showing; returns a function
+  // that starts the flight once the name is on the base (hidden until it lands).
+  function flyWord(w) {
+    var m = traceSvg.getScreenCTM();
+    if (!m || !window.Element || !Element.prototype.animate) return null;
+    var c = ICING[w.color] || ICING.white, x0 = PAD - 1.5, y0 = PAD - 1.5, bw = w.total + 3, bh = 13;
+    var sx = m.a * x0 + m.e, sy = m.d * y0 + m.f, sw = bw * m.a, sh = bh * m.d;
+    if (!(sw > 0 && sh > 0)) return null;
+    var h = "";
+    w.flat.forEach(function (pts, i) { h += ropeSvg(c, pts, w.widths[i]); });
+    var fly = document.createElement("div");
+    fly.className = "word-fly";
+    fly.setAttribute("aria-hidden", "true");
+    fly.style.width = sw + "px";
+    fly.style.height = sh + "px";
+    fly.innerHTML = '<svg viewBox="' + x0 + " " + y0 + " " + bw + " " + bh + '" width="100%" height="100%" preserveAspectRatio="none">' + h + "</svg>";
+    return function (done) {
+      // where the name sits on the base, on screen
+      var r = writingEl.getBoundingClientRect(), mx0 = 1e9, mx1 = -1e9, my0 = 1e9, my1 = -1e9;
+      w.mapped.forEach(function (pts) { pts.forEach(function (p) { mx0 = Math.min(mx0, p.x); mx1 = Math.max(mx1, p.x); my0 = Math.min(my0, p.y); my1 = Math.max(my1, p.y); }); });
+      // the flying copy has a 1.5-letter-unit margin; match it on the base
+      var kx = (mx1 - mx0) / Math.max(0.01, w.total), ky = (my1 - my0) / 10;
+      mx0 -= 1.5 * kx; mx1 += 1.5 * kx; my0 -= 1.5 * ky; my1 += 1.5 * ky;
+      var tx = r.left + mx0 / 100 * r.width, ty = r.top + my0 / 100 * r.height;
+      var tw = (mx1 - mx0) / 100 * r.width, th = (my1 - my0) / 100 * r.height;
+      if (!(tw > 0 && th > 0)) { done(); return; }
+      var ax = tw / sw, ay = th / sh;
+      function T(x, y, a, b) { return "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) scale(" + a.toFixed(4) + "," + b.toFixed(4) + ")"; }
+      var midx = sx + (tx - sx) * 0.35, midy = Math.min(sy, ty) + (ty - sy) * 0.2 - 70;
+      writingEl.style.opacity = "0";
+      document.body.appendChild(fly);
+      var anim = fly.animate([
+        { transform: T(sx, sy, 1, 1), offset: 0, easing: "ease-out" },
+        { transform: T(sx, sy - 18, 1.04, 1.04), offset: 0.14, easing: "ease-in-out" },
+        { transform: T(midx, midy, 1 + (ax - 1) * 0.45, 1 + (ay - 1) * 0.45), offset: 0.5, easing: "ease-in" },
+        { transform: T(tx, ty, ax, ay), offset: 0.82, easing: "ease-out" },
+        { transform: T(tx - tw * 0.03, ty + th * 0.12, ax * 1.06, ay * 0.88), offset: 0.9, easing: "ease-in-out" },
+        { transform: T(tx, ty, ax, ay), offset: 1 }
+      ], { duration: 1250, fill: "forwards" });
+      var ended = false;
+      function end() {
+        if (ended) return;
+        ended = true;
+        writingEl.style.opacity = "";
+        if (fly.parentNode) fly.parentNode.removeChild(fly);
+        done();
+      }
+      anim.onfinish = end;
+      setTimeout(end, 1800);
+    };
   }
   function startOver() {
     if (!draft) return;
     stopPiping();
     draft.done = 0;
     draft.idx = 0;
+    draft.widths = draft.flat.map(function () { return []; });
+    stretch = { x: 0, y: 0 };
+    fx = [];
+    glideT0 = performance.now() + 300;
     renderDraft();
     tell("Start again at the green dot.");
   }
@@ -1172,6 +1469,7 @@
   document.addEventListener("keydown", function (e) {
     if (!openPanel || openPanel.id !== "panel-trace") return;
     if (e.key !== " " && e.key !== "Enter" && e.key !== "Spacebar") return;
+    if (performance.now() < traceReadyAt) { e.preventDefault(); return; }
     var onButton = e.target.closest && e.target.closest("button");
     if (onButton && !settings.scanning) return; // the button does its own thing
     e.preventDefault();
@@ -1182,6 +1480,7 @@
     stopPiping();
     word = null;
     draft = null;
+    writingEl.style.opacity = "";
     renderWord();
   }
   // For the printout: the name, drawn on the picture.
