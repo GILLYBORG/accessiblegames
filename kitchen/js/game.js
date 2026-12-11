@@ -1110,10 +1110,11 @@
       if (rest.length > 1) h += '<polyline points="' + polyPts(rest) + '" fill="none" stroke="' + (now ? "#14213d" : "rgba(20,33,61,0.35)") +
         '" stroke-width="' + (now ? 0.75 : 0.55) + '" stroke-linecap="round" stroke-dasharray="0.01 1.5"/>';
     });
-    h += '<g id="tr-now"></g><g id="tr-glide"></g><g id="tr-fx"></g><g id="tr-bag"></g>';
+    h += '<g id="tr-now"></g><g id="tr-glide"></g><g id="tr-fx"></g><g id="tr-bag"></g><g id="tr-cursor"></g>';
     traceSvg.innerHTML = h;
     paintNow();
     paintBag();
+    paintCursor();
     paintFx(performance.now());
     var done = draftDone();
     $("btn-trace-put").disabled = !done;
@@ -1156,6 +1157,23 @@
   // The piping bag: its tip is where the icing comes out. It leans up and to the
   // right so it does not hide the letters, tilts with the way it moves, squeezes
   // (narrower, shorter) while icing comes out, and the icing inside goes down.
+  // A big, clear pointer for mice and trackpads (the system cursor is hidden on
+  // the board): a black and white ring with a dot at the exact spot, so it shows
+  // on any icing colour and on the paper. Drawn above the bag.
+  var hoverPt = null;
+  function paintCursor() {
+    var g = traceSvg.querySelector("#tr-cursor");
+    if (!g) return;
+    var p = pen || hoverPt;
+    if (!p || !draft || draftDone() || !showCursor) { g.innerHTML = ""; return; }
+    var x = p.x.toFixed(2), y = p.y.toFixed(2);
+    g.innerHTML = '<g pointer-events="none">' +
+      '<circle cx="' + x + '" cy="' + y + '" r="1.25" fill="none" stroke="#000000" stroke-width="0.6"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="1.25" fill="none" stroke="#ffe14d" stroke-width="0.3"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="0.3" fill="#000000" stroke="#ffffff" stroke-width="0.14"/>' +
+      "</g>";
+  }
+  var showCursor = false; // only for a mouse or pen; a finger is its own pointer
   function bagSvg(b, c, fill) {
     var sx = 1 - 0.16 * b.sq, sy = 1 - 0.07 * b.sq, top = -1.4 - 4.6 * fill, hw = 0.5 + 1.65 * fill;
     return '<g class="piping-bag" transform="translate(' + b.x.toFixed(2) + " " + b.y.toFixed(2) + ") rotate(" + b.ang.toFixed(1) + ') scale(0.8)" pointer-events="none">' +
@@ -1324,13 +1342,18 @@
     try { traceSvg.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     var p = boardPoint(e);
     pen = p;
+    showCursor = e.pointerType !== "touch";
     penSpeed = 0;
     lastPen = { x: p.x, y: p.y, t: e.timeStamp || performance.now() };
     traceAt(p.x, p.y);
     if (traceDown === e.pointerId) renderDraft();
   });
   traceSvg.addEventListener("pointermove", function (e) {
-    if (traceDown !== e.pointerId) return;
+    showCursor = e.pointerType !== "touch";
+    if (traceDown === null || traceDown !== e.pointerId) {
+      if (traceDown === null && showCursor) { hoverPt = boardPoint(e); paintCursor(); }
+      return;
+    }
     e.preventDefault();
     // Use every point the finger passed, so fast tracing still counts.
     var list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
@@ -1341,7 +1364,7 @@
       notePen(p, list[i].timeStamp || e.timeStamp || performance.now());
       traceAt(p.x, p.y);
     }
-    if (traceDown === e.pointerId && p) { pen = p; if (!motionOn()) renderDraft(); }
+    if (traceDown === e.pointerId && p) { pen = p; hoverPt = p; if (!motionOn()) renderDraft(); else paintCursor(); }
   });
   function traceUp(e) {
     if (traceDown === e.pointerId) traceDown = null;
@@ -1351,6 +1374,7 @@
     renderDraft();
   }
   traceSvg.addEventListener("pointerup", traceUp);
+  traceSvg.addEventListener("pointerleave", function () { if (traceDown === null) { hoverPt = null; paintCursor(); } });
   traceSvg.addEventListener("pointercancel", traceUp);
 
   // "Pipe it for me": the bag glides along one line (or all that are left) at a
