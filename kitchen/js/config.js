@@ -39,7 +39,7 @@ window.GAME_CONFIG = {
 
   // Change this (for example to today's date) after saving new pictures, so
   // iPads and Chromebooks show the new pictures instead of old saved copies.
-  imageVersion: "20261210g",
+  imageVersion: "20261211c",
 
   bases: [
     {
@@ -76,9 +76,10 @@ window.GAME_CONFIG = {
       name: "cake",
       picture: "images/cake/cake-base.png",
       // The cake is seen from a little above, so the top is an oval.
-      area: { x: 50, y: 40, rx: 37, ry: 17 },
+      area: { x: 50.8, y: 19, rx: 34.5, ry: 7.5 },
       depth: true,
       toppingSize: 11,
+      spreadCardsOnBase: true,
       groups: ["frosting", "sprinkles"],
       spreads: [
         { id: "chocolate-frosting", name: "chocolate frosting", group: "frosting", picture: "images/cake/chocolate-frosting.png" },
