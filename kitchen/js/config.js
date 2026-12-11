@@ -24,6 +24,10 @@
  *   area   - (on a topping, optional) where it goes when it goes on by itself
  *            ("tap it and it goes on" mode), so eyes land on the head. Students
  *            can still put it anywhere.
+ *   keepIn - (on a topping with an area) true: it can only go in its own area
+ *            (candles only on the top of the cake, not the side).
+ *   rect   - (on an area shape) true makes it a rectangle (the side of the cake).
+ *   autoArea - (on a base) where toppings go when they go on by themselves.
  *   spin   - (on a topping) false keeps it upright (candles). Otherwise each one
  *            is turned a little, so they look scattered.
  *   stand  - (on a topping) true: the spot is the bottom of the picture, so it
@@ -79,7 +83,15 @@ window.GAME_CONFIG = {
       name: "cake",
       picture: "images/cake/cake-base.png",
       // The cake is seen from a little above, so the top is an oval.
-      area: { x: 50.8, y: 19, rx: 34.5, ry: 7.5 },
+      // Toppings can go on the top (an oval) and the side (a rectangle and the
+      // rounded bottom edge). Candles stay on the top (keepIn).
+      area: [
+        { x: 50.8, y: 19, rx: 34.5, ry: 7.5 },
+        { x: 50.8, y: 41, rx: 35, ry: 14, rect: true },
+        { x: 50.8, y: 54.5, rx: 35, ry: 6 }
+      ],
+      // When a topping goes on by itself (one-tap mode, switch), it goes on the top.
+      autoArea: { x: 50.8, y: 19, rx: 34.5, ry: 7.5 },
       depth: true,
       toppingSize: 11,
       spreadCardsOnBase: true,
@@ -99,7 +111,7 @@ window.GAME_CONFIG = {
         { id: "strawberry", name: "strawberry", plural: "strawberries", picture: "images/cake/strawberry.png" },
         { id: "cherry", name: "cherry", plural: "cherries", picture: "images/cake/cherry.png", size: 11 },
         { id: "blueberry", name: "blueberry", plural: "blueberries", picture: "images/cake/blueberry.png", size: 8 },
-        { id: "candle", name: "candle", plural: "candles", picture: "images/cake/candle.png", size: 15, spin: false, stand: true },
+        { id: "candle", name: "candle", plural: "candles", picture: "images/cake/candle.png", size: 15, spin: false, stand: true, area: { x: 50.8, y: 19, rx: 34.5, ry: 7.5 }, keepIn: true },
         { id: "star-candy", name: "star", plural: "stars", picture: "images/cake/star-candy.png", size: 10 },
         { id: "heart-candy", name: "heart", plural: "hearts", picture: "images/cake/heart-candy.png", size: 10 },
         { id: "chocolate-chip", name: "chocolate chip", plural: "chocolate chips", picture: "images/cake/chocolate-chip.png", size: 8 }

@@ -69,6 +69,10 @@
       return Object.assign({ x: 50, y: 50, rx: 34, ry: 34 }, a || {});
     });
     b.area = b.areas[0];
+    // autoArea: where toppings go when they go on by themselves (the cake top), if not everywhere.
+    if (b.autoArea) b.autoAreas = (Array.isArray(b.autoArea) ? b.autoArea : [b.autoArea]).map(function (a) {
+      return Object.assign({ x: 50, y: 50, rx: 34, ry: 34 }, a);
+    });
     b.toppingSize = Number(b.toppingSize) || 12;
     // writing: where a name can be written in icing (x, y middle; w widest; h letter height; squash for a top seen from the side).
     b.writing = b.writing ? Object.assign({ x: 50, y: 50, w: 60, h: 10, squash: 1, color: "white" }, b.writing) : null;
@@ -697,21 +701,27 @@
 
   /* ---------- Toppings ---------- */
   // The area can be several ovals (gingerbread person): inside any of them counts.
+  // A shape with rect: true is a rectangle (the side of the cake): rx and ry are half its size.
   function inOval(a, x, y) {
     var dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
+    if (a.rect) return Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
     return dx * dx + dy * dy <= 1;
   }
-  function inArea(x, y) {
-    return base.areas.some(function (a) { return inOval(a, x, y); });
+  // Where a topping may go: its own area if it must stay there (candles on top), or the whole base.
+  function areasFor(item) { return item && item.keepIn && item.areas ? item.areas : base.areas; }
+  function inArea(x, y, item) {
+    return areasFor(item).some(function (a) { return inOval(a, x, y); });
   }
-  // Pull a point that is just outside onto the edge of the nearest oval.
-  function clampToArea(x, y) {
-    if (inArea(x, y)) return { x: x, y: y };
+  // Pull a point that is just outside onto the edge of the nearest shape.
+  function clampToArea(x, y, item) {
+    if (inArea(x, y, item)) return { x: x, y: y };
     var best = null, bestD = Infinity;
-    base.areas.forEach(function (a) {
+    areasFor(item).forEach(function (a) {
       var dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
       var d = Math.sqrt(dx * dx + dy * dy) || 1;
-      var p = { x: a.x + dx / d * a.rx * 0.97, y: a.y + dy / d * a.ry * 0.97 };
+      var p = a.rect ?
+        { x: a.x + Math.max(-0.97, Math.min(0.97, dx)) * a.rx, y: a.y + Math.max(-0.97, Math.min(0.97, dy)) * a.ry } :
+        { x: a.x + dx / d * a.rx * 0.97, y: a.y + dy / d * a.ry * 0.97 };
       var far = Math.hypot(p.x - x, p.y - y);
       if (far < bestD) { bestD = far; best = p; }
     });
@@ -732,11 +742,15 @@
   // A topping with its own "area" (eyes on the head) goes there when it goes on by itself.
   function freeSpot(item) {
     var best = null, bestD = -1;
-    var list = item && item.areas ? item.areas : base.areas;
+    var list = item && item.areas ? item.areas : (base.autoAreas || base.areas);
     for (var i = 0; i < 40; i++) {
-      var a = randomOval(list);
-      var ang = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.92;
-      var x = a.x + Math.cos(ang) * r * a.rx, y = a.y + Math.sin(ang) * r * a.ry;
+      var a = randomOval(list), x, y;
+      if (a.rect) {
+        x = a.x + (Math.random() * 2 - 1) * 0.9 * a.rx; y = a.y + (Math.random() * 2 - 1) * 0.9 * a.ry;
+      } else {
+        var ang = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.92;
+        x = a.x + Math.cos(ang) * r * a.rx; y = a.y + Math.sin(ang) * r * a.ry;
+      }
       var d = 999;
       placed.forEach(function (p) { d = Math.min(d, Math.hypot(p.x - x, p.y - y)); });
       if (d > bestD) { bestD = d; best = { x: x, y: y }; }
@@ -762,7 +776,7 @@
     if (finished && setup.mode === "recipe") return;
     var item = base.items[id];
     if (!allowed(item)) return;
-    var p = spot ? clampToArea(spot.x, spot.y) : freeSpot(item);
+    var p = spot ? clampToArea(spot.x, spot.y, item) : freeSpot(item);
     p.id = id;
     p.rot = item.spin === false ? 0 : Math.round(Math.random() * 70 - 35);
     p.el = makeToppingEl(item, p, settings.animation && !quiet);
@@ -1222,7 +1236,7 @@
     if (!(run && last && last.type === "move" && last.p === p && last.run === run)) {
       history.push({ type: "move", p: p, x: p.x, y: p.y, run: run || 0 });
     }
-    var c = clampToArea(x, y);
+    var c = clampToArea(x, y, base.items[p.id]);
     setSpot(p, c.x, c.y);
   }
   function takeOff(p) {
