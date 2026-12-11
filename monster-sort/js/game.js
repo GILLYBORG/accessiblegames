@@ -36,7 +36,7 @@
     barColor: userCfg.barColor || "#000000",
     levels: (userCfg.levels && userCfg.levels.length) ? userCfg.levels : [],
     defaults: Object.assign({
-      voice: true, voiceStyle: "regular", volume: 90, animation: true, highContrast: false,
+      voice: true, voiceStyle: "regular", volume: 90, animation: true, calmMotion: false, highContrast: false,
       scanning: false, scanSeconds: 2
     }, userCfg.defaults || {})
   };
@@ -45,7 +45,8 @@
   var STORE_KEY = "monster-sort.settings";
   var prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var settings = Object.assign({ level: 0 }, cfg.defaults);
-  if (prefersReduced) settings.animation = false;
+  // Reduce motion on the device: movement off, and Calm motion if it is turned back on.
+  if (prefersReduced) { settings.animation = false; settings.calmMotion = true; }
   try {
     var saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
     if (saved && typeof saved === "object") Object.assign(settings, saved);
@@ -394,11 +395,14 @@
       btn.dataset.index = String(i);
       btn.setAttribute("aria-label", def.label);
       btn.innerHTML = '<span class="backdrop" aria-hidden="true"></span>' +
-        '<img class="monster" alt="" draggable="false">' +
+        '<span class="monster-wrap"><img class="monster" alt="" draggable="false"></span>' +
         (def.showLabel ? '<span class="target-label" aria-hidden="true"></span>' : "");
       var img = btn.querySelector(".monster");
       img.src = def.monster;
-      img.style.setProperty("--monster-size", ((def.monsterSize || 0.8) * 100) + "%");
+      var wrap = btn.querySelector(".monster-wrap");
+      wrap.style.setProperty("--monster-size", ((def.monsterSize || 0.8) * 100) + "%");
+      // Each monster breathes on its own beat, so they never move in step.
+      wrap.style.setProperty("--idle-delay", (-i * 1.3 - Math.random()) + "s");
       if (def.showLabel) btn.querySelector(".target-label").textContent = def.showLabel === true ? def.label : def.showLabel;
       if (def.monster) preload(def.monster);
       if (def.monsterClosed) preload(def.monsterClosed);
@@ -549,15 +553,38 @@
     p.el.setAttribute("aria-label", name);
   }
 
+  var shownScore = 0, scoreRaf = 0;
   function showScore(bump) {
     var el = $("score");
-    $("score-value").textContent = String(score);
+    var valEl = $("score-value");
     el.setAttribute("aria-label", "Score: " + score);
-    if (bump && settings.animation) {
-      el.classList.remove("bump");
-      void el.offsetWidth;
-      el.classList.add("bump");
+    if (scoreRaf) cancelAnimationFrame(scoreRaf);
+    scoreRaf = 0;
+    if (!bump || !settings.animation || !window.requestAnimationFrame) {
+      shownScore = score;
+      valEl.textContent = String(score);
+      return;
     }
+    el.classList.remove("bump");
+    void el.offsetWidth;
+    el.classList.add("bump");
+    // The number counts up to the new score.
+    var from = shownScore, to = score, t0 = performance.now(), dur = calm() ? 700 : 450;
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / dur);
+      shownScore = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      valEl.textContent = String(shownScore);
+      scoreRaf = k < 1 ? requestAnimationFrame(step) : 0;
+    })(t0);
+    // A "+100" rises from the score, with a few sparkles.
+    var plus = document.createElement("span");
+    plus.className = "score-plus";
+    plus.setAttribute("aria-hidden", "true");
+    plus.textContent = "+" + cfg.pointsPerCorrect;
+    scene.appendChild(plus);
+    setTimeout(function () { plus.remove(); }, 1300);
+    var star = el.querySelector("svg").getBoundingClientRect(), sr = scene.getBoundingClientRect();
+    fxBurst(star.left + star.width / 2 - sr.left, star.top + star.height / 2 - sr.top, 7, 0.55);
   }
 
   function updateStatus() {
@@ -668,6 +695,7 @@
     scene.style.setProperty("--scene-h", (layout.h * unit) + "px");
     root.style.setProperty("--u", unit + "px");
     if (changed || !pieces.length || !pieces[0].el.style.left) layoutScene();
+    fxSize();
   }
 
   /* ---------- Choosing and sorting ---------- */
@@ -678,6 +706,7 @@
     pieces.forEach(function (q) { q.el.setAttribute("aria-pressed", "false"); });
     selected = p;
     p.el.classList.add("is-selected");
+    pickUp(p);
     p.el.setAttribute("aria-pressed", "true");
     root.classList.add("has-selection");
     announce(p.el.getAttribute("aria-label") + " chosen. Now choose a monster.");
@@ -715,10 +744,14 @@
       if (settings.animation) {
         // From wherever it is now, fly into the mouth and shrink away.
         void p.el.offsetWidth;
-        p.el.style.transform = "translate(" + dx + "px," + dy + "px) scale(0.12)";
+        p.el.style.transform = "translate(" + dx + "px," + dy + "px) scale(0.12)" + (calm() ? "" : " rotate(160deg)");
         p.el.style.opacity = "0";
         setTimeout(function () { p.el.classList.add("is-done"); }, 420);
-        setTimeout(function () { react(t, "chomp"); }, 260);
+        setTimeout(function () {
+          react(t, "chomp");
+          var mm = mouthOf(t);
+          fxBurst(mm.x * unit, mm.y * unit, 16, 1);
+        }, 260);
         setTimeout(function () { chompMouth(t); }, 330);
       } else {
         p.el.classList.add("is-done");
@@ -774,6 +807,7 @@
 
   function returnHome(p) {
     p.el.style.transform = "";
+    land(p);
     if (settings.animation) {
       p.el.classList.remove("shake");
       void p.el.offsetWidth;
@@ -798,12 +832,140 @@
     })();
   }
 
-  function react(t, cls) {
-    if (!settings.animation) return;
-    t.el.classList.remove("chomp", "nope");
-    void t.el.offsetWidth;
-    t.el.classList.add(cls);
-    setTimeout(function () { t.el.classList.remove(cls); }, 700);
+  /* ---------- Juice: squash, stretch, bounce, shake and sparkles ----------
+     Everything here only changes how things move. Movement effects off: none of it.
+     Calm motion: smaller and slower, nothing idles, no sparkles fly. Nothing flashes. */
+  function calm() { return settings.animation && !!settings.calmMotion; }
+  function animate(el, frames, opts) {
+    if (!el || !el.animate || !settings.animation) return null;
+    try { return el.animate(frames, opts); } catch (e) { return null; }
+  }
+  function sx(x, y) { return "scale(" + x + "," + y + ")"; }
+  function innerOf(p) { return p.el.firstElementChild; }
+
+  // A monster's reaction. "chomp": gulp, hop up and land. "nope": a gentle head shake.
+  function react(t, kind) {
+    var img = t.el.querySelector(".monster");
+    if (!img || !settings.animation) return;
+    if (t.anim) { try { t.anim.cancel(); } catch (e) { /* ignore */ } }
+    if (kind === "chomp") {
+      t.anim = calm()
+        ? animate(img, [{ transform: "none" }, { transform: sx(1.05, 1.05) }, { transform: "none" }], { duration: 700, easing: "ease-in-out" })
+        : animate(img, [
+            { transform: "none", offset: 0 },
+            { transform: sx(1.16, 0.84), offset: 0.16 },
+            { transform: "translateY(-14%) " + sx(0.9, 1.12) + " rotate(-4deg)", offset: 0.42 },
+            { transform: "translateY(-15%) " + sx(0.96, 1.05) + " rotate(4deg)", offset: 0.52 },
+            { transform: "translateY(0) " + sx(1.12, 0.88), offset: 0.7 },
+            { transform: sx(0.97, 1.03), offset: 0.85 },
+            { transform: "none", offset: 1 }
+          ], { duration: 820, easing: "ease-out" });
+    } else {
+      var a = calm() ? 0.4 : 1;
+      t.anim = animate(img, [
+        { transform: "none" },
+        { transform: "translateX(" + (-6 * a) + "%) rotate(" + (-5 * a) + "deg)" },
+        { transform: "translateX(" + (5 * a) + "%) rotate(" + (4 * a) + "deg)" },
+        { transform: "translateX(" + (-3 * a) + "%) rotate(" + (-2 * a) + "deg)" },
+        { transform: "translateX(" + (1.5 * a) + "%) rotate(" + (1 * a) + "deg)" },
+        { transform: "none" }
+      ], { duration: calm() ? 760 : 580, easing: "ease-in-out" });
+    }
+  }
+
+  // A shape is picked up (drag or tap): it squashes, then stretches up.
+  function pickUp(p) {
+    var el = innerOf(p);
+    if (calm()) animate(el, [{ transform: "none" }, { transform: "scale(1.06)" }, { transform: "none" }], { duration: 420, easing: "ease-out" });
+    else animate(el, [
+      { transform: "none" }, { transform: sx(1.2, 0.8), offset: 0.25 }, { transform: sx(0.88, 1.14), offset: 0.55 },
+      { transform: sx(1.04, 0.97), offset: 0.8 }, { transform: "none" }
+    ], { duration: 420, easing: "ease-out" });
+  }
+  // A shape lands back on the bar: a little squash as it touches down.
+  function land(p) {
+    var el = innerOf(p);
+    if (!settings.animation || calm()) return;
+    setTimeout(function () {
+      if (p.done) return;
+      animate(el, [
+        { transform: "none" }, { transform: "translateY(4%) " + sx(1.16, 0.84), offset: 0.3 },
+        { transform: sx(0.95, 1.06), offset: 0.65 }, { transform: "none" }
+      ], { duration: 360, easing: "ease-out" });
+    }, 320);
+  }
+  // While dragging, the shape leans the way it moves.
+  function lean(p, vx) {
+    var el = innerOf(p);
+    if (!el || !settings.animation) return;
+    var max = calm() ? 5 : 16;
+    el.style.rotate = Math.max(-max, Math.min(max, vx * (calm() ? 0.2 : 0.7))).toFixed(1) + "deg";
+  }
+  function unlean(p) { var el = innerOf(p); if (el) el.style.rotate = ""; }
+
+  // Sparkles: little stars that burst out and fade, drawn on one canvas over the game.
+  var fx = { cv: null, c: null, w: 0, h: 0, bits: [], raf: 0 };
+  var FX_COLORS = ["#ffbf00", "#f28cb8", "#1f6fe0", "#2bb673", "#ff8a00", "#8e5cf0"];
+  function fxSize() {
+    fx.cv = fx.cv || $("fx");
+    if (!fx.cv) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    fx.w = scene.clientWidth; fx.h = scene.clientHeight;
+    fx.cv.width = Math.round(fx.w * dpr); fx.cv.height = Math.round(fx.h * dpr);
+    fx.c = fx.cv.getContext && fx.cv.getContext("2d");
+    if (fx.c) fx.c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  // x, y in pixels inside the scene. power: 1 for a full burst.
+  function fxBurst(x, y, count, power) {
+    if (!settings.animation || !window.requestAnimationFrame) return;
+    if (!fx.c || fx.w !== scene.clientWidth) fxSize();
+    if (!fx.c) return;
+    var gentle = calm();
+    var big = Math.min(fx.w, fx.h);
+    if (gentle) count = Math.ceil(count / 3);
+    for (var i = 0; i < count; i++) {
+      var a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+      var sp = gentle ? big * 0.0012 : big * (0.006 + Math.random() * 0.008) * power;
+      fx.bits.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (gentle ? 0 : big * 0.002 * power),
+        s: big * (gentle ? 0.022 : 0.016 + Math.random() * 0.014) * Math.max(0.6, power), r: Math.random() * 6,
+        vr: gentle ? 0 : (Math.random() - 0.5) * 0.25, life: 0, max: gentle ? 70 : 42 + Math.random() * 18,
+        col: FX_COLORS[i % FX_COLORS.length], g: gentle ? 0 : big * 0.0005 });
+    }
+    // A soft ring that grows and fades.
+    fx.bits.push({ ring: true, x: x, y: y, s: big * 0.03 * power, grow: big * (gentle ? 0.0015 : 0.006) * power, life: 0, max: gentle ? 50 : 26 });
+    if (!fx.raf) fx.raf = requestAnimationFrame(fxFrame);
+  }
+  function fxFrame() {
+    var c = fx.c;
+    c.clearRect(0, 0, fx.w, fx.h);
+    fx.bits = fx.bits.filter(function (b) { return b.life < b.max; });
+    fx.bits.forEach(function (b) {
+      b.life += 1;
+      var k = b.life / b.max;
+      c.globalAlpha = Math.max(0, 1 - k * k); // fades out smoothly, never blinks
+      if (b.ring) {
+        b.s += b.grow;
+        c.strokeStyle = "#ffbf00"; c.lineWidth = Math.max(2, b.s * 0.12);
+        c.beginPath(); c.arc(b.x, b.y, b.s, 0, Math.PI * 2); c.stroke();
+        return;
+      }
+      b.vy += b.g; b.vx *= 0.97; b.vy *= 0.97;
+      b.x += b.vx; b.y += b.vy; b.r += b.vr;
+      fxStar(c, b.x, b.y, b.s * (1 - k * 0.4), b.r, b.col);
+    });
+    c.globalAlpha = 1;
+    fx.raf = fx.bits.length ? requestAnimationFrame(fxFrame) : 0;
+    if (!fx.raf) c.clearRect(0, 0, fx.w, fx.h);
+  }
+  function fxStar(c, x, y, s, rot, col) {
+    c.save(); c.translate(x, y); c.rotate(rot); c.beginPath();
+    for (var i = 0; i < 10; i++) {
+      var rad = i % 2 ? s * 0.45 : s, ang = -Math.PI / 2 + i * Math.PI / 5;
+      c[i ? "lineTo" : "moveTo"](Math.cos(ang) * rad, Math.sin(ang) * rad);
+    }
+    c.closePath(); c.fillStyle = col; c.fill();
+    c.lineWidth = Math.max(1, s * 0.12); c.strokeStyle = "rgba(0,0,0,0.35)"; c.stroke();
+    c.restore();
   }
 
   /* ---------- Tap and keyboard ---------- */
@@ -911,8 +1073,14 @@
       if (selected && selected !== drag.p) deselect(false);
       if (selected === drag.p) { drag.p.el.classList.remove("is-selected"); }
       drag.p.el.classList.add("is-dragging");
+      pickUp(drag.p);
+      drag.lx = e.clientX; drag.lt = performance.now(); drag.v = 0;
     }
     e.preventDefault();
+    var nowT = performance.now(), dt = Math.max(8, nowT - drag.lt);
+    drag.v = drag.v * 0.7 + ((e.clientX - drag.lx) / dt * 16) * 0.3; // pixels per frame, smoothed
+    drag.lx = e.clientX; drag.lt = nowT;
+    lean(drag.p, drag.v);
     drag.p.el.style.transform = "translate(" + dx + "px," + dy + "px) scale(1.12)";
     var t = targetAt(sceneUnits(e.clientX, e.clientY));
     if (t !== drag.over) {
@@ -928,6 +1096,7 @@
     p.el.removeEventListener("pointercancel", onDragCancel);
     p.el.removeEventListener("lostpointercapture", onDragCancel);
     p.el.classList.remove("is-dragging");
+    unlean(p);
     targets.forEach(function (t) { t.el.classList.remove("is-over"); });
   }
 
@@ -951,6 +1120,7 @@
     } else {
       // Dropped somewhere else: float back to the bar quietly.
       d.p.el.style.transform = "";
+      land(d.p);
       announce("The " + d.p.label.toLowerCase() + " went back to the bar.");
     }
   }
@@ -1036,7 +1206,7 @@
     ov.classList.toggle("is-intro", anim);
     ov.classList.remove("show-stars");
     showPanel("panel-champion", null, $("champion-title"));
-    startConfetti(anim);
+    startConfetti(anim && !calm());
     playFanfare();
     var popAt = anim ? 2300 : 0;
     later(function () {
@@ -1274,6 +1444,8 @@
   function applySettings() {
     root.classList.toggle("hc", !!settings.highContrast);
     root.classList.toggle("no-motion", !settings.animation);
+    root.classList.toggle("calm", !!settings.animation && !!settings.calmMotion);
+    root.classList.toggle("juicy", !!settings.animation && !settings.calmMotion);
   }
   function bindSettings() {
     var voice = $("set-voice"), vol = $("set-volume"), anim = $("set-animation"),
@@ -1289,6 +1461,9 @@
     vol.value = settings.volume;
     vol.setAttribute("aria-valuetext", settings.volume + " percent");
     anim.checked = !!settings.animation;
+    var calmBox = $("set-calm");
+    calmBox.checked = !!settings.calmMotion;
+    calmBox.addEventListener("change", function () { settings.calmMotion = calmBox.checked; saveSettings(); applySettings(); });
     hc.checked = !!settings.highContrast;
     scanBox.checked = !!settings.scanning;
     speed.value = String(settings.scanSeconds);

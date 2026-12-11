@@ -193,15 +193,24 @@ h1 {
    shows (as a light outline) while a shape is chosen or dragged. */
 .target.is-none, .target.is-none .backdrop { border-radius: 16%; }
 .target.is-none .backdrop { background: transparent; border-color: transparent; }
-.monster {
+.monster-wrap {
   position: absolute;
-  left: 50%; top: 50%;
+  left: calc((100% - var(--monster-size, 80%)) / 2);
+  top: calc((100% - var(--monster-size, 80%)) / 2);
   width: var(--monster-size, 80%);
   height: var(--monster-size, 80%);
-  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transform-origin: 50% 90%;
+}
+.monster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   pointer-events: none;
   -webkit-user-drag: none;
+  transform-origin: 50% 90%;
 }
 .target-label {
   position: absolute;
@@ -222,28 +231,63 @@ h1 {
 
 .target:focus-visible { outline-offset: calc(var(--u) * 10); }
 
-/* Monster reactions */
-.target.chomp .monster { animation: chomp 600ms ease-out; }
-.target.nope .monster { animation: nope 520ms ease-in-out; }
+/* Monster reactions (chomp and "no" shake) are played from game.js. */
 .won .target .monster { animation: hop 900ms ease-in-out infinite; }
 .won .target:nth-child(2) .monster { animation-delay: 220ms; }
-@keyframes chomp {
-  0% { transform: translate(-50%, -50%) scale(1); }
-  30% { transform: translate(-50%, -50%) scale(1.12, 0.9); }
-  60% { transform: translate(-50%, -50%) scale(0.95, 1.08); }
-  100% { transform: translate(-50%, -50%) scale(1); }
-}
-@keyframes nope {
-  0%, 100% { transform: translate(-50%, -50%) rotate(0); }
-  20% { transform: translate(-50%, -50%) rotate(-7deg); }
-  40% { transform: translate(-50%, -50%) rotate(7deg); }
-  60% { transform: translate(-50%, -50%) rotate(-5deg); }
-  80% { transform: translate(-50%, -50%) rotate(4deg); }
-}
+.calm.won .target .monster { animation-duration: 1800ms; animation-name: hop-calm; }
 @keyframes hop {
-  0%, 100% { transform: translate(-50%, -50%); }
-  50% { transform: translate(-50%, -58%); }
+  0%, 100% { transform: none; }
+  15% { transform: scale(1.06, 0.94); }
+  50% { transform: translateY(-9%) scale(0.96, 1.05); }
+  85% { transform: scale(1.04, 0.96); }
 }
+@keyframes hop-calm {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(-3%); }
+}
+/* Idle: each monster breathes slowly and now and then looks around. */
+.juicy .monster-wrap { animation: breathe 3.2s ease-in-out infinite, look 9s ease-in-out infinite; animation-delay: var(--idle-delay, 0s); }
+@keyframes breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(0.985, 1.035); }
+}
+@keyframes look {
+  0%, 70%, 100% { rotate: 0deg; }
+  76% { rotate: -4deg; }
+  84% { rotate: 3deg; }
+  90% { rotate: 0deg; }
+}
+
+/* Sparkles and the "+100" from the score */
+.fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+.score-plus {
+  position: absolute;
+  left: calc(var(--u) * 50);
+  top: calc(var(--u) * 135);
+  z-index: 4;
+  padding: 0 calc(var(--u) * 14);
+  background: #ffbf00;
+  color: #000;
+  border: calc(var(--u) * 4) solid #000;
+  border-radius: calc(var(--u) * 40);
+  font-size: calc(var(--u) * 48);
+  font-weight: 700;
+  pointer-events: none;
+  animation: plus-rise 1200ms ease-out forwards;
+}
+@keyframes plus-rise {
+  0% { opacity: 0; transform: translateY(calc(var(--u) * 20)) scale(0.6); }
+  18% { opacity: 1; transform: translateY(0) scale(1.1); }
+  30% { transform: translateY(calc(var(--u) * -6)) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(calc(var(--u) * -50)) scale(1); }
+}
+.calm .score-plus { animation: plus-calm 1400ms ease-in-out forwards; }
+@keyframes plus-calm { 0%, 100% { opacity: 0; } 25%, 70% { opacity: 1; } }
+.juicy .score.bump svg { animation: star-spin 650ms cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes star-spin { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(200deg) scale(1.35); } 100% { transform: rotate(360deg) scale(1); } }
+.calm .score.bump { animation: bump-calm 700ms ease-in-out; }
+@keyframes bump-calm { 0%, 100% { transform: none; } 50% { transform: scale(1.06); } }
 
 /* Shapes on the black bar */
 .piece {
@@ -258,10 +302,15 @@ h1 {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
-  transition: transform var(--move-ms) ease, opacity var(--move-ms) ease;
+  transition: transform var(--move-ms) cubic-bezier(.3, 1.3, .5, 1), opacity var(--move-ms) ease, scale 220ms ease;
   z-index: 2;
 }
+.calm .piece { transition: transform 520ms ease, opacity 520ms ease, scale 300ms ease; }
 .piece svg { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.piece > * { transform-origin: 50% 85%; transition: rotate 140ms ease-out; }
+/* A chosen shape floats gently while it waits for a monster. */
+.juicy .piece.is-selected > * { animation: float 1.6s ease-in-out infinite; }
+@keyframes float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6%; } }
 .piece img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
 .piece.is-dragging {
   transition: none;
@@ -281,9 +330,16 @@ h1 {
 .piece.shake { animation: shake 450ms ease-in-out; }
 @keyframes shake {
   0%, 100% { translate: 0 0; }
-  25% { translate: calc(var(--u) * -14) 0; }
-  50% { translate: calc(var(--u) * 14) 0; }
-  75% { translate: calc(var(--u) * -8) 0; }
+  20% { translate: calc(var(--u) * -14) 0; }
+  40% { translate: calc(var(--u) * 12) 0; }
+  60% { translate: calc(var(--u) * -7) 0; }
+  80% { translate: calc(var(--u) * 3) 0; }
+}
+.calm .piece.shake { animation: shake-calm 600ms ease-in-out; }
+@keyframes shake-calm {
+  0%, 100% { translate: 0 0; }
+  33% { translate: calc(var(--u) * -5) 0; }
+  66% { translate: calc(var(--u) * 5) 0; }
 }
 
 /* High contrast: thick black outlines on everything you can touch. */
@@ -293,6 +349,8 @@ h1 {
 /* Movement effects off */
 .no-motion .piece { transition: none; }
 .no-motion .target .monster,
+.no-motion .monster-wrap,
+.no-motion .piece > *,
 .no-motion .piece.shake { animation: none !important; }
 
 /* ---------- Switch scanning ---------- */
@@ -301,6 +359,30 @@ h1 {
   outline-offset: calc(var(--u) * 8);
 }
 .scanning .target.scan-on { outline: calc(var(--u) * 14) solid var(--scan); outline-offset: calc(var(--u) * 10); }
+/* A soft glow behind the highlighted choice. With movement on it fades in and
+   slowly breathes (under one pulse a second, never a flash); Calm motion keeps it still. */
+.target { z-index: 1; }
+.piece::after, .target::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--u) * -20);
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(224, 0, 106, 0.2);
+  box-shadow: 0 0 calc(var(--u) * 40) calc(var(--u) * 20) rgba(255, 60, 150, 0.6);
+  opacity: 0;
+  pointer-events: none;
+}
+.target::after { inset: calc(var(--u) * -24); }
+.scanning .scan-on::after { opacity: 1; }
+.juicy .piece::after, .juicy .target::after, .calm .piece::after, .calm .target::after { transition: opacity 260ms ease; }
+.juicy.scanning .scan-on::after { animation: glow 1.8s ease-in-out infinite; }
+@keyframes glow {
+  0%, 100% { opacity: 0.6; transform: scale(0.97); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+.juicy.scanning .piece.scan-on { scale: 1.1; }
+.calm.scanning .piece.scan-on { scale: 1.04; }
 .scanning .stage { cursor: pointer; }
 .scan-hint {
   margin: 0;
@@ -361,6 +443,15 @@ h1 {
 .win-stars svg { width: clamp(48px, 9vmin, 88px); height: auto; fill: #ffbf00; stroke: #8a5a00; stroke-width: 1.2; stroke-linejoin: round; animation: win-star 1.6s ease-in-out infinite; }
 .win-stars svg:nth-child(2) { width: clamp(64px, 12vmin, 116px); animation-delay: 0.2s; }
 .win-stars svg:nth-child(3) { animation-delay: 0.4s; }
+/* The three stars pop in one after another, then sway. */
+.juicy .win-stars svg { animation: star-pop 560ms cubic-bezier(.2, 1.7, .4, 1) both, win-star 1.6s ease-in-out 700ms infinite; }
+.juicy .win-stars svg:nth-child(1) { animation-delay: 250ms, 850ms; }
+.juicy .win-stars svg:nth-child(2) { animation-delay: 420ms, 1020ms; }
+.juicy .win-stars svg:nth-child(3) { animation-delay: 590ms, 1190ms; }
+@keyframes star-pop { 0% { transform: scale(0) rotate(-90deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+.calm .panel-win { animation: fade-in 500ms ease both; }
+.calm .win-stars svg { animation: none; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes win-star { 0%, 100% { transform: rotate(-8deg) scale(1); } 50% { transform: rotate(8deg) scale(1.12); } }
 .panel-win h2 { margin: 0 0 10px; font-size: clamp(2.2rem, 6vmin + 1rem, 4.2rem); line-height: 1.1; }
 .win-score {
@@ -446,6 +537,7 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .toggle-track::after { transition: none; }
 }
+@media print { .fx, .score-plus { display: none !important; } }
 
 /* ---------- Rule switch levels: column headings and T-chart ---------- */
 .rulebox { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
@@ -566,6 +658,8 @@ h1 {
 .champion-date { margin: 0 0 14px; color: #333; font-size: clamp(0.9rem, 1.2vmin + 0.6rem, 1.2rem); }
 .panel-champion .btn-big { min-height: 72px; padding: 0 28px; font-size: clamp(1.15rem, 2vmin + 0.7rem, 1.7rem); border-width: 3px; }
 .no-motion .party-monsters img, .no-motion .trophy, .no-motion .panel-champion { animation: none; }
+.calm .party-monsters img { animation: party-enter 1200ms ease-out both; animation-delay: calc(var(--i) * 140ms); }
+.calm .trophy { animation: none; }
 .no-motion .party-monsters { transition: none; }
 .no-motion .champion-levels li { transition: none; }
 @media (max-width: 600px), (max-height: 600px) {
