@@ -1,5 +1,5 @@
 /*
- * Kitchen Math (pizza, cake, gingerbread man) - game logic.
+ * Kitchen Math (pizza, cake, gingerbread person) - game logic.
  * You should not need to edit this file. Change pictures, names and words in
  * js/config.js.
  *
@@ -64,7 +64,7 @@
     (b.spreads || []).concat(b.toppings || []).forEach(function (it) { if (it) it.picture = fresh(it.picture); });
     b.spreads = (b.spreads || []).filter(function (s) { return s && s.id && s.picture; });
     b.toppings = (b.toppings || []).filter(function (t) { return t && t.id && t.picture; });
-    // area: one oval, or a list of ovals for a shape that is not round (gingerbread man).
+    // area: one oval, or a list of ovals for a shape that is not round (gingerbread person).
     b.areas = (Array.isArray(b.area) ? b.area : [b.area || {}]).map(function (a) {
       return Object.assign({ x: 50, y: 50, rx: 34, ry: 34 }, a || {});
     });
@@ -483,7 +483,7 @@
   function picHtml(src, cls) {
     return '<span class="' + cls + '"><img src="' + esc(src) + '" alt="" draggable="false"></span>';
   }
-  // The picture for a card. With spreadCardsOnBase (gingerbread man), a spread
+  // The picture for a card. With spreadCardsOnBase (gingerbread person), a spread
   // is shown on top of the base, so thin icing lines are easy to see.
   function itemPicHtml(item, cls) {
     if (item.kind !== "spread" || !base.spreadCardsOnBase) return picHtml(item.picture, cls);
@@ -682,7 +682,7 @@
   }
 
   /* ---------- Toppings ---------- */
-  // The area can be several ovals (gingerbread man): inside any of them counts.
+  // The area can be several ovals (gingerbread person): inside any of them counts.
   function inOval(a, x, y) {
     var dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
     return dx * dx + dy * dy <= 1;
@@ -1675,7 +1675,7 @@
   });
   $("btn-print").addEventListener("click", function () {
     ensureAudio();
-    var what = base.name.replace(/\b\w/g, function (c) { return c.toUpperCase(); }); // "Gingerbread Man"
+    var what = base.name.replace(/\b\w/g, function (c) { return c.toUpperCase(); }); // "Gingerbread Person"
     // The name is only kept while the page is open: never saved (privacy rule).
     var who = $("print-name-input").value.trim().replace(/\s+/g, " ");
     // "Sam's Pizza". With no name: "My Pizza" and a line to write a name on.

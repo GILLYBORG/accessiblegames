@@ -353,7 +353,7 @@ h1 {
   touch-action: manipulation;
   transition: transform 160ms;
 }
-/* Three choices (pizza, cake, gingerbread man) fit in one row on a tablet. */
+/* Three choices (pizza, cake, gingerbread person) fit in one row on a tablet. */
 .pick-row[data-count="3"] .pick-card { width: min(29vw, 46vh, 330px); }
 .narrow .pick-card { width: min(72vw, 34vh, 360px); }
 .narrow .pick-row[data-count="3"] .pick-card { width: min(42vw, 30vh, 300px); }
