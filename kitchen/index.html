@@ -305,7 +305,10 @@
           <label for="set-word">Word for students to trace (leave empty to let students type)</label>
           <input type="text" id="set-word" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="word-help word-status">
         </div>
-        <p class="help" id="word-help">Letters A to Z, up to 12. Students trace this word and can't type their own. It is kept on this device and goes in the share link, so use a word or first name only. Typed words always go through a kind filter.</p>
+        <div class="row">
+          <button type="button" class="btn" id="btn-clear-word"><span>Clear the word</span></button>
+        </div>
+        <p class="help" id="word-help">Letters A to Z, up to 12. Students trace this word and can't type their own. Leave it empty (or press Clear the word) to let students type. A word from a share link is for that visit only. A word typed here is kept on this device and goes in the share link, so use a word or first name only. Typed words always go through a kind filter.</p>
         <p class="help" id="word-status" role="status"></p>
       </section>
 
@@ -413,6 +416,6 @@
 <script src="../sensory/js/pictures.js?v=20261203a"></script>
 <script src="js/word-filter.js?v=20261211b"></script>
 <script src="js/config.js?v=20261211y"></script>
-<script src="js/game.js?v=20261211y"></script>
+<script src="js/game.js?v=20261211z"></script>
 </body>
 </html>

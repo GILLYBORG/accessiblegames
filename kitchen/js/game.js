@@ -129,7 +129,11 @@
   var setup = cleanSetup(cfg.startSetup);
   try {
     var savedSetup = JSON.parse(localStorage.getItem(SETUP_KEY) || "null");
-    if (savedSetup && typeof savedSetup === "object") setup = cleanSetup(Object.assign({}, setup, savedSetup));
+    if (savedSetup && typeof savedSetup === "object") {
+      // A word saved before Dec 12 2026 may have come from testing: start clear (wordV marks a word saved on purpose).
+      if (savedSetup.wordV !== 2) savedSetup.word = "";
+      setup = cleanSetup(Object.assign({}, setup, savedSetup));
+    }
   } catch (e) { /* ignore */ }
   var locked = false;
   var fromLink = false;
@@ -152,7 +156,7 @@
   } catch (e) { /* ignore */ }
   function saveSetup() {
     if (fromLink) return; // a student's link never changes the device's own setup
-    try { localStorage.setItem(SETUP_KEY, JSON.stringify(setup)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(SETUP_KEY, JSON.stringify(Object.assign({ wordV: 2 }, setup))); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Elements ---------- */
@@ -2543,6 +2547,13 @@
     $("set-bake").addEventListener("change", function () { setup.bake = $("set-bake").checked; setupChanged(); });
     place.addEventListener("change", function () { setup.place = place.value; selected = null; setupChanged(); });
     $("set-lock").addEventListener("change", function () { $("share-link").value = shareUrl(); });
+    $("btn-clear-word").addEventListener("click", function () {
+      setup.word = "";
+      $("set-word").value = "";
+      $("word-status").textContent = "Cleared. Students type their own word.";
+      setupChanged();
+      $("set-word").focus();
+    });
     $("set-word").addEventListener("change", function () {
       var w = cleanWord($("set-word").value);
       if (w && !okWord(w)) { $("word-status").textContent = "That word can't be used. Please pick a different word."; $("set-word").value = ""; w = ""; }
