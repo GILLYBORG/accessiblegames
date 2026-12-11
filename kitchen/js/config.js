@@ -29,7 +29,8 @@
  *   stand  - (on a topping) true: the spot is the bottom of the picture, so it
  *            stands up on the cake (candles). Otherwise the spot is its middle.
  *   writing - (on a base, optional) adds "Write a name": students trace a name in
- *            icing. { x, y, w, h, squash, color } in percent of the base picture.
+ *            icing. { x, y, w, h, squash, bend, color } in percent of the base picture;
+ *            bend curves the ends up a little to follow an oval top.
  *   depth  - (on a base) true for a picture seen from the side a little (the cake):
  *            toppings further back are drawn behind the ones in front.
  *   group  - (on a spread) spreads in the same group replace each other
@@ -85,7 +86,7 @@ window.GAME_CONFIG = {
       // "Write a name": the box on the cake top where a name is written in icing,
       // in percent of the picture (x, y middle; w widest; h letter height before
       // squash; squash flattens letters to match the top seen from the side).
-      writing: { x: 50.8, y: 19.2, w: 56, h: 14, squash: 0.55, color: "chocolate" },
+      writing: { x: 50.8, y: 19.5, w: 56, h: 14, squash: 0.55, bend: 1.5, color: "chocolate" },
       groups: ["frosting", "sprinkles"],
       spreads: [
         { id: "chocolate-frosting", name: "chocolate frosting", group: "frosting", picture: "images/cake/chocolate-frosting.png" },

@@ -380,7 +380,7 @@
   function contents() {
     var words = [];
     base.groups.forEach(function (g) { if (spreadsOn[g]) words.push(base.items[spreadsOn[g]].name); });
-    if (word && word.done) words.push('"' + word.text + '" in ' + (ICING[word.color] || ICING.white).name + " icing");
+    if (word) words.push('"' + word.text + '" in ' + (ICING[word.color] || ICING.white).name + " icing");
     allToppings().forEach(function (t) {
       var n = countOf(t.id);
       if (n) words.push(n + " " + things(t, n));
@@ -608,11 +608,9 @@
     plate.classList.toggle("is-ready", !!selected && !finished);
     $("btn-undo").disabled = !history.length;
     $("btn-undo").hidden = !!moving;
-    $("btn-done").hidden = setup.mode === "recipe" || !!moving || tracing;
-    $("btn-move").hidden = !placed.length || !!moving || tracing;
+    $("btn-done").hidden = setup.mode === "recipe" || !!moving;
+    $("btn-move").hidden = !placed.length || !!moving;
     $("move-tools").hidden = !moving;
-    $("trace-tools").hidden = !tracing;
-    if (tracing) plate.setAttribute("aria-label", cap(base.name) + ". Writing " + word.text + " in icing. Press Enter to pipe the next line.");
     placed.forEach(function (p) { p.el.classList.toggle("is-picked", p === moving); });
     if (moving) {
       var it = base.items[moving.id];
@@ -811,7 +809,6 @@
       stopPiping();
       var gone = word;
       word = h.prev;
-      tracing = false;
       renderWord();
       playSound("undo");
       refresh();
@@ -841,8 +838,9 @@
      line (for switch, keyboard and screen reader users). The name is kept in this
      page's memory only: it is never saved or put in a link. */
   var writingEl = $("plate-writing");
-  var word = null;        // { text, color, strokes: [[{x,y}]], letterOf: [], done, idx, k, tol }
-  var tracing = false;    // true while there are lines left to trace
+  var traceSvg = $("trace-board");
+  var word = null;        // the name on the base: { text, color, flat, letterOf, total, mapped, done }
+  var draft = null;       // the name being traced in the big window (same shape)
   var piping = 0;         // animation frame while "Pipe it for me" runs
   var ICING = {
     white: { name: "white", fill: "#ffffff", edge: "#b9b1a6" },
@@ -850,6 +848,7 @@
     blue: { name: "blue", fill: "#4aa8ff", edge: "#1d5fa8" },
     chocolate: { name: "chocolate", fill: "#6b3a1e", edge: "#3a1d0c" }
   };
+  var PAD = 3, LINE = 1.3; // board margin and icing width, in letter units (a letter is 10 high)
   // Capital letters as lines to trace, in a box 10 high (y goes down). Each line
   // is traced in the order given, from its first point, the way letters are taught.
   function arc(cx, cy, rx, ry, a0, a1) {
@@ -891,17 +890,13 @@
   function cleanWord(t) {
     return String(t || "").toUpperCase().replace(/[^A-Z ]/g, "").replace(/\s+/g, " ").trim().slice(0, 12);
   }
-  // Lay the word out in the writing box of the base, in percent of the base picture.
-  function layoutWord(text) {
-    var box = base.writing, GAP = 3, SPACE = 5;
-    var total = 0, chars = text.split("");
+  // The word as flat lines in letter units (10 high), with a margin, for the big window.
+  function layoutFlat(text) {
+    var GAP = 3, SPACE = 5, total = 0, chars = text.split("");
     chars.forEach(function (ch, i) {
       total += ch === " " ? SPACE : GLYPHS[ch][0];
       if (i < chars.length - 1) total += GAP;
     });
-    var k = Math.min(box.h / 10, box.w / Math.max(total, 1));
-    var sq = box.squash || 1;
-    var x0 = box.x - total * k / 2, y0 = box.y - 10 * k * sq / 2;
     var strokes = [], letterOf = [], cursor = 0;
     chars.forEach(function (ch, li) {
       if (ch !== " ") {
@@ -910,50 +905,51 @@
           for (var i = 0; i < line.length; i++) {
             var a = line[i], b = line[i + 1];
             if (!b) { pts.push(a); break; }
-            var n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.7));
+            var n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6));
             for (var j = 0; j < n; j++) pts.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
           }
-          strokes.push(pts.map(function (q) { return { x: x0 + (cursor + q[0]) * k, y: y0 + q[1] * k * sq }; }));
+          strokes.push(pts.map(function (q) { return { x: PAD + cursor + q[0], y: PAD + q[1] }; }));
           letterOf.push(li);
         });
       }
       cursor += (ch === " " ? SPACE : GLYPHS[ch][0]) + GAP;
     });
-    return { strokes: strokes, letterOf: letterOf, k: k, tol: Math.max(2.2, k * 2.6) };
+    return { flat: strokes, letterOf: letterOf, total: total };
   }
-  function icingWidth() { return Math.max(1.4, word.k * 1.25); }
+  // Put the flat word onto the base: centred in its writing box, flattened (squash)
+  // to match a top seen from the side, and bent a little to follow the oval (bend).
+  function mapWord(w) {
+    var box = base.writing, sq = box.squash || 1;
+    var k = Math.min(box.h / 10, box.w / Math.max(w.total, 1));
+    w.k = k;
+    w.mapped = w.flat.map(function (pts) {
+      return pts.map(function (p) {
+        var dx = (p.x - PAD - w.total / 2) * k, t = dx / (box.w / 2);
+        return { x: box.x + dx, y: box.y + (p.y - PAD - 5) * k * sq - (box.bend || 0) * t * t };
+      });
+    });
+  }
   function polyPts(pts, upto) {
     var n = upto === undefined ? pts.length : Math.max(1, Math.min(pts.length, upto));
     var out = [];
     for (var i = 0; i < n; i++) out.push(pts[i].x.toFixed(2) + "," + pts[i].y.toFixed(2));
     return out.join(" ");
   }
-  function renderWord() {
-    if (!word) { writingEl.innerHTML = ""; plate.classList.remove("is-writing"); return; }
-    var c = ICING[word.color] || ICING.white, w = icingWidth(), h = "";
-    function icing(pts, upto) {
-      var p = polyPts(pts, upto);
-      return '<polyline points="' + p + '" fill="none" stroke="' + c.edge + '" stroke-width="' + (w * 1.45).toFixed(2) + '" stroke-linecap="round" stroke-linejoin="round"/>' +
-        '<polyline points="' + p + '" fill="none" stroke="' + c.fill + '" stroke-width="' + w.toFixed(2) + '" stroke-linecap="round" stroke-linejoin="round"/>';
-    }
-    word.strokes.forEach(function (pts, i) {
-      if (i < word.done) { h += icing(pts); return; }
-      if (!tracing) return;
-      var now = i === word.done;
-      var dot = (word.k * (now ? 1.05 : 0.7)).toFixed(2), gap = (word.k * 1.6).toFixed(2);
-      h += '<polyline points="' + polyPts(pts) + '" fill="none" stroke="' + (now ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.6)") +
-        '" stroke-width="' + (word.k * (now ? 1.7 : 1.2)).toFixed(2) + '" stroke-linecap="round" stroke-dasharray="0.01 ' + gap + '"/>';
-      h += '<polyline points="' + polyPts(pts) + '" fill="none" stroke="' + (now ? "#14213d" : "rgba(20,33,61,0.55)") +
-        '" stroke-width="' + dot + '" stroke-linecap="round" stroke-dasharray="0.01 ' + gap + '"/>';
-      if (now) {
-        if (word.idx > 0) h += icing(pts, word.idx);
-        var at = pts[Math.min(word.idx, pts.length - 1)];
-        h += '<circle class="trace-start" cx="' + at.x.toFixed(2) + '" cy="' + at.y.toFixed(2) + '" r="' + Math.max(1.6, word.k * 1.3).toFixed(2) + '" fill="#2a9d5a" stroke="#ffffff" stroke-width="' + Math.max(0.5, word.k * 0.35).toFixed(2) + '"/>';
-      }
-    });
-    writingEl.innerHTML = h;
-    plate.classList.toggle("is-writing", tracing);
+  function icingSvg(c, pts, w, upto) {
+    var p = polyPts(pts, upto);
+    return '<polyline points="' + p + '" fill="none" stroke="' + c.edge + '" stroke-width="' + (w * 1.45).toFixed(2) + '" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<polyline points="' + p + '" fill="none" stroke="' + c.fill + '" stroke-width="' + w.toFixed(2) + '" stroke-linecap="round" stroke-linejoin="round"/>';
   }
+  function icingWidth(w) { return Math.max(1.2, w.k * LINE); }
+  // The name on the cake (or gingerbread person).
+  function renderWord() {
+    if (!word) { writingEl.innerHTML = ""; return; }
+    var c = ICING[word.color] || ICING.white, h = "";
+    word.mapped.forEach(function (pts) { h += icingSvg(c, pts, icingWidth(word)); });
+    writingEl.innerHTML = h;
+  }
+
+  /* The big tracing window. */
   function openWrite(opener) {
     if (!base || !base.writing) return;
     var list = $("write-colors");
@@ -980,165 +976,210 @@
     var text = cleanWord($("write-text").value);
     if (!text) { $("write-status").textContent = "Type a name or word first (letters A to Z)."; $("write-text").focus(); return; }
     var on = $("write-colors").querySelector('[aria-pressed="true"]');
-    var color = on ? on.dataset.color : "white";
-    stopPiping();
-    history.push({ type: "word", prev: word });
-    var lay = layoutWord(text);
-    word = { text: text, color: color, strokes: lay.strokes, letterOf: lay.letterOf, k: lay.k, tol: lay.tol, done: 0, idx: 0 };
-    tracing = true;
-    selected = null;
-    moving = null;
+    var lay = layoutFlat(text);
+    draft = { text: text, color: on ? on.dataset.color : "white", flat: lay.flat, letterOf: lay.letterOf, total: lay.total, done: 0, idx: 0 };
+    // Room above the letters for the piping bag.
+    traceSvg.setAttribute("viewBox", "0 -6 " + (lay.total + PAD * 2).toFixed(1) + " " + (10 + PAD * 2 + 6));
+    $("trace-title").textContent = "Trace " + text;
+    $("btn-trace-put").querySelector("span").textContent = "Put it on the " + base.name;
     hidePanel(true);
-    renderWord();
-    refresh();
-    if (settings.scanning) { scan.idx = 0; paintScan(); restartScanTimer(); }
-    tell("Trace " + text.split("").join(" ") + " with your finger. Start at the green dot. Or press Pipe it for me.",
+    showPanel("panel-trace", $("btn-write"));
+    renderDraft();
+    tell("Trace " + text.split("").join(" ") + " with your finger. Start at the green dot." +
+      (settings.scanning ? " Press your switch to pipe each line." : " Or press Pipe it for me."),
       "Trace the dots to write " + text + "!");
-    plate.focus();
   }
   $("btn-write-go").addEventListener("click", startWriting);
   $("write-text").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); startWriting(); } });
 
+  function draftDone() { return draft && draft.done >= draft.flat.length; }
+  function renderDraft() {
+    if (!draft) return;
+    var c = ICING[draft.color] || ICING.white, h = "";
+    // A line along the bottom, like writing on a line.
+    h += '<line x1="1" y1="' + (PAD + 10) + '" x2="' + (draft.total + PAD * 2 - 1) + '" y2="' + (PAD + 10) + '" stroke="rgba(20,33,61,0.18)" stroke-width="0.25" stroke-linecap="round"/>';
+    draft.flat.forEach(function (pts, i) {
+      if (i < draft.done) { h += icingSvg(c, pts, LINE); return; }
+      var now = i === draft.done;
+      h += '<polyline points="' + polyPts(pts) + '" fill="none" stroke="' + (now ? "#14213d" : "rgba(20,33,61,0.35)") +
+        '" stroke-width="' + (now ? 0.75 : 0.55) + '" stroke-linecap="round" stroke-dasharray="0.01 1.5"/>';
+      if (now) {
+        if (draft.idx > 0) h += icingSvg(c, pts, LINE, draft.idx);
+        var at = pts[Math.min(draft.idx, pts.length - 1)];
+        // An arrow pointing the way to go.
+        var nx = pts[Math.min(draft.idx + 3, pts.length - 1)], ang = Math.atan2(nx.y - at.y, nx.x - at.x) * 180 / Math.PI;
+        if (draft.idx < pts.length - 1) h += '<path d="M1.7 0 L4.2 0 M3.1 -1 L4.3 0 L3.1 1" fill="none" stroke="#2a9d5a" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(' + at.x.toFixed(2) + " " + at.y.toFixed(2) + ") rotate(" + ang.toFixed(1) + ')"/>';
+        h += '<circle class="trace-start" cx="' + at.x.toFixed(2) + '" cy="' + at.y.toFixed(2) + '" r="1.2" fill="#2a9d5a" stroke="#ffffff" stroke-width="0.35"/>';
+      }
+    });
+    // The piping bag: its tip is where the icing comes out (the finger, or the
+    // end of the icing while "Pipe it for me" runs). It leans up and to the right,
+    // so it does not hide the letters.
+    if (!draftDone()) {
+      var cur = draft.flat[draft.done], tip = pen || cur[Math.max(0, Math.min(draft.idx, cur.length - 1))];
+      h += bagSvg(tip, c);
+    }
+    traceSvg.innerHTML = h;
+    var done = draftDone();
+    $("btn-trace-put").disabled = !done;
+    $("btn-trace-auto").hidden = done;
+    $("btn-trace-all").hidden = done;
+  }
+  var pen = null; // where the finger is on the board, while it is down
+  function bagSvg(tip, c) {
+    return '<g class="piping-bag" transform="translate(' + tip.x.toFixed(2) + " " + tip.y.toFixed(2) + ') rotate(32) scale(0.8)" pointer-events="none">' +
+      // the icing inside, then the see-through bag, the twist at the top and the metal tip
+      '<path d="M-0.5 -1.4 L-2.15 -6 Q0 -7 2.15 -6 L0.5 -1.4 Z" fill="' + c.fill + '" stroke="' + c.edge + '" stroke-width="0.15"/>' +
+      '<path d="M-0.55 -1.3 L-3.1 -8.2 Q0 -9.6 3.1 -8.2 L0.55 -1.3 Z" fill="rgba(255,255,255,0.45)" stroke="#5b6b8c" stroke-width="0.22" stroke-linejoin="round"/>' +
+      '<path d="M-1.4 -9.1 Q0 -8.4 1.4 -9.1 L0.9 -10.4 Q0 -10 -0.9 -10.4 Z" fill="#e9eef8" stroke="#5b6b8c" stroke-width="0.2"/>' +
+      '<path d="M-0.6 -1.5 L0.6 -1.5 L0.15 0 L-0.15 0 Z" fill="#c9d1dc" stroke="#6c7686" stroke-width="0.12"/>' +
+      "</g>";
+  }
   function lineDoneSay() {
-    if (word.done >= word.strokes.length) return;
-    var a = word.letterOf[word.done - 1], b = word.letterOf[word.done];
-    if (a !== b) tell("Now " + word.text.charAt(b) + ".", "Now " + word.text.charAt(b) + "!");
+    var a = draft.letterOf[draft.done - 1], b = draft.letterOf[draft.done];
+    if (a !== b) tell("Now " + draft.text.charAt(b) + ".", "Now " + draft.text.charAt(b) + "!");
   }
   function completeLine() {
-    word.done += 1;
-    word.idx = 0;
+    draft.done += 1;
+    draft.idx = 0;
     playSound("plop");
-    if (word.done >= word.strokes.length) { endWriting(true); return; }
-    renderWord();
-    lineDoneSay();
-  }
-  function endWriting(complete) {
-    stopPiping();
-    tracing = false;
-    if (word && word.done === 0) {
-      // Nothing piped yet: take the word off, and its Undo step with it.
-      if (history.length && history[history.length - 1].type === "word") word = history.pop().prev;
-      else word = null;
-    }
-    renderWord();
-    refresh();
-    if (settings.scanning) { scan.idx = 0; paintScan(); restartScanTimer(); }
-    if (complete) {
+    renderDraft();
+    if (draftDone()) {
       playSound("ding");
-      tell("You wrote " + word.text.split("").join(" ") + "! " + word.text + "!", "You wrote " + word.text + "!");
-      burst();
-    }
+      tell("You wrote " + draft.text.split("").join(" ") + "! Now put it on the " + base.name + ".", "You wrote " + draft.text + "!");
+      setTimeout(function () { if (openPanel && openPanel.id === "panel-trace") $("btn-trace-put").focus(); }, 50);
+    } else lineDoneSay();
   }
-  // A little sparkle of confetti when the name is done (not with movement effects off).
-  function burst() {
-    if (!settings.animation) return;
-    party(true);
-    setTimeout(function () { if (!finished) party(false); }, 1600);
-  }
-  // Trace: the finger moves the icing along the line when it is close to the next dots.
+  // Trace: the icing follows the finger when it is close to the next dots.
+  var TOL = 2.4;
   function traceAt(x, y) {
-    if (!tracing || piping) return;
-    var pts = word.strokes[word.done], moved = true, before = word.idx;
-    while (moved && word.idx < pts.length) {
+    if (!draft || draftDone() || piping) return;
+    var pts = draft.flat[draft.done], moved = true, before = draft.idx;
+    while (moved && draft.idx < pts.length) {
       moved = false;
-      for (var j = Math.min(pts.length - 1, word.idx + 6); j >= word.idx; j--) {
-        if (Math.hypot(pts[j].x - x, pts[j].y - y) < word.tol) { word.idx = j + 1; moved = true; break; }
+      for (var j = Math.min(pts.length - 1, draft.idx + 6); j >= draft.idx; j--) {
+        if (Math.hypot(pts[j].x - x, pts[j].y - y) < TOL) { draft.idx = j + 1; moved = true; break; }
       }
     }
-    if (word.idx >= pts.length) {
-      // Lift the finger before the next line, so a line is not traced by accident
-      // while the finger is still on the one before.
+    if (draft.idx >= pts.length) {
+      // Lift the finger before the next line, so it is not traced by accident.
       traceDown = null;
-      plate.skipClick = Date.now();
+      pen = null;
       completeLine();
       return;
     }
-    if (word.idx !== before) renderWord();
+    if (draft.idx !== before) renderDraft();
   }
   var traceDown = null;
-  function tracePoint(e) {
-    var r = plate.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 };
+  function boardPoint(e) {
+    var m = traceSvg.getScreenCTM();
+    if (!m) return { x: -99, y: -99 };
+    var pt = traceSvg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var q = pt.matrixTransform(m.inverse());
+    return { x: q.x, y: q.y };
   }
-  writingEl.addEventListener("pointerdown", function (e) {
-    if (!tracing) return;
+  traceSvg.addEventListener("pointerdown", function (e) {
+    if (!draft) return;
     e.preventDefault();
-    e.stopPropagation();
     ensureAudio();
     traceDown = e.pointerId;
-    try { writingEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    var p = tracePoint(e);
+    try { traceSvg.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    var p = boardPoint(e);
+    pen = p;
     traceAt(p.x, p.y);
+    if (traceDown === e.pointerId) renderDraft();
   });
-  writingEl.addEventListener("pointermove", function (e) {
+  traceSvg.addEventListener("pointermove", function (e) {
     if (traceDown !== e.pointerId) return;
     e.preventDefault();
-    e.stopPropagation();
     // Use every point the finger passed, so fast tracing still counts.
     var list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     if (!list.length) list = [e];
-    for (var i = 0; i < list.length && traceDown === e.pointerId; i++) { var p = tracePoint(list[i]); traceAt(p.x, p.y); }
+    var p;
+    for (var i = 0; i < list.length && traceDown === e.pointerId; i++) { p = boardPoint(list[i]); traceAt(p.x, p.y); }
+    if (traceDown === e.pointerId && p) { pen = p; renderDraft(); }
   });
-  function traceUp(e) {
-    if (traceDown !== e.pointerId) return;
-    e.stopPropagation();
-    traceDown = null;
-    plate.skipClick = Date.now();
-  }
-  writingEl.addEventListener("pointerup", traceUp);
-  writingEl.addEventListener("pointercancel", traceUp);
-  writingEl.addEventListener("click", function (e) { if (tracing) { e.stopPropagation(); e.preventDefault(); } });
+  function traceUp(e) { if (traceDown === e.pointerId) traceDown = null; pen = null; renderDraft(); }
+  traceSvg.addEventListener("pointerup", traceUp);
+  traceSvg.addEventListener("pointercancel", traceUp);
 
   // "Pipe it for me": the icing runs along one line (or all that are left).
   function stopPiping() { if (piping) { cancelAnimationFrame(piping); piping = 0; } }
   function pipe(all) {
-    if (!tracing || piping) return;
+    if (!draft || draftDone() || piping) return;
     ensureAudio();
-    var pts = word.strokes[word.done], from = word.idx, t0 = performance.now();
-    var dur = settings.animation ? Math.max(350, pts.length * 22) : 0;
+    var pts = draft.flat[draft.done], from = draft.idx, t0 = performance.now();
+    var dur = settings.animation ? Math.max(350, pts.length * 20) : 0;
     function step(now) {
       var f = dur ? Math.min(1, (now - t0) / dur) : 1;
-      word.idx = Math.max(from, Math.round(from + (pts.length - from) * f));
+      draft.idx = Math.max(from, Math.round(from + (pts.length - from) * f));
       piping = 0;
       if (f >= 1) {
         completeLine();
-        if (all && tracing) pipe(true);
+        if (all && !draftDone()) pipe(true);
         return;
       }
-      renderWord();
+      renderDraft();
       piping = requestAnimationFrame(step);
     }
     piping = requestAnimationFrame(step);
   }
-  function traceAct(act) {
-    if (act === "auto") pipe(false);
-    else if (act === "all") pipe(true);
-    else if (act === "stop") endWriting(false);
+  function putOn() {
+    if (!draftDone()) return;
+    stopPiping();
+    history.push({ type: "word", prev: word });
+    mapWord(draft);
+    word = draft;
+    draft = null;
+    hidePanel(true);
+    renderWord();
+    refresh();
+    playSound("spread");
+    tell(cap(word.text) + " is on the " + base.name + "!", word.text + " is on the " + base.name + "!");
+    if (settings.animation) { party(true); setTimeout(function () { if (!finished) party(false); }, 1600); }
+    if (settings.scanning) { scan.idx = 0; paintScan(); restartScanTimer(); }
+    else if ($("btn-write")) $("btn-write").focus();
   }
-  Array.prototype.forEach.call($("trace-tools").querySelectorAll("[data-trace]"), function (b) {
-    b.addEventListener("click", function () { if (!settings.scanning) traceAct(b.dataset.trace); });
-  });
-  // Keyboard: on the cake, Enter or Space pipes the next line.
-  plate.addEventListener("keydown", function (e) {
-    if (!tracing || settings.scanning) return;
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); pipe(false); }
+  function startOver() {
+    if (!draft) return;
+    stopPiping();
+    draft.done = 0;
+    draft.idx = 0;
+    renderDraft();
+    tell("Start again at the green dot.");
+  }
+  $("btn-trace-auto").addEventListener("click", function () { pipe(false); });
+  $("btn-trace-all").addEventListener("click", function () { pipe(true); });
+  $("btn-trace-again").addEventListener("click", startOver);
+  $("btn-trace-put").addEventListener("click", putOn);
+  // Switch scanning, or Space and Enter on the board: one press pipes the next
+  // line; when the name is done, a press puts it on.
+  document.addEventListener("keydown", function (e) {
+    if (!openPanel || openPanel.id !== "panel-trace") return;
+    if (e.key !== " " && e.key !== "Enter" && e.key !== "Spacebar") return;
+    var onButton = e.target.closest && e.target.closest("button");
+    if (onButton && !settings.scanning) return; // the button does its own thing
+    e.preventDefault();
+    if (e.repeat) return;
+    if (draftDone()) putOn(); else pipe(false);
   });
   function clearWord() {
     stopPiping();
     word = null;
-    tracing = false;
+    draft = null;
     renderWord();
   }
-  // For the printout: the piped lines, drawn on the picture.
+  // For the printout: the name, drawn on the picture.
   function drawWord(x, S) {
-    if (!word || !word.done) return;
+    if (!word) return;
     var c = ICING[word.color] || ICING.white;
     x.lineCap = "round";
     x.lineJoin = "round";
     [[c.edge, 1.45], [c.fill, 1]].forEach(function (layer) {
       x.strokeStyle = layer[0];
-      x.lineWidth = icingWidth() * layer[1] / 100 * S;
-      word.strokes.slice(0, word.done).forEach(function (pts) {
+      x.lineWidth = icingWidth(word) * layer[1] / 100 * S;
+      word.mapped.forEach(function (pts) {
         x.beginPath();
         pts.forEach(function (p, i) { if (i) x.lineTo(p.x / 100 * S, p.y / 100 * S); else x.moveTo(p.x / 100 * S, p.y / 100 * S); });
         x.stroke();
@@ -1306,7 +1347,6 @@
 
   function finish() {
     if (finished) return;
-    if (tracing) endWriting(false);
     finished = true;
     selected = null;
     moving = null;
@@ -1623,7 +1663,6 @@
   function scanItems() {
     if (screen === "pick") return Array.prototype.slice.call($("pick-row").children);
     if (moving) return Array.prototype.slice.call($("move-tools").children);
-    if (tracing) return Array.prototype.slice.call($("trace-tools").children).concat(history.length ? [$("btn-undo")] : []);
     var list = [];
     if (setup.mode === "recipe") list.push($("recipe-read"));
     list = list.concat(Array.prototype.slice.call(tray.children)); // includes "Add your own"
@@ -1700,13 +1739,6 @@
     }
     if (el.id === "btn-own") { stopScanTimer(); openOwn(el); return; }
     if (el.id === "btn-write") { stopScanTimer(); openWrite(el); return; }
-    if (el.dataset.trace) {
-      traceAct(el.dataset.trace);
-      if (!tracing) scan.idx = 0;
-      paintScan();
-      restartScanTimer();
-      return;
-    }
     if (el.id === "btn-move") { startMove(placed[placed.length - 1], "arrows"); scan.idx = 1; paintScan(); restartScanTimer(); return; }
     if (el.id === "btn-undo") { undo(); }
     else if (el.id === "btn-done") { finish(); return; }
@@ -1727,7 +1759,7 @@
     if (!settings.scanning || openPanel) return;
     // Touch still works as touch while scanning is on: "Add your own", the topping cards
     // (tap one, then tap the pizza) and the pizza once a topping is chosen. Elsewhere a tap is the switch.
-    if (e.target.closest && (e.target.closest("#btn-own, #btn-write, .card[data-id]") || (selected && e.target.closest("#plate")) || (tracing && e.target.closest("#plate-writing")))) return;
+    if (e.target.closest && (e.target.closest("#btn-own, #btn-write, .card[data-id]") || (selected && e.target.closest("#plate")))) return;
     e.preventDefault();
     scanSelect();
   });
