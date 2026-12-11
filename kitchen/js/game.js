@@ -865,7 +865,7 @@
   var draft = null;       // the name being traced in the big window (same shape)
   var piping = 0;         // animation frame while "Pipe it for me" runs
   var ICING = {
-    white: { name: "white", fill: "#ffffff", edge: "#b9b1a6" },
+    white: { name: "white", fill: "#ffffff", edge: "#968c80" },
     pink: { name: "pink", fill: "#ff7eb6", edge: "#b8436f" },
     blue: { name: "blue", fill: "#4aa8ff", edge: "#1d5fa8" },
     chocolate: { name: "chocolate", fill: "#6b3a1e", edge: "#3a1d0c" }

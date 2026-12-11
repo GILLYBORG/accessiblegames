@@ -158,7 +158,7 @@ window.GAME_CONFIG = {
         { id: "green-gumdrop", name: "green gumdrop", plural: "green gumdrops", picture: "images/gingerbread/green-gumdrop.png", spin: false },
         { id: "peppermint", name: "peppermint", plural: "peppermints", picture: "images/gingerbread/peppermint.png" },
         { id: "bow-tie", name: "bow tie", plural: "bow ties", picture: "images/gingerbread/bow-tie.png", size: 12, spin: false, area: { x: 50, y: 38, rx: 1, ry: 1 } },
-        { id: "heart", name: "heart", plural: "hearts", picture: "images/gingerbread/heart.png", size: 7 },
+        { id: "heart", name: "heart", plural: "hearts", picture: "images/cake/heart-candy.png", size: 8 },
         { id: "gb-chocolate-chip", name: "chocolate chip", plural: "chocolate chips", picture: "images/gingerbread/chocolate-chip.png", size: 6 }
       ]
     }
