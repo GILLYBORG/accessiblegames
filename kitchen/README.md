@@ -10,6 +10,11 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
 
 - Tap a topping, then tap where it goes on the pizza or cake (it stays chosen, so more
   taps add more), or drag it on. Sauce, cheese, frosting and sprinkles go on with one tap.
+- Write a name (cake and gingerbread person): type a name or word (letters A to Z, up to 12),
+  choose an icing colour, then trace the dotted letters with a finger, starting at the green dot,
+  to pipe the icing. "Pipe it for me" pipes one line (switch, keyboard, Enter on the cake),
+  "Pipe the rest" finishes it, Stop keeps what is piped. Undo takes the name off. It prints
+  with the picture. The name is kept in memory only (never saved or put in a link).
 - Toppings can be moved after they go on: drag one to a new spot (drag it off the edge to
   take it off), or tap it and then tap a new spot. The Move button gives arrow buttons,
   Next, Take off and Done for keyboard, screen reader and switch users (arrow keys work too).

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <!-- When you change css or js files, change the ?v= number so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261210g">
+<link rel="stylesheet" href="css/style.css?v=20261211w">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -45,6 +45,7 @@
             <button type="button" class="plate" id="plate">
               <img class="plate-base" id="plate-base" src="" alt="" draggable="false">
               <span class="plate-spreads" id="plate-spreads"></span>
+              <svg class="plate-writing" id="plate-writing" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"></svg>
               <span class="plate-toppings" id="plate-toppings"></span>
             </button>
           </div>
@@ -61,6 +62,11 @@
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <span>All done</span>
             </button>
+          </div>
+          <div class="move-tools trace-tools" id="trace-tools" role="group" aria-label="Write in icing" hidden>
+            <button type="button" class="btn btn-primary" data-trace="auto"><span>Pipe it for me</span></button>
+            <button type="button" class="btn" data-trace="all"><span>Pipe the rest</span></button>
+            <button type="button" class="btn" data-trace="stop"><span>Stop</span></button>
           </div>
           <div class="move-tools" id="move-tools" role="group" aria-label="Move a topping" hidden>
             <button type="button" class="btn" data-act="next"><span>Next</span></button>
@@ -129,6 +135,30 @@
         <span id="print-label">Print my pizza</span>
       </button>
       <button type="button" class="btn btn-big" id="btn-keep">Keep decorating</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-write" role="dialog" aria-modal="true" aria-labelledby="write-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="write-title" tabindex="-1">Write a name</h2>
+      <button type="button" class="btn" data-close>Cancel</button>
+    </div>
+    <div class="panel-body">
+      <p class="help-top">Type a name or a short word. It shows as dotted letters, and you trace them with your finger to pipe the icing. The name is never saved: it is gone when this page is refreshed.</p>
+      <div class="field">
+        <label for="write-text">Name or word (letters A to Z)</label>
+        <input type="text" id="write-text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      </div>
+      <fieldset class="own-bg">
+        <legend>Icing colour</legend>
+        <div class="seg" id="write-colors"></div>
+      </fieldset>
+      <p class="help" id="write-status" role="status"></p>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-write-go"><span>Start writing</span></button>
+      </div>
     </div>
   </div>
 </div>
@@ -355,7 +385,7 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="../sensory/js/pictures.js?v=20261203a"></script>
-<script src="js/config.js?v=20261211f"></script>
-<script src="js/game.js?v=20261211a"></script>
+<script src="js/config.js?v=20261211y"></script>
+<script src="js/game.js?v=20261211w"></script>
 </body>
 </html>
