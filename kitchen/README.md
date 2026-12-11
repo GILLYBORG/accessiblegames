@@ -16,6 +16,9 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
   pipes one line (also Space/Enter or a switch press), "Pipe the rest" finishes it, Start over.
   "Put it on" maps it onto the cake top at the cake's angle (config writing: squash, bend) or
   across the gingerbread person. Undo takes it off; it prints. Memory only, never saved.
+  Typed words go through a kind filter (js/word-filter.js, words stored backwards): a blocked
+  word gets "Let's pick a different word" and is never said back. Teacher setup can set the
+  word for students to trace (no typing); share link &word=.
 - Cake: decorations go on the top or the sides (candles only on top). One-tap and switch placement put them on the top.
 - Toppings can be moved after they go on: drag one to a new spot (drag it off the edge to
   take it off), or tap it and then tap a new spot. The Move button gives arrow buttons,

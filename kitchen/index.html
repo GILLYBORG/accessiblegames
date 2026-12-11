@@ -148,6 +148,7 @@
         <label for="write-text">Name or word (letters A to Z)</label>
         <input type="text" id="write-text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
       </div>
+      <p class="help" id="write-fixed" hidden>Your teacher chose this word.</p>
       <fieldset class="own-bg">
         <legend>Icing colour</legend>
         <div class="seg" id="write-colors"></div>
@@ -298,6 +299,16 @@
         <p class="help" id="place-desc">"By itself" takes the fewest taps. Switch scanning always works this way. Sauce, cheese, frosting and sprinkles always go on with one tap.</p>
       </section>
 
+      <section aria-labelledby="word-title">
+        <h3 id="word-title">Write a name (cake and gingerbread person)</h3>
+        <div class="field">
+          <label for="set-word">Word for students to trace (leave empty to let students type)</label>
+          <input type="text" id="set-word" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="word-help word-status">
+        </div>
+        <p class="help" id="word-help">Letters A to Z, up to 12. Students trace this word and can't type their own. It is kept on this device and goes in the share link, so use a word or first name only. Typed words always go through a kind filter.</p>
+        <p class="help" id="word-status" role="status"></p>
+      </section>
+
       <section aria-labelledby="problems-title">
         <h3 id="problems-title">Pizza problems for the board</h3>
         <p class="help">Math problems to show on the board while students build each pizza here: Make it, Missing part, Equal groups, and More or fewer. You can change the toppings and numbers.</p>
@@ -400,7 +411,8 @@
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="../sensory/js/pictures.js?v=20261203a"></script>
-<script src="js/config.js?v=20261211x"></script>
-<script src="js/game.js?v=20261211x"></script>
+<script src="js/word-filter.js?v=20261211a"></script>
+<script src="js/config.js?v=20261211y"></script>
+<script src="js/game.js?v=20261211y"></script>
 </body>
 </html>

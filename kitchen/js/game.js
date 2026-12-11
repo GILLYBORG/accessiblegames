@@ -120,9 +120,12 @@
       kinds: kinds >= 1 && kinds <= 3 ? Math.round(kinds) : 2,
       spreads: s.spreads !== false,
       bake: s.bake !== false,
-      place: s.place === "auto" ? "auto" : "tap"
+      place: s.place === "auto" ? "auto" : "tap",
+      // Write a name: a word the teacher chose (students trace it, no typing). "" = students type.
+      word: okWord(cleanWord(s.word))
     };
   }
+  function okWord(w) { return w && !(window.KitchenWordFilter && window.KitchenWordFilter.isBlocked(w)) ? w : ""; }
   var setup = cleanSetup(cfg.startSetup);
   try {
     var savedSetup = JSON.parse(localStorage.getItem(SETUP_KEY) || "null");
@@ -141,7 +144,8 @@
         kinds: q.get("kinds") || setup.kinds,
         spreads: q.get("spreads") !== "0",
         bake: q.get("bake") !== "0",
-        place: q.get("place") || setup.place
+        place: q.get("place") || setup.place,
+        word: q.get("word") || ""
       });
     }
     locked = q.get("lock") === "1";
@@ -1016,10 +1020,13 @@
       });
       list.appendChild(b);
     });
-    $("write-text").value = word ? word.text : "";
+    var fixed = setup.word;
+    $("write-text").value = fixed || (word ? word.text : "");
+    $("write-text").readOnly = !!fixed;
+    $("write-fixed").hidden = !fixed;
     $("write-status").textContent = "";
     showPanel("panel-write", opener);
-    setTimeout(function () { $("write-text").focus(); }, 60);
+    setTimeout(function () { (fixed ? $("btn-write-go") : $("write-text")).focus(); }, 60);
   }
   // The key press or switch press that opens the window must not also pipe the
   // first line, so presses are ignored for a moment after it opens.
@@ -1027,6 +1034,15 @@
   function startWriting() {
     var text = cleanWord($("write-text").value);
     if (!text) { $("write-status").textContent = "Type a name or word first (letters A to Z)."; $("write-text").focus(); return; }
+    // A kind filter: never says the word back.
+    if (!okWord(text)) {
+      $("write-text").value = "";
+      $("write-status").textContent = "Let's pick a different word.";
+      tell("Let's pick a different word.");
+      playSound("nope");
+      $("write-text").focus();
+      return;
+    }
     var on = $("write-colors").querySelector('[aria-pressed="true"]');
     var lay = layoutFlat(text);
     draft = { text: text, color: on ? on.dataset.color : "white", flat: lay.flat, letterOf: lay.letterOf, total: lay.total, done: 0, idx: 0,
@@ -2489,6 +2505,7 @@
       "&spreads=" + (setup.spreads ? 1 : 0) +
       "&bake=" + (setup.bake ? 1 : 0) +
       "&place=" + setup.place +
+      (setup.word ? "&word=" + encodeURIComponent(setup.word) : "") +
       ($("set-lock").checked ? "&lock=1" : "");
   }
   function setupChanged() {
@@ -2513,6 +2530,8 @@
       spreads.checked = setup.spreads;
       $("set-bake").checked = setup.bake;
       place.value = setup.place;
+      $("set-word").value = setup.word;
+      $("word-status").textContent = "";
       $("recipe-setup").hidden = setup.mode !== "recipe";
       $("share-link").value = shareUrl();
     }
@@ -2524,6 +2543,14 @@
     $("set-bake").addEventListener("change", function () { setup.bake = $("set-bake").checked; setupChanged(); });
     place.addEventListener("change", function () { setup.place = place.value; selected = null; setupChanged(); });
     $("set-lock").addEventListener("change", function () { $("share-link").value = shareUrl(); });
+    $("set-word").addEventListener("change", function () {
+      var w = cleanWord($("set-word").value);
+      if (w && !okWord(w)) { $("word-status").textContent = "That word can't be used. Please pick a different word."; $("set-word").value = ""; w = ""; }
+      else $("word-status").textContent = w ? "Students will trace " + w + "." : "";
+      setup.word = w;
+      $("set-word").value = w;
+      setupChanged();
+    });
     $("btn-copy-link").addEventListener("click", function () {
       var link = $("share-link");
       var done = function () { $("copied").textContent = "Link copied."; };
