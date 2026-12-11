@@ -861,3 +861,16 @@ h1 {
   .play { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
   .tray { grid-auto-rows: 80px; }
 }
+
+/* Write a name in icing: dotted letters to trace on the cake or gingerbread person. */
+.plate-writing { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; overflow: visible; }
+.plate.is-writing .plate-writing { z-index: 30; pointer-events: auto; touch-action: none; cursor: crosshair; }
+.plate.is-writing .plate-toppings { opacity: 0.55; }
+.trace-start { animation: trace-pulse 1.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes trace-pulse { 50% { transform: scale(1.35); } }
+.no-motion .trace-start { animation: none; }
+.card-write .card-pic svg { width: 70%; max-width: 90px; height: auto; }
+#write-text { font-size: 1.6rem; letter-spacing: 0.08em; text-transform: uppercase; }
+#write-colors .btn { gap: 8px; }
+#write-colors .btn[aria-pressed="true"] { outline: 4px solid #1d4ed8; outline-offset: 2px; }
+.swatch { display: inline-block; width: 24px; height: 24px; border-radius: 50%; border: 3px solid; }
