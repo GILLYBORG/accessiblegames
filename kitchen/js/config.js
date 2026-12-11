@@ -7,7 +7,7 @@
  *
  * PICTURES (PNGs with a see-through background). To use your own pictures, save
  * them over the placeholder files with the SAME names, or change the paths below.
- *   base      - 1000 x 1000. The plain pizza crust, cake or gingerbread man, in the middle of the picture.
+ *   base      - 1000 x 1000. The plain pizza crust, cake or gingerbread person, in the middle of the picture.
  *   spreads   - 1000 x 1000, drawn exactly where they sit on the base (same size and
  *               position as the base picture), so they line up when placed on top.
  *               Sauce, cheese, frosting, sprinkles, icing.
@@ -17,7 +17,7 @@
  * For each base:
  *   area   - where toppings can go, in percent of the base picture: x and y are
  *            the middle, rx and ry how far out from the middle (a circle or oval).
- *            For a shape that is not round (the gingerbread man), give a list of
+ *            For a shape that is not round (the gingerbread person), give a list of
  *            ovals: [{ x, y, rx, ry }, ...]. Toppings can go inside any of them.
  *   size   - (on a topping) how wide it is on the base, in percent of the base
  *            picture. Optional; "toppingSize" is used when it is missing.
@@ -99,8 +99,8 @@ window.GAME_CONFIG = {
     },
     {
       id: "gingerbread",
-      name: "gingerbread man",
-      plural: "gingerbread men",
+      name: "gingerbread person",
+      plural: "gingerbread people",
       picture: "images/gingerbread/gingerbread-base.png",
       // The cookie is not round, so "area" is a list of ovals: head, body, arms, legs.
       // Decorations can go anywhere inside any of them.
@@ -181,7 +181,7 @@ window.GAME_CONFIG = {
   // The most toppings on one pizza or cake.
   maxToppings: 60,
 
-  // What the computer voice says. {base} is pizza, cake or gingerbread man, {item} a topping or spread,
+  // What the computer voice says. {base} is pizza, cake or gingerbread person, {item} a topping or spread,
   // {count} a number, {things} the topping name to match the number ("3 mushrooms").
   phrases: {
     choose: "What do you want to make?",
