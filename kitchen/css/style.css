@@ -869,7 +869,7 @@ h1 {
 .panel-trace { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .trace-wrap { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px 12px;
   background: #fff7ec; background-image: radial-gradient(rgba(20,33,61,0.06) 1px, transparent 1px); background-size: 22px 22px; }
-.trace-board { width: 100%; height: 100%; touch-action: none; cursor: crosshair; overflow: visible; }
+.trace-board { width: 100%; height: 100%; touch-action: none; cursor: none; overflow: visible; } /* the game draws its own big pointer */
 .trace-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 10px; border-top: 2px solid var(--tile-edge, #ccc); }
 .trace-actions .btn { min-height: 60px; font-size: 1.1rem; }
 .trace-actions .btn:disabled { opacity: 0.45; }
