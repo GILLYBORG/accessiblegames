@@ -1,6 +1,6 @@
 {
-  "name": "Pizza and Cake Kitchen",
-  "short_name": "Pizza and Cake Kitchen",
+  "name": "Kitchen Math",
+  "short_name": "Kitchen Math",
   "description": "Make a pizza or decorate a cake.",
   "start_url": "./",
   "scope": "./",

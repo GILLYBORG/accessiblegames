@@ -1,5 +1,5 @@
 /* Pizza Problems: slideshows of pizza math problems for the board. Students build
-   each pizza in Pizza Kitchen on their iPads, then answer.
+   each pizza in Kitchen Math on their iPads, then answer.
 
    Four kinds of problems (each a set of 1 to 10, 5 to start):
      make     Make it:       "Put 3 pepperoni and 2 mushrooms on your pizza. How many toppings in all?"
