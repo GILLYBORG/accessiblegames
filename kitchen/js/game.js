@@ -708,7 +708,14 @@
     return dx * dx + dy * dy <= 1;
   }
   // Where a topping may go: its own area if it must stay there (candles on top), or the whole base.
-  function areasFor(item) { return item && item.keepIn && item.areas ? item.areas : base.areas; }
+  // A topping placed by hand may hang over the edge a little (config "overhang", in
+  // percent of the picture), so it can sit on the rim and show past the border.
+  function areasFor(item) {
+    var list = item && item.keepIn && item.areas ? item.areas : base.areas;
+    var o = (Number(base.overhang) || 0) * (item && item.keepIn ? 0.5 : 1);
+    if (!o) return list;
+    return list.map(function (a) { return { x: a.x, y: a.y, rx: a.rx + o, ry: a.ry + o, rect: a.rect }; });
+  }
   function inArea(x, y, item) {
     return areasFor(item).some(function (a) { return inOval(a, x, y); });
   }
@@ -720,8 +727,8 @@
       var dx = (x - a.x) / a.rx, dy = (y - a.y) / a.ry;
       var d = Math.sqrt(dx * dx + dy * dy) || 1;
       var p = a.rect ?
-        { x: a.x + Math.max(-0.97, Math.min(0.97, dx)) * a.rx, y: a.y + Math.max(-0.97, Math.min(0.97, dy)) * a.ry } :
-        { x: a.x + dx / d * a.rx * 0.97, y: a.y + dy / d * a.ry * 0.97 };
+        { x: a.x + Math.max(-1, Math.min(1, dx)) * a.rx, y: a.y + Math.max(-1, Math.min(1, dy)) * a.ry } :
+        { x: a.x + dx / d * a.rx, y: a.y + dy / d * a.ry };
       var far = Math.hypot(p.x - x, p.y - y);
       if (far < bestD) { bestD = far; best = p; }
     });
@@ -815,6 +822,7 @@
       what = base.items[h.p.id].name;
     } else if (h.type === "move") {
       setSpot(h.p, h.x, h.y);
+      if (h.rot !== undefined) setRot(h.p, h.rot);
       playSound("undo");
       refresh();
       tell("Moved the " + base.items[h.p.id].name + " back.");
@@ -1530,14 +1538,23 @@
     if (!quiet) tell("Done moving.");
   }
   // Move a topping and remember where it was for Undo (arrow presses in a row are one step).
-  function moveTo(p, x, y, run) {
+  function noteMove(p, run) {
     var last = history[history.length - 1];
     if (!(run && last && last.type === "move" && last.p === p && last.run === run)) {
-      history.push({ type: "move", p: p, x: p.x, y: p.y, run: run || 0 });
+      history.push({ type: "move", p: p, x: p.x, y: p.y, rot: p.rot, run: run || 0 });
     }
+  }
+  function moveTo(p, x, y, run) {
+    noteMove(p, run);
     var c = clampToArea(x, y, base.items[p.id]);
     setSpot(p, c.x, c.y);
   }
+  // Turn a topping (degrees, -180 to 180). The printout draws it turned too.
+  function setRot(p, r) {
+    p.rot = Math.round((((r % 360) + 540) % 360) - 180);
+    p.el.style.setProperty("--rot", p.rot + "deg");
+  }
+  var TURN = 15; // degrees per Turn press
   function takeOff(p) {
     var i = placed.indexOf(p);
     if (i < 0) return;
@@ -1560,6 +1577,13 @@
     if (act === "next") {
       var i = placed.indexOf(p);
       startMove(placed[(i + 1) % placed.length], "arrows");
+      return;
+    }
+    if (act === "rotl" || act === "rotr") {
+      noteMove(p, moveRun);
+      setRot(p, p.rot + (act === "rotl" ? -TURN : TURN));
+      playSound("pick");
+      announce(act === "rotl" ? "Turned left." : "Turned right.");
       return;
     }
     var dx = act === "left" ? -STEP : act === "right" ? STEP : 0;
@@ -1602,58 +1626,96 @@
   });
   document.addEventListener("keydown", function (e) {
     if (!moving || openPanel) return;
-    var map = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+    var map = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", "[": "rotl", "]": "rotr" };
     if (map[e.key]) { e.preventDefault(); moveAct(map[e.key]); }
     else if (e.key === "Escape") { endMove(); }
   });
 
-  /* Drag a topping that is on the pizza or cake. Off the edge takes it off. */
+  /* Drag a topping that is on the pizza or cake. Off the edge takes it off.
+     A second finger turns it: twist the two fingers like turning a dial. */
   var pdrag = null;
+  function liftTopping(d) {
+    if (d.moved) return;
+    d.moved = true;
+    if (moving && moving !== d.p) endMove(true);
+    d.p.el.classList.add("is-dragging");
+    toppingsEl.appendChild(d.p.el); // on top while moving, and after
+    placed.splice(placed.indexOf(d.p), 1);
+    placed.push(d.p);
+    playSound("pick");
+  }
+  function twistAngle(d) { return Math.atan2(d.twist.y - d.cy, d.twist.x - d.cx) * 180 / Math.PI; }
   plate.addEventListener("pointerdown", function (e) {
+    if (pdrag && e.pointerId !== pdrag.pid && !pdrag.twist && !settings.scanning) {
+      // the second finger: start turning
+      e.preventDefault();
+      pdrag.twist = { pid: e.pointerId, x: e.clientX, y: e.clientY };
+      pdrag.a0 = twistAngle(pdrag);
+      pdrag.rot0 = pdrag.p.rot;
+      try { plate.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      liftTopping(pdrag);
+      return;
+    }
     if (settings.scanning || !base || selected || pdrag || baking || finished) return;
     if (e.button !== undefined && e.button !== 0) return;
     var p = toppingAt(e.clientX, e.clientY);
     if (!p) return;
     ensureAudio();
-    pdrag = { p: p, pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, fromX: p.x, fromY: p.y };
+    pdrag = { p: p, pid: e.pointerId, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, moved: false, fromX: p.x, fromY: p.y, fromRot: p.rot, twist: null };
     try { plate.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   });
   plate.addEventListener("pointermove", function (e) {
-    if (!pdrag || e.pointerId !== pdrag.pid) return;
-    if (!pdrag.moved) {
-      if (Math.abs(e.clientX - pdrag.x0) < 8 && Math.abs(e.clientY - pdrag.y0) < 8) return;
-      pdrag.moved = true;
-      if (moving && moving !== pdrag.p) endMove(true);
-      pdrag.p.el.classList.add("is-dragging");
-      toppingsEl.appendChild(pdrag.p.el); // on top while moving, and after
-      placed.splice(placed.indexOf(pdrag.p), 1);
-      placed.push(pdrag.p);
-      playSound("pick");
+    if (!pdrag) return;
+    var d = pdrag;
+    if (d.twist && e.pointerId === d.twist.pid) {
+      e.preventDefault();
+      d.twist.x = e.clientX; d.twist.y = e.clientY;
+      setRot(d.p, d.rot0 + twistAngle(d) - d.a0);
+      return;
+    }
+    if (e.pointerId !== d.pid) return;
+    if (!d.moved) {
+      if (Math.abs(e.clientX - d.x0) < 8 && Math.abs(e.clientY - d.y0) < 8) return;
+      liftTopping(d);
     }
     e.preventDefault();
+    d.cx = e.clientX; d.cy = e.clientY;
     var r = plate.getBoundingClientRect();
-    pdrag.p.el.style.left = ((e.clientX - r.left) / r.width * 100) + "%";
-    pdrag.p.el.style.top = ((e.clientY - r.top) / r.height * 100) + "%";
+    d.p.el.style.left = ((e.clientX - r.left) / r.width * 100) + "%";
+    d.p.el.style.top = ((e.clientY - r.top) / r.height * 100) + "%";
+    if (d.twist) setRot(d.p, d.rot0 + twistAngle(d) - d.a0);
     var off = !overPlate(e.clientX, e.clientY);
-    pdrag.p.el.classList.toggle("is-leaving", off);
+    d.p.el.classList.toggle("is-leaving", off);
   });
   function endPlateDrag(e, cancel) {
-    if (!pdrag || (e.pointerId !== undefined && e.pointerId !== pdrag.pid)) return;
+    if (!pdrag) return;
+    if (pdrag.twist && e.pointerId === pdrag.twist.pid) {
+      // the turning finger lifted: keep the turn, the other finger still drags
+      pdrag.twist = null;
+      if (cancel) setRot(pdrag.p, pdrag.rot0);
+      return;
+    }
+    if (e.pointerId !== undefined && e.pointerId !== pdrag.pid) return;
     var d = pdrag;
     pdrag = null;
     d.p.el.classList.remove("is-dragging", "is-leaving");
     if (!d.moved) return; // a tap: the click handler picks it up
     plate.skipClick = Date.now();
-    if (cancel) { setSpot(d.p, d.fromX, d.fromY); return; }
-    if (!overPlate(e.clientX, e.clientY)) { setSpot(d.p, d.fromX, d.fromY); takeOff(d.p); return; }
+    var turned = d.p.rot;
+    if (cancel) { setSpot(d.p, d.fromX, d.fromY); setRot(d.p, d.fromRot); return; }
+    if (!overPlate(e.clientX, e.clientY)) { setSpot(d.p, d.fromX, d.fromY); setRot(d.p, d.fromRot); takeOff(d.p); return; }
     var r = plate.getBoundingClientRect();
     setSpot(d.p, d.fromX, d.fromY);
-    moveTo(d.p, (e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100);
+    setRot(d.p, d.fromRot);
+    // still near where it was picked up: the finger only turned it
+    var still = Math.hypot(d.cx - d.x0, d.cy - d.y0) < 8;
+    moveTo(d.p, still ? d.fromX : (e.clientX - r.left) / r.width * 100, still ? d.fromY : (e.clientY - r.top) / r.height * 100);
+    setRot(d.p, turned);
     if (moving === d.p) moving = null;
     moveRun += 1;
     playSound("plop");
     refresh();
-    announce("Moved the " + base.items[d.p.id].name + ".");
+    announce((turned !== d.fromRot ? "Turned" : "Moved") + " the " + base.items[d.p.id].name + ".");
   }
   plate.addEventListener("pointerup", function (e) { endPlateDrag(e, false); });
   plate.addEventListener("pointercancel", function (e) { endPlateDrag(e, true); });

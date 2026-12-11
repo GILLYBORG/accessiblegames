@@ -19,6 +19,8 @@
  *            the middle, rx and ry how far out from the middle (a circle or oval).
  *            For a shape that is not round (the gingerbread person), give a list of
  *            ovals: [{ x, y, rx, ry }, ...]. Toppings can go inside any of them.
+ *   overhang - (on a base) how far, in percent of the picture, a topping placed
+ *            by hand may sit past the area, so it can hang over the edge.
  *   size   - (on a topping) how wide it is on the base, in percent of the base
  *            picture. Optional; "toppingSize" is used when it is missing.
  *   area   - (on a topping, optional) where it goes when it goes on by itself
@@ -54,6 +56,7 @@ window.GAME_CONFIG = {
       name: "pizza",
       picture: "images/pizza/pizza-base.png",
       area: { x: 50, y: 50, rx: 36, ry: 36 },
+      overhang: 5,
       toppingSize: 14,
       // "Bake" at the end: the pizza slides into this oven (Teacher setup can turn it off).
       // opening: where the pizza goes in the oven picture, in percent: x and y are
@@ -93,6 +96,7 @@ window.GAME_CONFIG = {
       // When a topping goes on by itself (one-tap mode, switch), it goes on the top.
       autoArea: { x: 50.8, y: 19, rx: 34.5, ry: 7.5 },
       depth: true,
+      overhang: 3.5,
       toppingSize: 11,
       spreadCardsOnBase: true,
       // "Write a name": the box on the cake top where a name is written in icing,
@@ -132,6 +136,7 @@ window.GAME_CONFIG = {
         { x: 38.5, y: 81, rx: 6.5, ry: 9 },
         { x: 61.5, y: 81, rx: 6.5, ry: 9 }
       ],
+      overhang: 3,
       toppingSize: 8,
       // "Write a name" goes across the arms and tummy.
       writing: { x: 50, y: 47.5, w: 66, h: 8, color: "white" },
