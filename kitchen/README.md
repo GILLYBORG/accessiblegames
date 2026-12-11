@@ -19,7 +19,9 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
 - Cake: decorations go on the top or the sides (candles only on top). One-tap and switch placement put them on the top.
 - Toppings can be moved after they go on: drag one to a new spot (drag it off the edge to
   take it off), or tap it and then tap a new spot. The Move button gives arrow buttons,
-  Next, Take off and Done for keyboard, screen reader and switch users (arrow keys work too).
+  Turn left / Turn right, Next, Take off and Done for keyboard, screen reader and switch users
+  (arrow keys move, [ and ] turn). Twist two fingers on a topping to turn it.
+- Toppings placed by hand may hang over the edge a little (config `overhang`).
 - Add your own: a photo of a drawing (or any picture) becomes a new topping card. The white
   paper is removed. It stays in memory only and is gone after a refresh (privacy rule).
 - Print my pizza / Print my cake on the finish message prints the finished picture with a
