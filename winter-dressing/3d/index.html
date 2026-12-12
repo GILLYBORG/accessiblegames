@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Winter Dressing 3D</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Test page: dress a 3D toy-style child for the snow, in order. Choose skin, hair, standing, walker or wheelchair, and AFOs. For touch, keyboard, switch and screen reader users.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<!-- When you change css or js files, change the ?v= number so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261211a">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dressing 3D">
+<link rel="apple-touch-icon" href="../images/icon-180.png">
+<link rel="icon" href="../images/icon-192.png" type="image/png">
+</head>
+<body>
+<div class="app" id="app">
+  <!-- The game comes first in the page, so switches, Tab and screen readers reach
+       the clothes straight away. The toolbar is shown on top but comes after. -->
+  <main class="stage" id="stage">
+    <ol class="schedule" id="schedule" aria-label="Getting dressed, step by step"></ol>
+    <p class="prompt" id="prompt" aria-hidden="true"></p>
+    <div class="play" id="play">
+      <div class="closet" id="closet" role="group" aria-label="Clothes"></div>
+      <div class="child-area" id="child-area">
+        <div class="view-wrap" id="view-wrap" role="img" aria-label="A toy child, not dressed for the snow yet.">
+          <canvas id="view"></canvas>
+        </div>
+        <div class="fade" id="fade" aria-hidden="true"></div>
+        <p class="loading" id="loading" role="status">Making the 3D child...</p>
+        <button type="button" class="btn turn" id="btn-turn" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 4 0 0 0 14.5 2.3M20 12a8 4 0 0 0-14.5-2.3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M15 16.5l3.6-2.2L16.8 11M9 7.5 5.4 9.7 7.2 13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="turn-label">Turn around</span>
+        </button>
+      </div>
+    </div>
+    <p class="scan-hint" id="scan-hint" hidden>Switch scanning is on. Press your switch, Space, or tap anywhere to choose the lit-up clothes.</p>
+  </main>
+
+  <header class="bar">
+    <div class="bar-text">
+      <h1><span id="game-title">Winter Dressing</span> <span class="tag">3D test</span></h1>
+    </div>
+    <div class="actions" id="actions">
+      <a class="btn" id="btn-home" href="../../testing/" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Testing</span>
+      </a>
+      <button type="button" class="btn" id="btn-new">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Start over</span>
+      </button>
+      <button type="button" class="btn" id="btn-child" aria-haspopup="dialog" aria-controls="panel-child">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M5 21v-2a7 6 0 0 1 14 0v2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <span>Child</span>
+      </button>
+      <button type="button" class="btn" id="btn-setup" aria-haspopup="dialog" aria-controls="panel-setup">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5-9 5z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M7 11.5V16c0 1.5 2.2 3 5 3s5-1.5 5-3v-4.5M21 9v6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
+        <span>Teacher setup</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay overlay-win" id="panel-done" role="dialog" aria-modal="true" aria-labelledby="done-title" hidden>
+  <div class="panel panel-win">
+    <h2 id="done-title" tabindex="-1">All dressed!</h2>
+    <p class="done-desc" id="done-desc">Now you're ready to play in the snow!</p>
+    <div class="win-actions">
+      <button type="button" class="btn btn-primary btn-big" id="btn-again">Play again</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-setup" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden>
+  <div class="panel panel-wide">
+    <div class="panel-head">
+      <h2 id="setup-title" tabindex="-1">Teacher setup</h2>
+      <button type="button" class="btn btn-primary" data-close>Start</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="order-title">
+        <h3 id="order-title">The order</h3>
+        <p class="help">Students put the clothes on from top to bottom. Use the arrows to move a piece of clothing, and turn one off to leave it out. AFOs are chosen in the Child panel.</p>
+        <ol class="order-list" id="order-list"></ol>
+        <div class="row"><button type="button" class="btn btn-small" id="btn-order-reset">Back to the usual order</button></div>
+      </section>
+
+      <section aria-labelledby="play-title">
+        <h3 id="play-title">How it plays</h3>
+        <div class="field">
+          <label for="set-mix">Clothes on the left</label>
+          <select id="set-mix">
+            <option value="1">Mixed up</option>
+            <option value="0">In order</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-schedule">Steps along the top</label>
+          <select id="set-schedule" aria-describedby="schedule-desc">
+            <option value="pictures">Pictures, like a visual schedule</option>
+            <option value="numbers">Numbers only (pictures show as they go on)</option>
+            <option value="hidden">Hidden</option>
+          </select>
+        </div>
+        <p class="help" id="schedule-desc">Pictures give the most help. Numbers only asks students to remember the order.</p>
+        <label class="toggle" for="set-tell">
+          <input type="checkbox" id="set-tell" aria-describedby="tell-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say what goes on next</span>
+        </label>
+        <p class="help" id="tell-desc">On: "Next, put on the boots." Off: "What goes on next?"</p>
+        <label class="toggle" for="set-hint">
+          <input type="checkbox" id="set-hint" aria-describedby="hint-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">After a mistake, the right clothes glow</span>
+        </label>
+        <p class="help" id="hint-desc">The game always says kindly what goes on first. This also lights up the right clothes.</p>
+      </section>
+
+      <section aria-labelledby="share-title" class="share">
+        <h3 id="share-title">Share this setup</h3>
+        <p class="help">Students who open this link get the same order, choices and child.</p>
+        <label class="toggle" for="set-lock">
+          <input type="checkbox" id="set-lock">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Hide Teacher setup for students who use the link</span>
+        </label>
+        <label class="sr-only" for="share-link">Link to this setup</label>
+        <input type="text" class="share-link" id="share-link" readonly>
+        <div class="row">
+          <button type="button" class="btn btn-primary" id="btn-copy-link">Copy link</button>
+        </div>
+        <p class="copied" id="copied" aria-live="polite"></p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay overlay-side" id="panel-child" role="dialog" aria-modal="true" aria-labelledby="child-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="child-title" tabindex="-1">Child</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="skin-title">
+        <h3 id="skin-title">Skin</h3>
+        <div class="swatches" id="skin-choices" role="group" aria-labelledby="skin-title"></div>
+      </section>
+      <section aria-labelledby="hair-title">
+        <h3 id="hair-title">Hair</h3>
+        <div class="choices" id="hair-choices" role="group" aria-labelledby="hair-title">
+          <button type="button" class="btn btn-small" data-id="short">Short</button>
+          <button type="button" class="btn btn-small" data-id="curly">Curly</button>
+          <button type="button" class="btn btn-small" data-id="long">Long</button>
+          <button type="button" class="btn btn-small" data-id="puffs">Puffs</button>
+          <button type="button" class="btn btn-small" data-id="bun">Bun</button>
+        </div>
+        <div class="swatches" id="hair-color-choices" role="group" aria-label="Hair colour"></div>
+      </section>
+      <section aria-labelledby="body-title">
+        <h3 id="body-title">Getting around</h3>
+        <div class="choices" id="body-choices" role="group" aria-labelledby="body-title">
+          <button type="button" class="btn btn-small" data-id="stand">Standing</button>
+          <button type="button" class="btn btn-small" data-id="walker">Walker</button>
+          <button type="button" class="btn btn-small" data-id="chair">Wheelchair</button>
+        </div>
+      </section>
+      <section aria-labelledby="afo-title">
+        <h3 id="afo-title">AFOs (leg braces)</h3>
+        <div class="choices" id="afo-choices" role="group" aria-labelledby="afo-title">
+          <button type="button" class="btn btn-small" data-id="none">No AFOs</button>
+          <button type="button" class="btn btn-small" data-id="on">Already on</button>
+          <button type="button" class="btn btn-small" data-id="step">Put on as a step</button>
+        </div>
+        <p class="help">"Put on as a step" adds AFOs just before the boots. The boots go on over the AFOs.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <label class="toggle" for="set-voice">
+        <input type="checkbox" id="set-voice" aria-describedby="voice-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Voice</span>
+      </label>
+      <p class="help" id="voice-desc">Says the clothes names, what to do next, and kind help.</p>
+      <label class="toggle" for="set-sounds">
+        <input type="checkbox" id="set-sounds">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Game sounds</span>
+      </label>
+      <div class="field">
+        <label for="set-volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" step="10">
+      </div>
+      <label class="toggle" for="set-animation">
+        <input type="checkbox" id="set-animation" aria-describedby="anim-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Calm motion</span>
+      </label>
+      <p class="help" id="anim-desc">On: clothes go on with short, plain movements. No bouncing, wiggling, wheeling or falling snow. Turns on by itself when the device asks for reduced motion.</p>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+      <label class="toggle" for="set-scanning">
+        <input type="checkbox" id="set-scanning" aria-describedby="scan-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Switch scanning</span>
+      </label>
+      <p class="help" id="scan-desc">The clothes light up one at a time. Press a switch, Space or Enter, or tap the screen, and the lit-up clothes go on the child.</p>
+      <div class="field">
+        <label for="set-scan-speed">Scanning speed</label>
+        <select id="set-scan-speed">
+          <option value="1">1 second per step</option>
+          <option value="1.5">1.5 seconds per step</option>
+          <option value="2">2 seconds per step</option>
+          <option value="3">3 seconds per step</option>
+          <option value="4">4 seconds per step</option>
+          <option value="6">6 seconds per step</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot switch to full screen by itself. On an iPad, add the game to the Home Screen once. It then opens full screen every time.</p>
+      <ol>
+        <li>In Safari, tap the Share button (the square with an arrow).</li>
+        <li>Tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+        <li>Open <strong>Dressing 3D</strong> from the Home Screen.</li>
+      </ol>
+      <p>For a locked-down lesson, turn on <strong>Guided Access</strong> in iPad Settings under Accessibility, then triple-click the top or Home button inside the game.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../../shared/audio-wake.js?v=20261129a"></script>
+<script src="../../shared/face-switch.js?v=20261203d"></script>
+<script src="js/config.js?v=20261211a"></script>
+<!-- Three.js (3D) version 0.170.0, shared with the 3D cake test. -->
+<script type="importmap">
+{ "imports": { "three": "../../kitchen/3d-test/vendor/three.module.min.js" } }
+</script>
+<script type="module" src="js/child3d.js?v=20261211a"></script>
+<script src="js/game.js?v=20261211a"></script>
+<script>
+  // If 3D cannot start (a very old iPad, or WebGL turned off), say so instead of a blank box.
+  setTimeout(function () {
+    if (window.Dress3D && window.Dress3D.thumbs) return;
+    var l = document.getElementById("loading");
+    l.textContent = "This device could not show the 3D child. ";
+    var a = document.createElement("a"); a.href = "../"; a.textContent = "Open the picture version of Winter Dressing";
+    l.appendChild(a);
+  }, 8000);
+</script>
+</body>
+</html>
