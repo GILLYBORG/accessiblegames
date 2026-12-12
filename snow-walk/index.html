@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A Walk in the Snow</title>
+<meta name="claude:search" content="A first-person walk through deep snow: hold the screen, mouse or space bar and a looping video of winter boots steps forward, with a snow crunch on every footfall. Let go and the walk slows and stops. Soft wind, settings for volume and footstep timing. A calm sensory walking experience.">
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<style>
+  :root { --ink: #f4f7fb; --soft: rgba(244,247,251,.75); }
+  html, body { margin: 0; height: 100%; background: #0d1116; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  #stage { position: fixed; inset: 0; background: linear-gradient(#dfe4ea, #cdd4dc); }
+  #stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  /* tall screens (phones held upright): show the whole shot instead of zooming into one leg */
+  @media (max-aspect-ratio: 1/1) { #stage video { object-fit: contain; } }
+  #stage video.on { opacity: 1; }
+  #vignette { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(10,14,20,.45) 100%); }
+  #hint { position: fixed; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom));
+    text-align: center; font-size: 17px; letter-spacing: .02em; color: var(--soft);
+    text-shadow: 0 1px 8px rgba(0,0,0,.45); transition: opacity 1.2s ease; pointer-events: none; }
+  #start { position: fixed; inset: 0; display: grid; place-items: center; z-index: 5;
+    background: rgba(13,17,22,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    transition: opacity .8s ease; }
+  #start.gone { opacity: 0; pointer-events: none; }
+  #start .card { text-align: center; max-width: 420px; padding: 24px; }
+  #start h1 { font-weight: 600; font-size: 30px; margin: 0 0 10px; }
+  #start p { margin: 0 0 26px; color: var(--soft); line-height: 1.5; }
+  #start button { font: inherit; font-size: 18px; color: #12202e; background: #f4f7fb; border: 0;
+    border-radius: 999px; padding: 14px 34px; cursor: pointer; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+  #gear { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 14px; z-index: 4;
+    width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(13,17,22,.35);
+    color: var(--ink); font-size: 20px; cursor: pointer; }
+  #home { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 14px; z-index: 6;
+    display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px;
+    background: rgba(13,17,22,.35); color: var(--ink); text-decoration: none; font-size: 16px; }
+  #home svg { width: 20px; height: 20px; }
+  #home:focus-visible, #gear:focus-visible { outline: 3px solid #ffd84d; outline-offset: 2px; }
+  #panel { position: fixed; top: calc(max(14px, env(safe-area-inset-top)) + 50px); right: 14px; z-index: 4;
+    width: 250px; padding: 14px 16px; border-radius: 14px; background: rgba(13,17,22,.78);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 14px; display: none; }
+  #panel.open { display: block; }
+  #panel label { display: block; margin: 10px 0 4px; color: var(--soft); }
+  #panel input[type=range] { width: 100%; }
+  #panel .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  #debug { position: fixed; left: 10px; top: 64px; z-index: 4; font: 12px ui-monospace, Menlo, monospace;
+    background: rgba(0,0,0,.55); padding: 6px 8px; border-radius: 6px; display: none; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="vA" src="snow-walk-720.mp4" muted playsinline preload="auto"></video>
+  <video id="vB" src="snow-walk-720.mp4" muted playsinline preload="auto"></video>
+</div>
+<div id="vignette"></div>
+<div id="hint">Hold anywhere to walk &nbsp;·&nbsp; let go to stop</div>
+
+<a id="home" href="../"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span></a>
+<button id="gear" aria-label="Settings">⚙︎</button>
+<div id="panel" role="dialog" aria-label="Settings">
+  <label for="vol">Crunch volume</label>
+  <input id="vol" type="range" min="0" max="1.5" step="0.01" value="1">
+  <label for="amb">Wind volume</label>
+  <input id="amb" type="range" min="0" max="1" step="0.01" value="0.5">
+  <label for="sync">Footstep sync <span id="syncVal">0 ms</span></label>
+  <input id="sync" type="range" min="-200" max="200" step="10" value="0">
+  <div class="row"><input id="auto" type="checkbox"><label for="auto" style="margin:0">Walk on its own</label></div>
+  <div class="row"><input id="buzz" type="checkbox" checked><label for="buzz" style="margin:0">Vibrate on each step (Android)</label></div>
+</div>
+<div id="debug"></div>
+
+<div id="start">
+  <div class="card">
+    <h1>A Walk in the Snow</h1>
+    <p>Hold your finger on the screen (or the mouse, or the space bar) to walk.<br>Headphones make it lovely.</p>
+    <button id="go">Tap to begin</button>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script>
+/* ------------------------------------------------------------------
+   Footstep landings in the clip, in seconds (found frame by frame).
+   side: -1 = left boot, +1 = right boot (used for stereo panning).
+------------------------------------------------------------------- */
+const STEPS = [
+  { t: 0.90, side: -1 },
+  { t: 2.35, side: +1 },
+  { t: 3.63, side: -1 },
+  { t: 4.90, side: +1 },
+];
+const XFADE = 0.35;          // seconds of cross-fade to hide the loop seam
+const MIN_RATE = 0.4;        // slowest walking speed; below this the walk stops cleanly
+                             // (slower than ~40% the 24 fps clip looks choppy)
+
+const vids = [document.getElementById('vA'), document.getElementById('vB')];
+const $ = id => document.getElementById(id);
+let cur = 0, fading = false, rate = 0, target = 0, started = false;
+let syncOffset = 0, crunchVol = 1, autoWalk = false;
+const lastT = [0, 0];
+
+/* -------------------------- audio -------------------------- */
+let ac, master, crunchBus, windGain;
+function setupAudio() {
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createGain(); master.gain.value = 0.9;
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.003; comp.release.value = 0.15;
+  master.connect(comp).connect(ac.destination);
+  crunchBus = ac.createGain(); crunchBus.connect(master);
+  startWind();
+}
+
+function noiseBuffer(seconds, brown = false) {
+  const len = Math.floor(ac.sampleRate * seconds), b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+  }
+  return b;
+}
+
+/* Soft winter wind: looping brown noise, gently swelling. */
+function startWind() {
+  const src = ac.createBufferSource(); src.buffer = noiseBuffer(6, true); src.loop = true;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650;
+  windGain = ac.createGain(); windGain.gain.value = 0;
+  const swell = ac.createGain(); swell.gain.value = 0.55;
+  const lfo = ac.createOscillator(); lfo.frequency.value = 0.07;
+  const lfoAmt = ac.createGain(); lfoAmt.gain.value = 0.35;
+  lfo.connect(lfoAmt).connect(swell.gain);
+  src.connect(lp).connect(swell).connect(windGain).connect(master);
+  src.start(); lfo.start();
+  windGain.gain.setTargetAtTime(0.18 * +$('amb').value, ac.currentTime, 1.5);
+}
+
+/* Build a crunch as a cluster of tiny noise "grains": snow crystals breaking. */
+function grainBuffer(len, grains, densityBias, grainMs) {
+  const n = Math.floor(ac.sampleRate * len), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+  for (let g = 0; g < grains; g++) {
+    const pos = Math.pow(Math.random(), densityBias) * (n - 200);          // denser near the start
+    const glen = Math.floor(ac.sampleRate * (grainMs[0] + Math.random() * (grainMs[1] - grainMs[0])) / 1000);
+    const amp = (0.25 + Math.random() * 0.75) * (1 - 0.6 * pos / n);
+    for (let i = 0; i < glen; i++) {
+      const k = Math.floor(pos) + i; if (k >= n) break;
+      const env = Math.sin(Math.PI * i / glen);
+      d[k] += (Math.random() * 2 - 1) * amp * env;
+    }
+  }
+  return b;
+}
+
+/* ------------------------------------------------------------------
+   Recorded crunches: start/end times (seconds) of each separate crunch
+   in crunch-sounds.wav, picked from its waveform.
+------------------------------------------------------------------- */
+const CRUNCH_FILE = 'crunch-sounds.wav';
+const CRUNCH_CUTS = [
+  [1.08, 1.46], [1.80, 2.14], [2.34, 2.70], [2.72, 2.96], [3.32, 3.68], [4.09, 4.49],
+  [4.79, 5.17], [5.77, 6.16], [6.42, 6.95], [7.18, 7.62], [7.95, 8.41], [8.51, 9.00],
+];
+let samples = [];           // [{ buffer, gain }]
+const recent = [];          // last few picks, to avoid repeats
+
+async function loadCrunches() {
+  try {
+    const data = await (await fetch(CRUNCH_FILE)).arrayBuffer();
+    const src = await ac.decodeAudioData(data);
+    const sr = src.sampleRate, chs = src.numberOfChannels;
+    const rmsList = [];
+    samples = CRUNCH_CUTS.map(([a, b]) => {
+      const i0 = Math.floor(a * sr), len = Math.floor((b - a) * sr);
+      const buf = ac.createBuffer(chs, len, sr);
+      const fadeIn = Math.floor(0.005 * sr), fadeOut = Math.floor(0.06 * sr);
+      let sum = 0;
+      for (let c = 0; c < chs; c++) {
+        const s = src.getChannelData(c), d = buf.getChannelData(c);
+        for (let i = 0; i < len; i++) {
+          let v = s[i0 + i] || 0;
+          if (i < fadeIn) v *= i / fadeIn;
+          if (i > len - fadeOut) v *= (len - i) / fadeOut;
+          d[i] = v; sum += v * v;
+        }
+      }
+      const rms = Math.sqrt(sum / (len * chs)); rmsList.push(rms);
+      return { buffer: buf, rms };
+    });
+    // even out loudness so no single crunch jumps out
+    const target = rmsList.slice().sort((x, y) => x - y)[Math.floor(rmsList.length / 2)];
+    samples.forEach(s => s.gain = Math.min(2.5, target / (s.rms || target)));
+  } catch (err) {
+    console.warn('Could not load recorded crunches, using generated ones instead.', err);
+    samples = [];
+  }
+}
+
+function pickSample() {
+  let i, tries = 0;
+  do { i = Math.floor(Math.random() * samples.length); } while (recent.includes(i) && ++tries < 20);
+  recent.push(i); if (recent.length > 3) recent.shift();
+  return samples[i];
+}
+
+const stepLog = [];
+function playCrunch(side, strength) {
+  if (!ac) return;
+  stepLog.push({ at: +performance.now().toFixed(0), video: cur, t: +vids[cur].currentTime.toFixed(2), side, strength: +strength.toFixed(2), recorded: samples.length > 0 });
+  if (stepLog.length > 50) stepLog.shift();
+  if (samples.length) return playRecorded(side, strength);
+  synthCrunch(side, strength);
+}
+
+function playRecorded(side, strength) {
+  const t0 = ac.currentTime + 0.003;
+  const s = pickSample();
+  const src = ac.createBufferSource(); src.buffer = s.buffer;
+  src.playbackRate.value = 0.92 + Math.random() * 0.16;          // small pitch/speed change each step
+  const g = ac.createGain(); g.gain.value = 1.6 * crunchVol * strength * s.gain * (0.85 + Math.random() * 0.3);
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass';         // slower steps sound a little softer
+  lp.frequency.value = 6000 + 10000 * strength;
+  const pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+  src.connect(lp).connect(g);
+  if (pan) { pan.pan.value = side * 0.25; g.connect(pan).connect(crunchBus); } else g.connect(crunchBus);
+  src.start(t0);
+  if ($('buzz').checked && navigator.vibrate) navigator.vibrate(Math.round(18 + 22 * strength));
+}
+
+function synthCrunch(side, strength) {
+  const t0 = ac.currentTime + 0.005;
+  const out = ac.createGain(); out.gain.value = crunchVol * strength;
+  const pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+  if (pan) { pan.pan.value = side * 0.28; out.connect(pan).connect(crunchBus); } else out.connect(crunchBus);
+
+  // 1) boot impact: a soft low thump
+  const thump = ac.createBufferSource(); thump.buffer = noiseBuffer(0.14);
+  const tl = ac.createBiquadFilter(); tl.type = 'lowpass'; tl.frequency.value = 220 + Math.random() * 120;
+  const tg = ac.createGain(); tg.gain.setValueAtTime(0, t0);
+  tg.gain.linearRampToValueAtTime(0.9, t0 + 0.006); tg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.13);
+  thump.connect(tl).connect(tg).connect(out); thump.start(t0);
+
+  // 2) the main crunch: dense crackle of compressing snow
+  const len = 0.20 + Math.random() * 0.12;
+  const crunch = ac.createBufferSource();
+  crunch.buffer = grainBuffer(len, 140 + Math.floor(Math.random() * 90), 1.7, [0.4, 2.6]);
+  crunch.playbackRate.value = 0.9 + Math.random() * 0.2;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass';
+  bp.frequency.value = 1900 + Math.random() * 1400; bp.Q.value = 0.6 + Math.random() * 0.3;
+  const hs = ac.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 5000; hs.gain.value = -4;
+  const cg = ac.createGain(); cg.gain.setValueAtTime(0, t0);
+  cg.gain.linearRampToValueAtTime(1.0, t0 + 0.012); cg.gain.setTargetAtTime(0, t0 + len * 0.55, len * 0.25);
+  crunch.connect(bp).connect(hs).connect(cg).connect(out); crunch.start(t0);
+
+  // 3) weight settling: a quieter, lower squeak-crunch just after
+  const t1 = t0 + 0.11 + Math.random() * 0.07;
+  const settle = ac.createBufferSource();
+  settle.buffer = grainBuffer(0.16, 50 + Math.floor(Math.random() * 40), 1.2, [0.8, 3.5]);
+  const sbp = ac.createBiquadFilter(); sbp.type = 'bandpass'; sbp.frequency.value = 1100 + Math.random() * 600; sbp.Q.value = 1.1;
+  const sg = ac.createGain(); sg.gain.value = 0.45;
+  settle.connect(sbp).connect(sg).connect(out); settle.start(t1);
+
+  if ($('buzz').checked && navigator.vibrate) navigator.vibrate(Math.round(18 + 22 * strength));
+}
+
+/* -------------------------- video loop -------------------------- */
+function crossings(prev, now) {            // landings passed between two media times
+  return STEPS.filter(s => { const L = s.t + syncOffset; return prev < L && L <= now; });
+}
+
+function tick() {
+  // ease the walking speed toward the target (hold = walk, release = stop)
+  const goal = autoWalk ? 1 : target;
+  if (goal > 0 && rate < MIN_RATE) rate = MIN_RATE;          // start straight away at the slowest smooth speed
+  rate += (goal - rate) * (goal > rate ? 0.06 : 0.09);
+  if (Math.abs(goal - rate) < 0.002) rate = goal;
+  if (goal === 0 && rate < MIN_RATE) rate = 0;                // ease down to the slowest smooth speed, then stop
+  const walking = rate >= MIN_RATE;
+
+  for (const v of vids) {
+    if (walking) { v.playbackRate = rate; }
+  }
+  const a = vids[cur], b = vids[1 - cur];
+  // never restart a clip that has reached its end: the cross-fade below takes over from it
+  if (walking && a.paused && !a.ended) a.play().catch(() => {});
+  if (!walking && !a.paused) a.pause();
+  if (fading) { if (walking && b.paused && !b.ended) b.play().catch(() => {}); if (!walking && !b.paused) b.pause(); }
+
+  // footsteps: check every playing video against the landing marks
+  vids.forEach((v, i) => {
+    const t = v.currentTime;
+    if (t >= lastT[i]) {
+      for (const s of crossings(lastT[i], t)) {
+        const strength = 0.55 + 0.45 * Math.min(1, Math.max(0, (rate - MIN_RATE) / (1 - MIN_RATE)));   // slower steps sound softer
+        playCrunch(s.side, strength);
+      }
+    }
+    lastT[i] = t;
+  });
+
+  // seamless loop: cross-fade into the second copy near the end
+  const dur = a.duration || 5.1667;
+  if (!fading && a.currentTime >= dur - XFADE) {
+    fading = true; b.currentTime = 0; lastT[1 - cur] = 0;
+    b.playbackRate = Math.max(rate, MIN_RATE); if (walking) b.play().catch(() => {});
+  }
+  if (fading) {
+    const k = Math.min(1, (a.currentTime - (dur - XFADE)) / XFADE);
+    b.style.opacity = k; a.style.opacity = 1;
+    if (k >= 1 || a.ended) {
+      a.pause(); a.currentTime = 0; lastT[cur] = 0; a.style.opacity = 0;
+      b.style.opacity = 1; cur = 1 - cur; fading = false;
+      vids[cur].classList.add('on'); vids[1 - cur].classList.remove('on');
+    }
+  }
+
+  // ambience breathes a little more while walking
+  if (windGain) windGain.gain.setTargetAtTime(0.18 * +$('amb').value * (0.75 + 0.25 * rate), ac.currentTime, 0.4);
+
+  if ($('debug').style.display === 'block') {
+    $('debug').textContent = `video ${cur ? 'B' : 'A'}  t=${vids[cur].currentTime.toFixed(2)}s  speed=${rate.toFixed(2)}${fading ? '  (cross-fade)' : ''}`;
+  }
+  requestAnimationFrame(tick);
+}
+
+/* -------------------------- controls -------------------------- */
+const isUI = e => e.target.closest && (e.target.closest('#panel') || e.target.closest('#gear') || e.target.closest('#home') || e.target.closest('#start'));
+window.addEventListener('pointerdown', e => { if (!started || isUI(e)) return; target = 1; hideHint(); });
+window.addEventListener('pointerup', () => { target = 0; });
+window.addEventListener('pointercancel', () => { target = 0; });
+window.addEventListener('blur', () => { target = 0; });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); if (started) { target = 1; hideHint(); } }
+  if (e.key === 'd' || e.key === 'D') $('debug').style.display = $('debug').style.display === 'block' ? 'none' : 'block';
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space') target = 0; });
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+let hintTimer;
+function hideHint() { clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').style.opacity = 0, 2500); }
+
+$('gear').onclick = () => $('panel').classList.toggle('open');
+$('vol').oninput = e => crunchVol = +e.target.value;
+$('sync').oninput = e => { syncOffset = +e.target.value / 1000; $('syncVal').textContent = `${e.target.value} ms`; };
+$('auto').onchange = e => { autoWalk = e.target.checked; if (autoWalk) hideHint(); };
+
+$('go').onclick = async () => {
+  setupAudio();
+  if (ac.state === 'suspended') await ac.resume();
+  $('go').textContent = 'Loading…';
+  await loadCrunches();
+  vids[0].classList.add('on'); vids[0].style.opacity = 1;
+  try { await vids[0].play(); vids[0].pause(); } catch (_) {}   // unlock playback on mobile
+  try { await vids[1].play(); vids[1].pause(); vids[1].currentTime = 0; } catch (_) {}
+  vids[0].currentTime = 0; lastT[0] = 0; lastT[1] = 0;
+  $('start').classList.add('gone'); started = true;
+  requestAnimationFrame(tick);
+};
+
+// If the page was opened directly from disk (or pasted in), the browser won't load the
+// video and sound files next to it. Say so plainly instead of showing an empty scene.
+function showLoadProblem() {
+  const card = document.querySelector('#start .card');
+  card.innerHTML = '<h1>Can’t load the video</h1><p>This page needs to be opened through a web server, ' +
+    'with <b>snow-walk-720.mp4</b> and <b>crunch-sounds.wav</b> in the same folder.<br><br>' +
+    'Opened straight from a file, the browser blocks them.</p>';
+  $('start').classList.remove('gone');
+}
+if (!/^https?:$/.test(location.protocol)) showLoadProblem();
+vids[0].addEventListener('error', showLoadProblem);
+
+// show the first frame behind the start screen
+vids[0].addEventListener('loadeddata', () => { vids[0].style.opacity = 1; }, { once: true });
+
+// for testing: window.__walk exposes state
+window.__walk = { get rate() { return rate; }, get cur() { return cur; }, vids, STEPS, playCrunch, stepLog,
+  get audioState() { return ac ? ac.state : 'none'; }, get sampleCount() { return samples.length; },
+  get sampleGains() { return samples.map(s => +s.gain.toFixed(2)); },
+  hold(on) { target = on ? 1 : 0; } };
+</script>
+</body>
+</html>
