@@ -115,6 +115,12 @@ const XFADE = 0.35;          // seconds of cross-fade to hide the loop seam
 const MIN_RATE = 0.4;        // slowest walking speed; below this the walk stops cleanly
                              // (slower than ~40% the 24 fps clip looks choppy)
 
+// Opened from the Sensory Room menu: the main button goes back there (Home lives on that menu).
+if (new URLSearchParams(location.search).get('from') === 'sensory') {
+  document.getElementById('home').href = '../sensory/';
+  document.querySelector('#home span').textContent = 'Sensory Room';
+}
+
 const vids = [document.getElementById('vA'), document.getElementById('vB')];
 const $ = id => document.getElementById(id);
 let cur = 0, fading = false, rate = 0, target = 0, started = false;

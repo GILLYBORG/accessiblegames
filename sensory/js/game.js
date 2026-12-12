@@ -4303,6 +4303,7 @@
         if (!c) return card + '<g transform="translate(' + (x + 12.5) + ' ' + (y + 18) + ')"><circle cx="-6" cy="-8" r="3.2" fill="#fff" stroke="#7c8ea3"/><circle cx="6" cy="-8" r="3.2" fill="#fff" stroke="#7c8ea3"/><ellipse cy="-1" rx="9" ry="8" fill="#fff" stroke="#7c8ea3"/><circle cx="-3" cy="-3" r="1.2" fill="#1b2330"/><circle cx="3" cy="-3" r="1.2" fill="#1b2330"/><ellipse cy="1" rx="2" ry="1.4" fill="#1b2330"/><ellipse cy="10" rx="10" ry="6" fill="#fff" stroke="#7c8ea3"/></g>';
         return card + '<circle cx="' + (x + 12.5) + '" cy="' + (y + 18) + '" r="10" fill="' + c + '"' + (c === "#ffffff" ? ' stroke="#9a9a9a"' : '') + '/>';
       }).join("") + '</svg>',
+    walk: '<img src="../home/thumbs/snow-walk.jpg" alt="" style="width:100%;height:100%;aspect-ratio:16/9;object-fit:cover;display:block">',
     peek: '<img src="../home/thumbs/peek-and-find.jpg" alt="" style="width:100%;height:100%;object-fit:cover;display:block">',
     fireworks: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><filter id="a6" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.2"/></filter></defs><rect width="160" height="90" fill="#070a22"/><g filter="url(#a6)" stroke-linecap="round" stroke-width="2.5">' +
       [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(function (a) {

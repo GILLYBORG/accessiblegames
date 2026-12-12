@@ -50,6 +50,12 @@ window.SENSORY_CONFIG = {
       label: "Snow globe. You are inside the snow globe. Tap or press a switch to shake the globe. Hold it down and the snow gets heavier and heavier; let go and it calms down. Every few shakes the sky changes or an animal comes to visit. Drag to stir the snow."
     },
     {
+      id: "walk",
+      name: "A Walk in the Snow",
+      hint: "Hold the screen, mouse or space bar to walk. Crunch, crunch, crunch.",
+      href: "../snow-walk/?from=sensory" // opens its own page; its main button comes back here
+    },
+    {
       id: "bongo",
       name: "Bongo Drums",
       hint: "Play the bongos! Pick the game in Settings.",
