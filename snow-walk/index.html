@@ -37,6 +37,16 @@
     display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px;
     background: rgba(13,17,22,.35); color: var(--ink); text-decoration: none; font-size: 16px; }
   #home svg { width: 20px; height: 20px; }
+  .round { position: fixed; top: max(14px, env(safe-area-inset-top)); z-index: 6; width: 40px; height: 40px;
+    border-radius: 50%; border: 0; padding: 0; background: rgba(13,17,22,.35); color: var(--ink); cursor: pointer;
+    display: grid; place-items: center; }
+  .round svg { width: 22px; height: 22px; }
+  #fs { right: 62px; }
+  #exitfs { right: 14px; display: none; }
+  body.is-fullscreen #home, body.is-fullscreen #gear, body.is-fullscreen #fs,
+  body.is-fullscreen #panel, body.is-fullscreen #debug { display: none !important; }
+  body.is-fullscreen #exitfs { display: grid; }
+  #fs:focus-visible, #exitfs:focus-visible,
   #home:focus-visible, #gear:focus-visible { outline: 3px solid #ffd84d; outline-offset: 2px; }
   #panel { position: fixed; top: calc(max(14px, env(safe-area-inset-top)) + 50px); right: 14px; z-index: 4;
     width: 250px; padding: 14px 16px; border-radius: 14px; background: rgba(13,17,22,.78);
@@ -58,6 +68,8 @@
 <div id="hint">Hold anywhere to walk &nbsp;·&nbsp; let go to stop</div>
 
 <a id="home" href="../"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span></a>
+<button id="fs" class="round" aria-label="Full screen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button id="exitfs" class="round" aria-label="Exit full screen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <button id="gear" aria-label="Settings">⚙︎</button>
 <div id="panel" role="dialog" aria-label="Settings">
   <label for="vol">Crunch volume</label>
@@ -325,7 +337,7 @@ function tick() {
 }
 
 /* -------------------------- controls -------------------------- */
-const isUI = e => e.target.closest && (e.target.closest('#panel') || e.target.closest('#gear') || e.target.closest('#home') || e.target.closest('#start'));
+const isUI = e => e.target.closest && (e.target.closest('#panel') || e.target.closest('#gear') || e.target.closest('#home') || e.target.closest('#fs') || e.target.closest('#exitfs') || e.target.closest('#start'));
 window.addEventListener('pointerdown', e => { if (!started || isUI(e)) return; target = 1; hideHint(); });
 window.addEventListener('pointerup', () => { target = 0; });
 window.addEventListener('pointercancel', () => { target = 0; });
@@ -336,6 +348,33 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { if (e.code === 'Space') target = 0; });
 window.addEventListener('contextmenu', e => e.preventDefault());
+
+/* Full screen: hides every control except the exit button. Where the browser has no
+   full-screen support (iPhone), the same look is used without leaving the browser frame. */
+let pseudoFs = false;
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+function updateFs() {
+  const on = !!fsEl() || pseudoFs;
+  document.body.classList.toggle('is-fullscreen', on);
+  if (on) { $('panel').classList.remove('open'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+  else if (document.activeElement === $('exitfs')) $('fs').focus();
+}
+function enterFs() {
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const fallback = () => { pseudoFs = true; updateFs(); };
+  if (!req) return fallback();
+  try { const p = req.call(el); if (p && p.catch) p.catch(fallback); } catch (_) { fallback(); }
+}
+function exitFs() {
+  if (pseudoFs) { pseudoFs = false; updateFs(); return; }
+  const ex = document.exitFullscreen || document.webkitExitFullscreen;
+  if (fsEl() && ex) { const p = ex.call(document); if (p && p.catch) p.catch(() => {}); }
+}
+$('fs').onclick = enterFs;
+$('exitfs').onclick = exitFs;
+document.addEventListener('fullscreenchange', updateFs);
+document.addEventListener('webkitfullscreenchange', updateFs);
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && pseudoFs) exitFs(); });
 
 let hintTimer;
 function hideHint() { clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').style.opacity = 0, 2500); }
