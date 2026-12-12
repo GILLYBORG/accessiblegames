@@ -28,6 +28,11 @@
   #start .card { text-align: center; max-width: 420px; padding: 24px; }
   #start h1 { font-weight: 600; font-size: 30px; margin: 0 0 10px; }
   #start p { margin: 0 0 26px; color: var(--soft); line-height: 1.5; }
+  #load { width: 260px; max-width: 80vw; height: 12px; margin: 0 auto 10px; border-radius: 999px;
+    background: rgba(244,247,251,.2); overflow: hidden; }
+  #loadFill { height: 100%; width: 0; border-radius: 999px; background: #f4f7fb; transition: width .2s ease; }
+  #loadText { font-size: 15px; margin: 0 0 22px !important; }
+  #start.ready #load { visibility: hidden; }
   #start button { font: inherit; font-size: 18px; color: #12202e; background: #f4f7fb; border: 0;
     border-radius: 999px; padding: 14px 34px; cursor: pointer; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
   #gear { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 14px; z-index: 4;
@@ -61,8 +66,9 @@
 </head>
 <body>
 <div id="stage">
-  <video id="vA" src="snow-walk-720.mp4" muted playsinline preload="auto"></video>
-  <video id="vB" src="snow-walk-720.mp4" muted playsinline preload="auto"></video>
+  <!-- src is set by the script once the video has downloaded (see "preloading" below) -->
+  <video id="vA" muted playsinline preload="auto"></video>
+  <video id="vB" muted playsinline preload="auto"></video>
 </div>
 <div id="vignette"></div>
 <div id="hint">Hold anywhere to walk &nbsp;·&nbsp; let go to stop</div>
@@ -87,6 +93,8 @@
   <div class="card">
     <h1>A Walk in the Snow</h1>
     <p>Hold your finger on the screen (or the mouse, or the space bar) to walk.<br>Headphones make it lovely.</p>
+    <div id="load" role="progressbar" aria-label="Loading the snow" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="loadFill"></div></div>
+    <p id="loadText" aria-live="polite">Loading the snow… 0%</p>
     <button id="go">Tap to begin</button>
   </div>
 </div>
@@ -174,12 +182,66 @@ const CRUNCH_CUTS = [
   [1.08, 1.46], [1.80, 2.14], [2.34, 2.70], [2.72, 2.96], [3.32, 3.68], [4.09, 4.49],
   [4.79, 5.17], [5.77, 6.16], [6.42, 6.95], [7.18, 7.62], [7.95, 8.41], [8.51, 9.00],
 ];
+/* ------------------------------------------------------------------
+   Preloading: both files start downloading the moment the page opens,
+   before "Tap to begin", with a progress bar. The video is kept in memory
+   as a blob, so iPad Safari (which ignores preload="auto") has the whole
+   clip ready and never stalls mid-walk.
+------------------------------------------------------------------- */
+const VIDEO_FILE = 'snow-walk-720.mp4';
+const SIZES = { [VIDEO_FILE]: 938219, [CRUNCH_FILE]: 837644 };   // used if the server doesn't say
+const got = {}, total = {};
+function showProgress() {
+  if (!$('loadFill')) return;
+  let g = 0, t = 0;
+  for (const f in SIZES) { g += Math.min(got[f] || 0, total[f] || SIZES[f]); t += total[f] || SIZES[f]; }
+  const pct = Math.min(100, Math.round(100 * g / t));
+  $('loadFill').style.width = pct + '%';
+  $('load').setAttribute('aria-valuenow', pct);
+  $('loadText').textContent = pct < 100 ? `Loading the snow… ${pct}%` : 'Ready';
+}
+async function download(file) {
+  const res = await fetch(file);
+  if (!res.ok) throw new Error(file + ' ' + res.status);
+  const len = +res.headers.get('Content-Length');
+  if (len && !res.headers.get('Content-Encoding')) total[file] = len;
+  if (!res.body || !res.body.getReader) { const b = await res.arrayBuffer(); got[file] = b.byteLength; showProgress(); return b; }
+  const reader = res.body.getReader(), parts = [];
+  got[file] = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got[file] += value.length; showProgress();
+  }
+  const out = new Uint8Array(got[file]); let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  total[file] = got[file]; showProgress();
+  return out.buffer;
+}
+const crunchData = download(CRUNCH_FILE).catch(err => { console.warn(err); return null; });
+const videoReady = download(VIDEO_FILE).then(buf => {
+  const url = URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
+  vids.forEach(v => { v.src = url; v.load(); });
+}).catch(err => {                       // fall back to letting the video stream normally
+  console.warn(err); vids.forEach(v => { v.src = VIDEO_FILE; v.load(); });
+}).then(() => new Promise(res => {      // wait until the first frame can be shown
+  if (vids[0].readyState >= 2) return res();
+  vids[0].addEventListener('loadeddata', res, { once: true });
+  vids[0].addEventListener('error', res, { once: true });
+  setTimeout(res, 15000);
+}));
+const mediaReady = Promise.all([crunchData, videoReady]).then(() => {
+  got[VIDEO_FILE] = total[VIDEO_FILE] || SIZES[VIDEO_FILE]; got[CRUNCH_FILE] = total[CRUNCH_FILE] || SIZES[CRUNCH_FILE];
+  showProgress(); $('start').classList.add('ready');
+});
+
 let samples = [];           // [{ buffer, gain }]
 const recent = [];          // last few picks, to avoid repeats
 
 async function loadCrunches() {
   try {
-    const data = await (await fetch(CRUNCH_FILE)).arrayBuffer();
+    const data = await crunchData;
+    if (!data) throw new Error('crunch sounds did not download');
     const src = await ac.decodeAudioData(data);
     const sr = src.sampleRate, chs = src.numberOfChannels;
     const rmsList = [];
@@ -384,10 +446,13 @@ $('vol').oninput = e => crunchVol = +e.target.value;
 $('sync').oninput = e => { syncOffset = +e.target.value / 1000; $('syncVal').textContent = `${e.target.value} ms`; };
 $('auto').onchange = e => { autoWalk = e.target.checked; if (autoWalk) hideHint(); };
 
+let going = false;
 $('go').onclick = async () => {
+  if (going) return; going = true;
   setupAudio();
   if (ac.state === 'suspended') await ac.resume();
   $('go').textContent = 'Loading…';
+  await mediaReady;
   await loadCrunches();
   vids[0].classList.add('on'); vids[0].style.opacity = 1;
   try { await vids[0].play(); vids[0].pause(); } catch (_) {}   // unlock playback on mobile
