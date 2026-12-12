@@ -918,44 +918,74 @@
     Z: [8, [[[0, 0], [8, 0], [0, 10], [8, 10]]]]
   };
   function cleanWord(t) {
-    return String(t || "").toUpperCase().replace(/[^A-Z ]/g, "").replace(/\s+/g, " ").trim().slice(0, 12);
+    return String(t || "").toUpperCase().replace(/[^A-Z ]/g, "").replace(/\s+/g, " ").trim().slice(0, 24).trim();
   }
-  // The word as flat lines in letter units (10 high), with a margin, for the big window.
+  var GAP = 3, SPACE = 5, LGAP = 4; // between letters, for a space, between two lines (letter units)
+  var TWO_H = 1.35; // two lines may stand a bit taller than the writing box's one-line height
+  function lineWidth(t) {
+    var w = 0;
+    t.split("").forEach(function (ch, i) { w += (ch === " " ? SPACE : GLYPHS[ch][0]) + (i ? GAP : 0); });
+    return w;
+  }
+  // One line, or two lines split at a space: whichever lets the letters be
+  // biggest in the base's writing box (long words shrink to fit either way).
+  function chooseLines(text) {
+    var box = (base && base.writing) || { w: 60, h: 10 };
+    var best = [text], bestK = Math.min(box.h / 10, box.w / Math.max(1, lineWidth(text)));
+    for (var i = 1; i < text.length - 1; i++) {
+      if (text[i] !== " ") continue;
+      var a = text.slice(0, i), b = text.slice(i + 1);
+      var k = Math.min(box.h * TWO_H / (20 + LGAP), box.w / Math.max(lineWidth(a), lineWidth(b)));
+      if (k > bestK * 1.04) { best = [a, b]; bestK = k; }
+    }
+    return best;
+  }
+  // The word as flat lines in letter units (10 high), with a margin, for the big
+  // window. Two lines are centred under each other; total is the widest line and
+  // height the letters' height (10 for one line).
   function layoutFlat(text) {
-    var GAP = 3, SPACE = 5, total = 0, chars = text.split("");
-    chars.forEach(function (ch, i) {
-      total += ch === " " ? SPACE : GLYPHS[ch][0];
-      if (i < chars.length - 1) total += GAP;
+    var lines = chooseLines(text), total = 0;
+    lines.forEach(function (t) { total = Math.max(total, lineWidth(t)); });
+    var strokes = [], letterOf = [], rowOf = [], li = 0;
+    lines.forEach(function (t, row) {
+      var cursor = (total - lineWidth(t)) / 2, top = PAD + row * (10 + LGAP);
+      t.split("").forEach(function (ch) {
+        if (ch !== " ") {
+          GLYPHS[ch][1].forEach(function (line) {
+            var pts = [];
+            for (var i = 0; i < line.length; i++) {
+              var a = line[i], b = line[i + 1];
+              if (!b) { pts.push(a); break; }
+              var n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6));
+              for (var j = 0; j < n; j++) pts.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+            }
+            strokes.push(pts.map(function (q) { return { x: PAD + cursor + q[0], y: top + q[1] }; }));
+            letterOf.push(li);
+            rowOf.push(row);
+          });
+        }
+        cursor += (ch === " " ? SPACE : GLYPHS[ch][0]) + GAP;
+        li++;
+      });
+      li++; // the space where the lines were split
     });
-    var strokes = [], letterOf = [], cursor = 0;
-    chars.forEach(function (ch, li) {
-      if (ch !== " ") {
-        GLYPHS[ch][1].forEach(function (line) {
-          var pts = [];
-          for (var i = 0; i < line.length; i++) {
-            var a = line[i], b = line[i + 1];
-            if (!b) { pts.push(a); break; }
-            var n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6));
-            for (var j = 0; j < n; j++) pts.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
-          }
-          strokes.push(pts.map(function (q) { return { x: PAD + cursor + q[0], y: PAD + q[1] }; }));
-          letterOf.push(li);
-        });
-      }
-      cursor += (ch === " " ? SPACE : GLYPHS[ch][0]) + GAP;
-    });
-    return { flat: strokes, letterOf: letterOf, total: total };
+    return { flat: strokes, letterOf: letterOf, rowOf: rowOf, total: total, lines: lines.length, height: 10 + (lines.length - 1) * (10 + LGAP) };
   }
   // Put the flat word onto the base: centred in its writing box, flattened (squash)
   // to match a top seen from the side, and bent a little to follow the oval (bend).
   function mapWord(w) {
     var box = base.writing, sq = box.squash || 1;
-    var k = Math.min(box.h / 10, box.w / Math.max(w.total, 1));
+    var hgt = w.height || 10, rows = w.lines || 1;
+    var k = Math.min(box.h * (rows > 1 ? TWO_H : 1) / hgt, box.w / Math.max(w.total, 1));
     w.k = k;
-    w.mapped = w.flat.map(function (pts) {
+    // On a top seen from the side the lines are squashed together, so push
+    // them apart by about two icing widths (thick icing must not touch).
+    var push = rows > 1 ? Math.max(0, icingWidth(w) * 2.2 - LGAP * k * sq) : 0;
+    w.mapped = w.flat.map(function (pts, i) {
+      var shift = rows > 1 ? (((w.rowOf && w.rowOf[i]) || 0) - (rows - 1) / 2) * push : 0;
       return pts.map(function (p) {
         var dx = (p.x - PAD - w.total / 2) * k, t = dx / (box.w / 2);
-        return { x: box.x + dx, y: box.y + (p.y - PAD - 5) * k * sq - (box.bend || 0) * t * t };
+        return { x: box.x + dx, y: box.y + shift + (p.y - PAD - hgt / 2) * k * sq - (box.bend || 0) * t * t };
       });
     });
   }
@@ -1049,7 +1079,7 @@
     }
     var on = $("write-colors").querySelector('[aria-pressed="true"]');
     var lay = layoutFlat(text);
-    draft = { text: text, color: on ? on.dataset.color : "white", flat: lay.flat, letterOf: lay.letterOf, total: lay.total, done: 0, idx: 0,
+    draft = { text: text, color: on ? on.dataset.color : "white", flat: lay.flat, letterOf: lay.letterOf, rowOf: lay.rowOf, total: lay.total, height: lay.height, lines: lay.lines, done: 0, idx: 0,
       widths: lay.flat.map(function () { return []; }) };
     traceReadyAt = performance.now() + 450;
     stopPiping();
@@ -1060,7 +1090,7 @@
     bag.ready = false;
     glideT0 = performance.now() + 600;
     // Room above the letters for the piping bag.
-    traceSvg.setAttribute("viewBox", "0 -6 " + (lay.total + PAD * 2).toFixed(1) + " " + (10 + PAD * 2 + 6));
+    traceSvg.setAttribute("viewBox", "0 -6 " + (lay.total + PAD * 2).toFixed(1) + " " + (lay.height + PAD * 2 + 6));
     $("trace-title").textContent = "Trace " + text;
     $("btn-trace-put").querySelector("span").textContent = "Put it on the " + base.name;
     hidePanel(true);
@@ -1122,7 +1152,10 @@
     if (!draft) return;
     var c = ICING[draft.color] || ICING.white, h = "";
     // A line along the bottom, like writing on a line.
-    h += '<line x1="1" y1="' + (PAD + 10) + '" x2="' + (draft.total + PAD * 2 - 1) + '" y2="' + (PAD + 10) + '" stroke="rgba(20,33,61,0.18)" stroke-width="0.25" stroke-linecap="round"/>';
+    for (var row = 0; row < (draft.lines || 1); row++) {
+      var by = PAD + 10 + row * (10 + LGAP);
+      h += '<line x1="1" y1="' + by + '" x2="' + (draft.total + PAD * 2 - 1) + '" y2="' + by + '" stroke="rgba(20,33,61,0.18)" stroke-width="0.25" stroke-linecap="round"/>';
+    }
     draft.flat.forEach(function (pts, i) {
       if (i < draft.done) { h += ropeSvg(c, pts, draft.widths[i]); return; }
       var now = i === draft.done;
@@ -1409,7 +1442,13 @@
     pen = null;
     var pts = draft.flat[draft.done], from = draft.idx, t0 = performance.now(), len = 0;
     for (var i = Math.max(1, from); i < pts.length; i++) len += hyp(pts[i - 1], pts[i]);
-    var dur = motionOn() ? Math.max(450, len / 13 * 1000) : 0;
+    // Long names and messages: "Pipe the rest" speeds up so it ends in about 15 s.
+    var speed = 13, rest = 0, lines = draft.flat.length - draft.done;
+    if (all) {
+      for (var l = draft.done; l < draft.flat.length; l++) for (var q = 1; q < draft.flat[l].length; q++) rest += hyp(draft.flat[l][q - 1], draft.flat[l][q]);
+      speed = Math.max(13, rest / Math.max(3, 15 - lines * 0.35));
+    }
+    var dur = motionOn() ? Math.max(all && speed > 13 ? 250 : 450, len / speed * 1000) : 0;
     function step(now) {
       var f = dur ? Math.min(1, (now - t0) / dur) : 1;
       piping = 0;
@@ -1454,7 +1493,7 @@
   function flyWord(w) {
     var m = traceSvg.getScreenCTM();
     if (!m || !window.Element || !Element.prototype.animate) return null;
-    var c = ICING[w.color] || ICING.white, x0 = PAD - 1.5, y0 = PAD - 1.5, bw = w.total + 3, bh = 13;
+    var c = ICING[w.color] || ICING.white, x0 = PAD - 1.5, y0 = PAD - 1.5, bw = w.total + 3, bh = (w.height || 10) + 3;
     var sx = m.a * x0 + m.e, sy = m.d * y0 + m.f, sw = bw * m.a, sh = bh * m.d;
     if (!(sw > 0 && sh > 0)) return null;
     var h = "";
@@ -1470,7 +1509,7 @@
       var r = writingEl.getBoundingClientRect(), mx0 = 1e9, mx1 = -1e9, my0 = 1e9, my1 = -1e9;
       w.mapped.forEach(function (pts) { pts.forEach(function (p) { mx0 = Math.min(mx0, p.x); mx1 = Math.max(mx1, p.x); my0 = Math.min(my0, p.y); my1 = Math.max(my1, p.y); }); });
       // the flying copy has a 1.5-letter-unit margin; match it on the base
-      var kx = (mx1 - mx0) / Math.max(0.01, w.total), ky = (my1 - my0) / 10;
+      var kx = (mx1 - mx0) / Math.max(0.01, w.total), ky = (my1 - my0) / (w.height || 10);
       mx0 -= 1.5 * kx; mx1 += 1.5 * kx; my0 -= 1.5 * ky; my1 += 1.5 * ky;
       var tx = r.left + mx0 / 100 * r.width, ty = r.top + my0 / 100 * r.height;
       var tw = (mx1 - mx0) / 100 * r.width, th = (my1 - my0) / 100 * r.height;
