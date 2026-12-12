@@ -146,7 +146,7 @@
       <p class="help-top">Type a name or a short word. It shows as big dotted letters, and you trace them with your finger to pipe the icing. Then it goes on top. The name is never saved: it is gone when this page is refreshed.</p>
       <div class="field">
         <label for="write-text">Name or word (letters A to Z)</label>
-        <input type="text" id="write-text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <input type="text" id="write-text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false">
       </div>
       <p class="help" id="write-fixed" hidden>Your teacher chose this word.</p>
       <fieldset class="own-bg">
@@ -303,12 +303,12 @@
         <h3 id="word-title">Write a name (cake and gingerbread person)</h3>
         <div class="field">
           <label for="set-word">Word for students to trace (leave empty to let students type)</label>
-          <input type="text" id="set-word" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="word-help word-status">
+          <input type="text" id="set-word" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="word-help word-status">
         </div>
         <div class="row">
           <button type="button" class="btn" id="btn-clear-word"><span>Clear the word</span></button>
         </div>
-        <p class="help" id="word-help">Letters A to Z, up to 12. Students trace this word and can't type their own. Leave it empty (or press Clear the word) to let students type. A word from a share link is for that visit only. A word typed here is kept on this device and goes in the share link, so use a word or first name only. Typed words always go through a kind filter.</p>
+        <p class="help" id="word-help">Letters A to Z and spaces, up to 24 (like HAPPY BIRTHDAY). Long words shrink to fit, and two words can go on two lines. Students trace this word and can't type their own. Leave it empty (or press Clear the word) to let students type. A word from a share link is for that visit only. A word typed here is kept on this device and goes in the share link, so use a word or first name only. Typed words always go through a kind filter.</p>
         <p class="help" id="word-status" role="status"></p>
       </section>
 
@@ -416,6 +416,6 @@
 <script src="../sensory/js/pictures.js?v=20261203a"></script>
 <script src="js/word-filter.js?v=20261211b"></script>
 <script src="js/config.js?v=20261211y"></script>
-<script src="js/game.js?v=20261211z"></script>
+<script src="js/game.js?v=20261212a"></script>
 </body>
 </html>
