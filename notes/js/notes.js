@@ -97,7 +97,7 @@
   function playYay() { [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone(f, 0.12 * i, 0.5, "sine", 0.22); }); }
 
   var speakQueue = null;
-  var SAY_LETTER = { A: "ay", B: "bee", C: "see", D: "dee", E: "ee", F: "eff", G: "jee" };
+  var SAY_LETTER = { A: "eh", B: "bee", C: "see", D: "dee", E: "ee", F: "eff", G: "gee" }; // "ay" was read as "eye"
   function say(text) {
     if (!settings.speak || !window.speechSynthesis) return;
     try {
