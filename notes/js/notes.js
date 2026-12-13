@@ -75,16 +75,38 @@
 
   /* ---------- Sound ---------- */
   var Ctx = window.AudioContext || window.webkitAudioContext, ctx = null, master = null;
+  var clockCheck = { t: 0, wall: 0 };
+  function makeCtx() {
+    ctx = new Ctx(); master = ctx.createGain(); master.gain.value = 0.7; master.connect(ctx.destination);
+    clockCheck = { t: 0, wall: 0 };
+  }
+  // Keep the sound engine going. iPads pause it ("interrupted") when the voice speaks, after sleep,
+  // or when another app plays sound, and sometimes leave it "running" with its clock stopped.
   function audio() {
     if (!Ctx) return null;
-    if (!ctx) {
-      ctx = new Ctx(); master = ctx.createGain(); master.gain.value = 0.7; master.connect(ctx.destination);
+    if (!ctx || ctx.state === "closed") makeCtx();
+    if (ctx.state !== "running") { try { var r = ctx.resume(); if (r && r.catch) r.catch(function () {}); } catch (e) { /* ignore */ } }
+    else {
+      var now = performance.now();
+      if (clockCheck.wall && now - clockCheck.wall > 1000 && ctx.currentTime === clockCheck.t) {
+        try { ctx.close(); } catch (e) { /* ignore */ }
+        makeCtx();
+      }
+      clockCheck = { t: ctx.currentTime, wall: now };
     }
-    if (ctx.state === "suspended") { var r = ctx.resume(); if (r && r.catch) r.catch(function () {}); }
     return ctx;
   }
   function tone(freq, when, dur, type, vol) {
     var a = audio(); if (!a || !settings.sound) return;
+    lastSound = performance.now();
+    if (a.state !== "running") {
+      // Play it as soon as the engine is awake again, instead of into a paused engine.
+      var r = null; try { r = a.resume(); } catch (e) { /* ignore */ }
+      if (r && r.then) { r.then(function () { if (a.state === "running") toneNow(a, freq, when, dur, type, vol); }, function () {}); return; }
+    }
+    toneNow(a, freq, when, dur, type, vol);
+  }
+  function toneNow(a, freq, when, dur, type, vol) {
     var t = a.currentTime + (when || 0), o = a.createOscillator(), g = a.createGain();
     o.type = type || "triangle"; o.frequency.value = freq;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.35, t + 0.008);
@@ -96,7 +118,7 @@
   function playWrong() { tone(150, 0, 0.25, "sine", 0.3); tone(110, 0.09, 0.3, "sine", 0.25); }
   function playYay() { [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone(f, 0.12 * i, 0.5, "sine", 0.22); }); }
 
-  var speakQueue = null;
+  var speakQueue = null, lastSound = 0, speakTimer = 0;
   var SAY_LETTER = { A: "eh", B: "bee", C: "see", D: "dee", E: "ee", F: "eff", G: "gee" }; // "ay" was read as "eye"
   function say(text) {
     if (!settings.speak || !window.speechSynthesis) return;
@@ -105,7 +127,13 @@
       // Say single letters by their names, so voices don't say "capital A".
       text = String(text).replace(/\b([A-G])\b/g, function (m, L) { return SAY_LETTER[L]; });
       var u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.lang = "en-US";
-      speakQueue = u; speechSynthesis.speak(u);
+      // When the voice finishes, wake the sound engine again (the iPad pauses it for speech).
+      u.onend = u.onerror = function () { if (ctx && ctx.state !== "running") audio(); };
+      speakQueue = u;
+      // Let a note that just started ring first, so the voice does not cut it off.
+      clearTimeout(speakTimer);
+      var wait = performance.now() - lastSound < 400 ? 450 : 0;
+      if (wait) speakTimer = setTimeout(function () { speechSynthesis.speak(u); }, wait); else speechSynthesis.speak(u);
     } catch (e) { /* ignore */ }
   }
   function announce(text) { var l = $("live"); l.textContent = ""; setTimeout(function () { l.textContent = text; }, 30); }
