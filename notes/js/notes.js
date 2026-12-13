@@ -136,9 +136,15 @@
     s += '<line class="end-bar" x1="594" x2="594" y1="' + yOf(8) + '" y2="' + yOf(0) + '"/>';
     s += clefSvg(clef) + inner;
     (hitSteps || []).forEach(function (hp) {
-      s += '<rect class="hit" data-p="' + hp + '" x="80" width="514" y="' + (yOf(hp) - HALF / 2 - 2.5) + '" height="' + (HALF + 5) + '"/>';
+      s += '<rect class="hit scan-item" data-p="' + hp + '" x="80" width="514" y="' + (yOf(hp) - HALF / 2) + '" height="' + HALF + '"/>';
     });
     $("staff").innerHTML = '<title id="staff-label">' + view.label + '</title>' + s;
+    // Fit each label's box to its text.
+    Array.prototype.forEach.call($("staff").querySelectorAll(".lbl"), function (g) {
+      var t = g.querySelector(".lbl-rest"), r = g.querySelector("rect");
+      if (t && t.getBBox) { try { var bb = t.getBBox(); r.setAttribute("width", String(bb.x + bb.width + 7 - Number(r.getAttribute("x")))); } catch (e) { /* ignore */ } }
+    });
+    if (settings.scan) paintScan();
   }
 
   /* ---------- Memory tricks rows ---------- */
@@ -215,13 +221,14 @@
     $("btn-other-clef").querySelector("span").textContent = learnClef === "treble" ? "Show bass clef" : "Show treble clef";
     buildTricks(learnClef, true);
     setTrickOpacity(1);
-    $("prompt").textContent = settings.clef === "both" ? CLEFS[learnClef].name + ": tap a word to put a note there." : "Tap a word to put a note there.";
+    $("learn-tip").innerHTML = "Lines, bottom to top: <b class=\"tip-line\">" + CLEFS[learnClef].linesSay + "</b>. Spaces: <b class=\"tip-space\">" + CLEFS[learnClef].spacesSay + "</b>.";
+    $("prompt").textContent = (settings.clef === "both" ? CLEFS[learnClef].name + ": tap" : "Tap") + " a line or a space to put a note there.";
     showLearn(false);
   }
   function showLearn(sound) {
     var n = noteAt(learnClef, learnP);
     view.hl = learnP; view.label = CLEFS[learnClef].name + ". The note " + n.letter + " is " + placeName(learnP) + ".";
-    drawStaff(learnClef, noteSvg(n, 340, "is-now"), rangeSteps().filter(function (p) { return p >= -2 && p <= 10; }));
+    drawStaff(learnClef, staffLabels(learnClef, learnP) + noteSvg(n, 340, "is-now"), rangeSteps().filter(function (p) { return p >= -2 && p <= 10; }));
     lightWord(learnP);
     bigLetter(n.letter);
     if (sound) {
@@ -230,6 +237,21 @@
       say(n.letter + (w && w !== n.letter ? ". " + w : ""));
       announce(n.letter + ", " + placeName(learnP) + (w ? ", " + w : ""));
     }
+  }
+  // The letter (and memory word) on each line and space: lines on the left, spaces on the right.
+  function staffLabels(clef, litP) {
+    var s = "";
+    rangeSteps().forEach(function (p) {
+      if (p < -2 || p > 10) return;
+      var n = noteAt(clef, p), w = trickWord(clef, p), line = p % 2 === 0;
+      var rest = w && w.length > 1 ? w.slice(1) : "";
+      var x = line ? 104 : 410, y = yOf(p), wd = 22 + (rest ? rest.length * 8.4 + 14 : 0);
+      s += '<g class="lbl ' + (line ? "lbl-line" : "lbl-space") + (p === litP ? " is-lit" : "") + '" aria-hidden="true">' +
+        '<rect x="' + x + '" y="' + (y - 8.5) + '" width="' + wd + '" height="17" rx="6"/>' +
+        '<text x="' + (x + 11) + '" y="' + (y + 5.6) + '"><tspan class="lbl-letter" text-anchor="middle">' + n.letter + '</tspan></text>' +
+        (rest ? '<text class="lbl-rest" x="' + (x + 23) + '" y="' + (y + 5) + '">' + w + '</text>' : "") + "</g>";
+    });
+    return s;
   }
   function learnTo(p) {
     var r = rangeSteps(); p = Math.max(r[0], Math.min(r[r.length - 1], p));
@@ -395,6 +417,8 @@
     Array.prototype.forEach.call(document.querySelectorAll("[data-mode]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.mode === m)); });
     Array.prototype.forEach.call(document.querySelectorAll("[data-clef]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.clef === settings.clef)); });
     $("learn-tools").hidden = m !== "learn";
+    $("tricks").hidden = m === "learn";
+    root.classList.toggle("is-learn", m === "learn");
     $("answers").hidden = m === "learn";
     $("slots").hidden = m !== "spell";
     $("btn-next").hidden = true; $("btn-show").hidden = false;
@@ -424,8 +448,6 @@
     var h = e.target.closest && e.target.closest(".hit");
     if (h && settings.mode === "learn") { audio(); learnTo(Number(h.getAttribute("data-p"))); }
   });
-  $("btn-up").addEventListener("click", function (e) { if (e.detail > 0) this.blur(); audio(); learnTo(learnP + 1); });
-  $("btn-down").addEventListener("click", function (e) { if (e.detail > 0) this.blur(); audio(); learnTo(learnP - 1); });
   $("btn-other-clef").addEventListener("click", function (e) {
     if (e.detail > 0) this.blur(); audio();
     learnClef = learnClef === "treble" ? "bass" : "treble"; startLearn(); showLearn(true);
@@ -462,7 +484,7 @@
   function scanItems() {
     if (!settings.scan || openPanel) return [];
     return Array.prototype.filter.call(document.querySelectorAll("#play .scan-item"), function (el) {
-      return !el.disabled && el.offsetParent !== null && !el.classList.contains("is-wrong");
+      return !el.disabled && el.getClientRects().length > 0 && !el.classList.contains("is-wrong");
     });
   }
   function paintScan() {
@@ -494,7 +516,9 @@
     if (el.id === "btn-pause") {
       scan.paused = true; el.textContent = "Paused: press to go on"; paintScan(); restartScan(false); announce("Paused"); return;
     }
-    if (el.classList.contains("letter")) pick(el.dataset.letter); else el.click();
+    if (el.classList.contains("letter")) pick(el.dataset.letter);
+    else if (el.classList.contains("hit")) learnTo(Number(el.getAttribute("data-p")));
+    else el.click();
     // Keep the light where it was, unless the choices changed.
     setTimeout(function () { restartScan(false); }, 30);
   }
