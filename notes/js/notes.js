@@ -97,10 +97,13 @@
   function playYay() { [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone(f, 0.12 * i, 0.5, "sine", 0.22); }); }
 
   var speakQueue = null;
+  var SAY_LETTER = { A: "ay", B: "bee", C: "see", D: "dee", E: "ee", F: "eff", G: "jee" };
   function say(text) {
     if (!settings.speak || !window.speechSynthesis) return;
     try {
       speechSynthesis.cancel();
+      // Say single letters by their names, so voices don't say "capital A".
+      text = String(text).replace(/\b([A-G])\b/g, function (m, L) { return SAY_LETTER[L]; });
       var u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.lang = "en-US";
       speakQueue = u; speechSynthesis.speak(u);
     } catch (e) { /* ignore */ }
