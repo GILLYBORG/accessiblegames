@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Note Catcher</title>
+<meta name="description" content="Learn to read music notes on the treble clef and bass clef (F clef).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261213a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Note Catcher">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<!--
+  Note Catcher: read notes on the treble clef and the bass clef (F clef).
+  Three modes: Learn the tricks (Every Good Boy Deserves Fudge, FACE, Good Boys Do Fine Always,
+  All Cows Eat Grass), Name the note (with an optional moving note), and Spell a word.
+  Links: ?mode=learn|name|spell  &clef=treble|bass|both  &scan=1
+  Test hook: window.NoteCatcher.
+-->
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Note Catcher</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="choosers" aria-label="Game choices">
+    <div class="seg" role="group" aria-label="Game">
+      <button type="button" class="seg-btn" data-mode="learn">Learn the tricks</button>
+      <button type="button" class="seg-btn" data-mode="name">Name the note</button>
+      <button type="button" class="seg-btn" data-mode="spell">Spell a word</button>
+    </div>
+    <div class="seg" role="group" aria-label="Clef">
+      <button type="button" class="seg-btn" data-clef="treble">Treble</button>
+      <button type="button" class="seg-btn" data-clef="bass">Bass (F clef)</button>
+      <button type="button" class="seg-btn" data-clef="both">Both</button>
+    </div>
+  </nav>
+
+  <main class="play" id="play">
+    <div class="top-line">
+      <p class="prompt" id="prompt">Tap a word to put a note there.</p>
+      <p class="score" id="score" aria-live="off"></p>
+    </div>
+
+    <div class="staff-card" id="staff-card">
+      <svg class="staff" id="staff" viewBox="0 22 600 178" role="img" aria-labelledby="staff-label">
+        <title id="staff-label">Music staff</title>
+      </svg>
+      <div class="big-letter" id="big-letter" aria-hidden="true"></div>
+      <div class="cheer" id="cheer" aria-hidden="true"></div>
+    </div>
+
+    <!-- The memory tricks. Buttons in Learn mode; hints (that fade) in the other modes. -->
+    <div class="tricks" id="tricks">
+      <div class="trick-row" id="row-lines"><span class="row-name">Lines</span><div class="words" id="words-lines"></div></div>
+      <div class="trick-row" id="row-spaces"><span class="row-name">Spaces</span><div class="words" id="words-spaces"></div></div>
+    </div>
+
+    <!-- Learn mode: walk up and down -->
+    <div class="answers" id="learn-tools">
+      <button type="button" class="btn big scan-item" id="btn-down">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v15M5 12l7 7 7-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Step down</span>
+      </button>
+      <button type="button" class="btn big scan-item" id="btn-up">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Step up</span>
+      </button>
+      <button type="button" class="btn big scan-item" id="btn-other-clef" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Show bass clef</span>
+      </button>
+    </div>
+
+    <!-- Name the note and Spell a word -->
+    <div class="slots" id="slots" aria-live="polite"></div>
+    <div class="answers" id="answers">
+      <div class="letters" id="letters" role="group" aria-label="Note names"></div>
+      <div class="helpers">
+        <button type="button" class="btn scan-item" id="btn-hear">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span>Hear it</span>
+        </button>
+        <button type="button" class="btn scan-item" id="btn-show">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.4 2.5c-.6.3-.9.8-.9 1.5V14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.4" fill="currentColor"/></svg>
+          <span>I'm not sure</span>
+        </button>
+        <button type="button" class="btn btn-primary scan-item" id="btn-next" hidden>
+          <span>Next word</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <button type="button" class="btn pause-item scan-item" id="btn-pause" hidden>Pause</button>
+  </main>
+</div>
+
+<button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <span>Exit full screen</span>
+</button>
+
+<p class="sr-only" id="live" aria-live="polite"></p>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher settings</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section>
+        <h3>Which notes</h3>
+        <div class="field">
+          <label for="set-range">Notes to use</label>
+          <select id="set-range">
+            <option value="staff">Lines and spaces on the staff</option>
+            <option value="near">Add the notes just above and below</option>
+            <option value="ledger">Add ledger lines too (like middle C)</option>
+          </select>
+        </div>
+      </section>
+      <section>
+        <h3>Hints</h3>
+        <div class="field">
+          <label for="set-hints">Memory tricks (Every Good Boy..., FACE...)</label>
+          <select id="set-hints">
+            <option value="fade">Fade away as the student gets notes right</option>
+            <option value="always">Always show</option>
+            <option value="mistake">Only after a mistake</option>
+          </select>
+        </div>
+      </section>
+      <section>
+        <h3>Moving note (Name the note)</h3>
+        <div class="field">
+          <label for="set-speed">The note slides toward the clef</label>
+          <select id="set-speed" aria-describedby="speed-desc">
+            <option value="0">Off: take as long as you need</option>
+            <option value="12">Slow</option>
+            <option value="7">Medium</option>
+            <option value="4">Fast</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-speedup">
+          <input type="checkbox" id="set-speedup">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Speed up with each right answer in a row</span>
+        </label>
+        <p class="help" id="speed-desc">Optional time pressure for students who enjoy it. It stays off while switch scanning is on.</p>
+      </section>
+      <section>
+        <h3>Sound</h3>
+        <label class="toggle" for="set-speak">
+          <input type="checkbox" id="set-speak">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Say letters and words out loud</span>
+        </label>
+        <label class="toggle" for="set-sound">
+          <input type="checkbox" id="set-sound">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Play the notes and game sounds</span>
+        </label>
+      </section>
+      <section>
+        <h3>Switch scanning</h3>
+        <label class="toggle" for="set-scan">
+          <input type="checkbox" id="set-scan" aria-describedby="scan-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Switch scanning</span>
+        </label>
+        <p class="help" id="scan-desc">The choices light up one at a time. Press Space, Enter or a switch to pick the lit one. Link: ?scan=1</p>
+        <div class="field">
+          <label for="set-scan-speed">Time on each choice: <output id="scan-speed-out"></output></label>
+          <input type="range" id="set-scan-speed" min="1" max="6" step="0.5">
+        </div>
+      </section>
+      <section>
+        <h3>Keyboard</h3>
+        <p class="help">Keys A to G name the note. In Learn the tricks, the up and down arrows move the note.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add the page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="js/notes.js?v=20261213a"></script>
+</body>
+</html>
