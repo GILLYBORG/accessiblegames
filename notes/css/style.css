@@ -154,7 +154,7 @@ button.word { cursor: pointer; touch-action: manipulation; min-height: 54px; fle
   .shake { animation: shake .35s; }
   @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 }
-@media (prefers-reduced-motion: reduce) { .cheer.is-on { animation-duration: .01s; opacity: 1; } .tricks { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cheer.is-on { animation: none; opacity: 1; } .tricks { transition: none; } }
 
 /* ---------- Full screen: only the game and one exit button ---------- */
 .is-fullscreen .bar, .is-fullscreen .choosers { display: none; }
