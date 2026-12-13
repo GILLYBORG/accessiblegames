@@ -187,6 +187,9 @@
   }
   function cheer(text) {
     var c = $("cheer"); c.textContent = text; c.classList.remove("is-on"); void c.offsetWidth; c.classList.add("is-on");
+    // Take it away after a moment, whatever the animation does (iPads with Reduce Motion skip it).
+    clearTimeout(cheer.t);
+    cheer.t = setTimeout(function () { c.classList.remove("is-on"); c.textContent = ""; }, 1800);
     playYay(); say(text);
   }
   function bigLetter(text, wrong) { var b = $("big-letter"); b.textContent = text || ""; b.classList.toggle("is-wrong", !!wrong); }
