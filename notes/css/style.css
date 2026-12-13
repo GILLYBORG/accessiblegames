@@ -80,6 +80,15 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .staff .hl-line { stroke: var(--line-col); stroke-width: 5; stroke-linecap: round; }
 .staff .hl-space { fill: var(--space-col); opacity: .22; }
 .staff .hit { fill: transparent; cursor: pointer; }
+.staff .lbl rect { fill: #fffdf6; stroke: #c9d3e8; stroke-width: 1; }
+.staff .lbl-letter { font: 900 16px var(--round); }
+.staff .lbl-line .lbl-letter { fill: var(--line-col); }
+.staff .lbl-space .lbl-letter { fill: var(--space-col); }
+.staff .lbl-rest { font: 700 13px var(--font); fill: #3c4a66; }
+.staff .lbl.is-lit rect { fill: #ffd23f; stroke: #14213d; stroke-width: 1.5; }
+.staff .lbl.is-lit .lbl-rest { fill: #14213d; }
+.is-learn .staff { max-height: 64vh; }
+.staff .hit.is-scan { fill: rgba(255, 210, 63, .45); outline: none !important; box-shadow: none !important; }
 .staff .end-bar { stroke: var(--ink); stroke-width: 1.6; }
 
 .big-letter {
@@ -193,3 +202,5 @@ button.word { cursor: pointer; touch-action: manipulation; min-height: 54px; fle
   .staff-card, .letter, .word { border: 3px solid CanvasText; }
   .is-scan { outline-color: Highlight !important; }
 }
+.learn-tip { flex: 1 1 100%; margin: 0; text-align: center; font-size: 1.2rem; color: var(--muted); }
+.learn-tip .tip-line { color: #9fc0ff; } .learn-tip .tip-space { color: #ffb36b; }

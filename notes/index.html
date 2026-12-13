@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261213a">
+<link rel="stylesheet" href="css/style.css?v=20261213b">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -79,16 +79,9 @@
       <div class="trick-row" id="row-spaces"><span class="row-name">Spaces</span><div class="words" id="words-spaces"></div></div>
     </div>
 
-    <!-- Learn mode: walk up and down -->
+    <!-- Learn mode: switch clef (with Both). Arrow keys walk up and down. -->
     <div class="answers" id="learn-tools">
-      <button type="button" class="btn big scan-item" id="btn-down">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v15M5 12l7 7 7-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Step down</span>
-      </button>
-      <button type="button" class="btn big scan-item" id="btn-up">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Step up</span>
-      </button>
+      <p class="learn-tip" id="learn-tip"></p>
       <button type="button" class="btn big scan-item" id="btn-other-clef" hidden>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Show bass clef</span>
@@ -221,6 +214,6 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
-<script src="js/notes.js?v=20261213a"></script>
+<script src="js/notes.js?v=20261213b"></script>
 </body>
 </html>
