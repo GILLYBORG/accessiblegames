@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snowball Throw</title>
+<meta name="claude:search" content="A first-person winter video: hold the screen, mouse, space bar or a switch and gloved hands scoop snow, pack a snowball and throw it at a tree. Let go and the video pauses. A calm sensory cause-and-effect experience.">
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<style>
+  :root { --ink: #f4f7fb; --soft: rgba(244,247,251,.75); }
+  html, body { margin: 0; height: 100%; background: #0d1116; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  #stage { position: fixed; inset: 0; background: linear-gradient(#dfe4ea, #cdd4dc); }
+  #stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  /* tall screens (phones held upright): show the whole shot instead of zooming into one leg */
+  @media (max-aspect-ratio: 1/1) { #stage video { object-fit: contain; } }
+  #stage video.on { opacity: 1; }
+  #vignette { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(10,14,20,.45) 100%); }
+  #hint { position: fixed; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom));
+    text-align: center; font-size: 17px; letter-spacing: .02em; color: var(--soft);
+    text-shadow: 0 1px 8px rgba(0,0,0,.45); transition: opacity 1.2s ease; pointer-events: none; }
+  #start { position: fixed; inset: 0; display: grid; place-items: center; z-index: 5;
+    background: rgba(13,17,22,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    transition: opacity .8s ease; }
+  #start.gone { opacity: 0; pointer-events: none; }
+  #start .card { text-align: center; max-width: 420px; padding: 24px; }
+  #start h1 { font-weight: 600; font-size: 30px; margin: 0 0 10px; }
+  #start p { margin: 0 0 26px; color: var(--soft); line-height: 1.5; }
+  #load { width: 260px; max-width: 80vw; height: 12px; margin: 0 auto 10px; border-radius: 999px;
+    background: rgba(244,247,251,.2); overflow: hidden; }
+  #loadFill { height: 100%; width: 0; border-radius: 999px; background: #f4f7fb; transition: width .2s ease; }
+  #loadText { font-size: 15px; margin: 0 0 22px !important; }
+  #start.ready #load { visibility: hidden; }
+  #start button { font: inherit; font-size: 18px; color: #12202e; background: #f4f7fb; border: 0;
+    border-radius: 999px; padding: 14px 34px; cursor: pointer; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+  #gear { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 14px; z-index: 4;
+    width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(13,17,22,.35);
+    color: var(--ink); font-size: 20px; cursor: pointer; }
+  #home { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 14px; z-index: 6;
+    display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px;
+    background: rgba(13,17,22,.35); color: var(--ink); text-decoration: none; font-size: 16px; }
+  #home svg { width: 20px; height: 20px; }
+  .round { position: fixed; top: max(14px, env(safe-area-inset-top)); z-index: 6; width: 40px; height: 40px;
+    border-radius: 50%; border: 0; padding: 0; background: rgba(13,17,22,.35); color: var(--ink); cursor: pointer;
+    display: grid; place-items: center; }
+  .round svg { width: 22px; height: 22px; }
+  #fs { right: 62px; }
+  #exitfs { right: 14px; display: none; }
+  body.is-fullscreen #home, body.is-fullscreen #gear, body.is-fullscreen #fs,
+  body.is-fullscreen #panel, body.is-fullscreen #debug { display: none !important; }
+  body.is-fullscreen #exitfs { display: grid; }
+  #fs:focus-visible, #exitfs:focus-visible,
+  #home:focus-visible, #gear:focus-visible { outline: 3px solid #ffd84d; outline-offset: 2px; }
+  #panel { position: fixed; top: calc(max(14px, env(safe-area-inset-top)) + 50px); right: 14px; z-index: 4;
+    width: 250px; padding: 14px 16px; border-radius: 14px; background: rgba(13,17,22,.78);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 14px; display: none; }
+  #panel.open { display: block; }
+  #panel label { display: block; margin: 10px 0 4px; color: var(--soft); }
+  #panel input[type=range] { width: 100%; }
+  #panel .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  #debug { position: fixed; left: 10px; top: 64px; z-index: 4; font: 12px ui-monospace, Menlo, monospace;
+    background: rgba(0,0,0,.55); padding: 6px 8px; border-radius: 6px; display: none; white-space: pre; }
+  #fade { position: fixed; inset: 0; background: #f4f7fb; opacity: 0; pointer-events: none; transition: opacity .45s ease; }
+  #fade.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- src is set by the script once the video has downloaded (see "preloading" below) -->
+  <video id="v" playsinline preload="auto"></video>
+</div>
+<div id="vignette"></div>
+<div id="fade"></div>
+<div id="hint">Hold anywhere to make a snowball &nbsp;·&nbsp; let go to stop</div>
+
+<a id="home" href="../"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span></a>
+<button id="fs" class="round" aria-label="Full screen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button id="exitfs" class="round" aria-label="Exit full screen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button id="gear" aria-label="Settings">⚙︎</button>
+<div id="panel" role="dialog" aria-label="Settings">
+  <label for="vol">Sound volume (not on iPad: use its buttons)</label>
+  <input id="vol" type="range" min="0" max="1" step="0.01" value="1">
+  <div class="row"><input id="again" type="checkbox" checked><label for="again" style="margin:0">Keep holding to throw again</label></div>
+  <div class="row"><input id="auto" type="checkbox"><label for="auto" style="margin:0">Play on its own</label></div>
+</div>
+
+<div id="start">
+  <div class="card">
+    <h1>Snowball Throw</h1>
+    <p>Hold your finger on the screen (or the mouse, the space bar or a switch) to make a snowball and throw it.<br>Let go and everything stops.</p>
+    <div id="load" role="progressbar" aria-label="Loading the snow" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="loadFill"></div></div>
+    <p id="loadText" aria-live="polite">Loading the snow… 0%</p>
+    <button id="go">Tap to begin</button>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script>
+// Opened from the Sensory Room menu: the main button goes back there (Home lives on that menu).
+if (new URLSearchParams(location.search).get('from') === 'sensory') {
+  document.getElementById('home').href = '../sensory/';
+  document.querySelector('#home span').textContent = 'Sensory Room';
+}
+
+const $ = id => document.getElementById(id);
+const v = $('v');
+let held = false, started = false, autoPlay = false, between = false, waitRelease = false;
+
+/* ------------------------------------------------------------------
+   Preloading: the clip starts downloading the moment the page opens,
+   before "Tap to begin", with a progress bar. It is kept in memory as a
+   blob, so iPad Safari (which ignores preload="auto") never stalls.
+------------------------------------------------------------------- */
+const VIDEO_FILE = 'snowball-720.mp4';
+const SIZE = 1992733;                       // used if the server doesn't say
+function showProgress(got, total) {
+  const pct = Math.min(100, Math.round(100 * got / total));
+  $('loadFill').style.width = pct + '%';
+  $('load').setAttribute('aria-valuenow', pct);
+  $('loadText').textContent = pct < 100 ? `Loading the snow… ${pct}%` : 'Ready';
+}
+async function download(file) {
+  const res = await fetch(file);
+  if (!res.ok) throw new Error(file + ' ' + res.status);
+  const len = +res.headers.get('Content-Length');
+  const total = (len && !res.headers.get('Content-Encoding')) ? len : SIZE;
+  if (!res.body || !res.body.getReader) { const b = await res.arrayBuffer(); showProgress(1, 1); return b; }
+  const reader = res.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length; showProgress(got, Math.max(total, got));
+  }
+  return new Blob(parts, { type: 'video/mp4' });
+}
+const mediaReady = download(VIDEO_FILE).then(blob => {
+  v.src = URL.createObjectURL(blob instanceof Blob ? blob : new Blob([blob], { type: 'video/mp4' })); v.load();
+}).catch(err => {                           // fall back to letting the video stream normally
+  console.warn(err); v.src = VIDEO_FILE; v.load();
+}).then(() => new Promise(res => {          // wait until the first frame can be shown
+  if (v.readyState >= 2) return res();
+  v.addEventListener('loadeddata', res, { once: true });
+  v.addEventListener('error', res, { once: true });
+  setTimeout(res, 15000);
+})).then(() => { showProgress(1, 1); $('start').classList.add('ready'); });
+
+/* -------------------------- play / pause -------------------------- */
+function update() {
+  if (!started || between) return;
+  const go = (held && !waitRelease) || autoPlay;
+  if (go && v.paused) v.play().catch(() => {});
+  if (!go && !v.paused) v.pause();
+}
+// The clip has ended (snowball hit the tree): soft white fade, back to the start.
+// If "keep holding" is off, the student lets go and presses again for the next one.
+v.addEventListener('ended', () => {
+  between = true;
+  $('fade').classList.add('on');
+  setTimeout(() => {
+    v.currentTime = 0;
+    if (!$('again').checked && !autoPlay && held) waitRelease = true;
+    setTimeout(() => { $('fade').classList.remove('on'); between = false; update(); }, 250);
+  }, 500);
+});
+
+function press() { if (!started) return; held = true; hideHint(); update(); }
+function release() { held = false; waitRelease = false; update(); }
+
+/* -------------------------- controls -------------------------- */
+const isUI = e => e.target.closest && (e.target.closest('#panel') || e.target.closest('#gear') || e.target.closest('#home') || e.target.closest('#fs') || e.target.closest('#exitfs') || e.target.closest('#start'));
+window.addEventListener('pointerdown', e => { if (isUI(e)) return; press(); });
+window.addEventListener('pointerup', release);
+window.addEventListener('pointercancel', release);
+window.addEventListener('blur', release);
+// Space or Enter: most switch interfaces send one of these
+const isKey = e => e.code === 'Space' || e.key === 'Enter';
+window.addEventListener('keydown', e => {
+  if (!isKey(e) || !started || (e.target.closest && e.target.closest('#panel, #home, #gear, #fs, #exitfs'))) return;
+  e.preventDefault(); if (!e.repeat) press();
+});
+window.addEventListener('keyup', e => { if (isKey(e) && started) release(); });
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+/* Full screen: hides every control except the exit button. Where the browser has no
+   full-screen support (iPhone), the same look is used without leaving the browser frame. */
+let pseudoFs = false;
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+function updateFs() {
+  const on = !!fsEl() || pseudoFs;
+  document.body.classList.toggle('is-fullscreen', on);
+  if (on) { $('panel').classList.remove('open'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+  else if (document.activeElement === $('exitfs')) $('fs').focus();
+}
+function enterFs() {
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const fallback = () => { pseudoFs = true; updateFs(); };
+  if (!req) return fallback();
+  try { const p = req.call(el); if (p && p.catch) p.catch(fallback); } catch (_) { fallback(); }
+}
+function exitFs() {
+  if (pseudoFs) { pseudoFs = false; updateFs(); return; }
+  const ex = document.exitFullscreen || document.webkitExitFullscreen;
+  if (fsEl() && ex) { const p = ex.call(document); if (p && p.catch) p.catch(() => {}); }
+}
+$('fs').onclick = () => { enterFs(); $('fs').blur(); };
+$('exitfs').onclick = exitFs;
+document.addEventListener('fullscreenchange', updateFs);
+document.addEventListener('webkitfullscreenchange', updateFs);
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && pseudoFs) exitFs(); });
+
+let hintTimer;
+function hideHint() { clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').style.opacity = 0, 2500); }
+
+$('gear').onclick = () => { $('panel').classList.toggle('open'); $('gear').blur(); };
+$('vol').oninput = e => { v.volume = +e.target.value; };
+$('auto').onchange = e => { autoPlay = e.target.checked; e.target.blur(); if (autoPlay) hideHint(); update(); };
+$('again').onchange = e => e.target.blur();
+
+let going = false;
+$('go').onclick = async () => {
+  if (going) return; going = true;
+  $('go').textContent = 'Loading…';
+  await mediaReady;
+  try { await v.play(); v.pause(); } catch (_) {}    // unlock playback with sound on iPad
+  v.currentTime = 0; v.style.opacity = 1;
+  $('start').classList.add('gone'); $('go').blur(); started = true;
+};
+
+// Opened straight from disk, the browser won't load the video. Say so plainly.
+function showLoadProblem() {
+  const card = document.querySelector('#start .card');
+  card.innerHTML = '<h1>Can’t load the video</h1><p>This page needs to be opened through a web server, ' +
+    'with <b>snowball-720.mp4</b> in the same folder.<br><br>Opened straight from a file, the browser blocks it.</p>';
+  $('start').classList.remove('gone');
+}
+if (!/^https?:$/.test(location.protocol)) showLoadProblem();
+v.addEventListener('error', showLoadProblem);
+
+// show the first frame behind the start screen
+v.addEventListener('loadeddata', () => { v.style.opacity = 1; }, { once: true });
+
+// for testing: window.__snowball exposes state
+window.__snowball = { v, get held() { return held; }, hold(on) { on ? press() : release(); } };
+</script>
+</body>
+</html>
