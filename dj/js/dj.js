@@ -632,7 +632,7 @@
     btn.addEventListener("click", function () {
       wakeAudio();
       putOnRecord(s);
-      autoScratch("play"); // hear what it is
+      preview(s); // hear what it is
       announce(s.name + " is on the record.");
     });
     return btn;
@@ -642,6 +642,7 @@
     a.textContent = ""; b.textContent = "";
     SOUNDS.forEach(function (s) { a.appendChild(chip(s)); });
     voices.forEach(function (s) { b.appendChild(chip(s)); });
+    renderKidVoices();
     if (voices.length) {
       var clr = document.createElement("button");
       clr.type = "button"; clr.className = "chip chip-clear";
@@ -653,6 +654,42 @@
       var again = Array.prototype.filter.call(document.querySelectorAll(".chip"), function (c) { return c.textContent === focusName; })[0];
       if (again) again.focus();
     }
+  }
+  // Simple screen: a round button for each recording (its colour, a microphone and its number)
+  function renderKidVoices() {
+    var box = $("kid-voices"), keep = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.voice : null;
+    box.textContent = "";
+    voices.forEach(function (v) {
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "kid kid-voice"; btn.dataset.voice = v.id;
+      btn.style.background = v.color;
+      btn.setAttribute("aria-pressed", v === current ? "true" : "false");
+      btn.setAttribute("aria-label", v.name);
+      btn.innerHTML = MIC_ICON + "<span>" + v.num + "</span>";
+      btn.addEventListener("click", function (e) {
+        wakeAudio();
+        putOnRecord(v);
+        preview(v);
+        announce(v.name + " is on the record.");
+        if (e.detail > 0) btn.blur(); // so Space (a switch) scratches, not presses this again
+      });
+      box.appendChild(btn);
+      if (keep === v.id) btn.focus();
+    });
+    box.hidden = !voices.length;
+    root.classList.toggle("has-voices", voices.length > 0);
+  }
+  // Hear what is on the record once. With the beat on the record, a recording plays once over the beat.
+  function preview(s) {
+    if (!engineReady) return;
+    if (beatOnRecord() && beat && s.kind === "voice" && s.data) {
+      wakeAudio();
+      var buf = ctx.createBuffer(1, s.data.length, ctx.sampleRate), src = ctx.createBufferSource();
+      buf.getChannelData(0).set(s.data);
+      src.buffer = buf; src.connect(deckGain); src.start(ctx.currentTime + 0.02);
+      return;
+    }
+    autoScratch("play");
   }
   function clearVoices() {
     voices.forEach(function (v) { v.data = null; });
@@ -748,6 +785,7 @@
   }
   function closeMic(r) {
     setSession("playback");
+    setTimeout(wakeAudio, 120); // an iPhone can pause the sound when it switches back from the microphone
     clearTimeout(r.timer); cancelAnimationFrame(r.raf);
     if (r.node) { try { r.node.port.postMessage("stop"); r.src.disconnect(); r.node.disconnect(); r.sink.disconnect(); } catch (e) { /* ignore */ } }
     if (r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); }); // the microphone light goes off
@@ -773,11 +811,11 @@
     var clip = tidy(raw, ctx.sampleRate);
     if (!clip) { announceRec("I could not hear anything. Try again, a bit closer to the microphone."); return; }
     voiceCount++;
-    var v = { id: "voice" + voiceCount, name: "My voice " + voiceCount, kind: "voice", data: clip, color: VOICE_COLORS[(voiceCount - 1) % VOICE_COLORS.length] };
+    var v = { id: "voice" + voiceCount, num: voiceCount, name: "My voice " + voiceCount, kind: "voice", data: clip, color: VOICE_COLORS[(voiceCount - 1) % VOICE_COLORS.length] };
     voices.push(v);
     if (voices.length > 6) { voices.shift().data = null; }
     putOnRecord(v);
-    autoScratch("play");
+    preview(v);
     announce(v.name + " is on the record. Scratch it!");
   }
   var recHelpText = $("rec-help").textContent;
