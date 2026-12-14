@@ -21,7 +21,7 @@
   var defaults = {
     tempo: 1, beatVol: 70, scratchVol: 90, spin: true,
     pattern: "baby", onBeat: true,
-    recLen: 3, recQuiet: true, recCount: true, fsTipSeen: false,
+    recLen: 3, recQuiet: false, recCount: false, fsTipSeen: false, // hold to talk: no countdown, the beat keeps going (quieter)
     sens: 1,             // scratch sensitivity: how much sound a small movement makes
     target: "m",         // finger target on the record: off | s | m | l
     spot: "right",       // where the target sits: right | left | top | bottom
@@ -130,6 +130,7 @@
     var deckLevel = Math.pow(settings.scratchVol / 100, 1.6) * 0.8;
     // beat on the record: the live beat plays exactly as loud as the record's copy of it
     var beatLevel = beatOnRecord() ? deckLevel * 0.85 * loopNorm : Math.pow(settings.beatVol / 100, 1.6) * 0.55;
+    if (rec && rec.phase === "recording") beatLevel *= 0.35; // quieter while you talk, so the microphone hears you
     beatBus.gain.setTargetAtTime(beatLevel, t, 0.03);
     deckGain.gain.setTargetAtTime(deckLevel, t, 0.03);
   }
@@ -655,44 +656,69 @@
       if (again) again.focus();
     }
   }
-  // Simple screen: a round button for each recording (its colour, a microphone and its number)
+  // Simple screen: a pad for each recording (its colour, a microphone and its number).
+  // Tap a pad: it plays on the beat (like a DJ's sampler) and goes on the record to scratch.
+  var padIds = "";
   function renderKidVoices() {
-    var box = $("kid-voices"), keep = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.voice : null;
-    box.textContent = "";
-    voices.forEach(function (v) {
-      var btn = document.createElement("button");
-      btn.type = "button"; btn.className = "kid kid-voice"; btn.dataset.voice = v.id;
-      btn.style.background = v.color;
-      btn.setAttribute("aria-pressed", v === current ? "true" : "false");
-      btn.setAttribute("aria-label", v.name);
-      btn.innerHTML = MIC_ICON + "<span>" + v.num + "</span>";
-      btn.addEventListener("click", function (e) {
-        wakeAudio();
-        putOnRecord(v);
-        preview(v);
-        announce(v.name + " is on the record.");
-        if (e.detail > 0) btn.blur(); // so Space (a switch) scratches, not presses this again
+    var box = $("kid-voices"), ids = voices.map(function (v) { return v.id; }).join(",");
+    if (ids !== padIds) {
+      padIds = ids;
+      var keep = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.voice : null;
+      box.textContent = "";
+      voices.forEach(function (v) {
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.className = "kid kid-voice"; btn.dataset.voice = v.id;
+        btn.style.background = v.color;
+        btn.setAttribute("aria-label", v.name);
+        btn.innerHTML = MIC_ICON + "<span>" + v.num + "</span>";
+        // finger or mouse: plays the moment it goes down, so it can be tapped like a drum pad
+        btn.addEventListener("pointerdown", function (e) {
+          if (e.button > 0) return;
+          e.preventDefault(); // no focus, so Space (a switch) still scratches
+          padHit(v);
+        });
+        btn.addEventListener("click", function (e) { if (e.detail === 0) padHit(v); }); // keyboard
+        box.appendChild(btn);
+        if (keep === v.id) btn.focus();
       });
-      box.appendChild(btn);
-      if (keep === v.id) btn.focus();
+      box.hidden = !voices.length;
+      root.classList.toggle("has-voices", voices.length > 0);
+    }
+    Array.prototype.forEach.call(box.children, function (btn) {
+      btn.setAttribute("aria-pressed", current && btn.dataset.voice === current.id ? "true" : "false");
     });
-    box.hidden = !voices.length;
-    root.classList.toggle("has-voices", voices.length > 0);
   }
-  // Hear what is on the record once. With the beat on the record, a recording plays once over the beat.
+  function padHit(v) {
+    if (!engineReady || !v.data) return;
+    wakeAudio();
+    if (current !== v) { putOnRecord(v); announce(v.name + " is on the record."); }
+    playVoiceOnBeat(v);
+  }
+  // Play a recording once, starting on the next half beat when a beat is playing.
+  function playVoiceOnBeat(v) {
+    if (!engineReady || !v.data) return;
+    var t = ctx.currentTime + 0.02;
+    if (beat && settings.onBeat) t = nextEighth(t);
+    if (!v.buf) { v.buf = ctx.createBuffer(1, v.data.length, ctx.sampleRate); v.buf.getChannelData(0).set(v.data); }
+    if (v.src) { try { v.src.stop(t); } catch (e) { /* ignore */ } } // a new tap cuts the last one off
+    var src = ctx.createBufferSource();
+    src.buffer = v.buf; src.connect(deckGain); src.start(t);
+    v.src = src;
+    var btn = document.querySelector('#kid-voices [data-voice="' + v.id + '"]');
+    if (btn) {
+      var wait = Math.max(0, (t - ctx.currentTime) * 1000), len = v.data.length / ctx.sampleRate * 1000, my = (v.hits = (v.hits || 0) + 1);
+      setTimeout(function () { btn.classList.add("is-playing"); }, wait);
+      setTimeout(function () { if (v.hits === my) btn.classList.remove("is-playing"); }, wait + len);
+    }
+  }
+  // Hear what is on the record once: a recording plays on the beat; a built-in sound plays from the record.
   function preview(s) {
     if (!engineReady) return;
-    if (beatOnRecord() && beat && s.kind === "voice" && s.data) {
-      wakeAudio();
-      var buf = ctx.createBuffer(1, s.data.length, ctx.sampleRate), src = ctx.createBufferSource();
-      buf.getChannelData(0).set(s.data);
-      src.buffer = buf; src.connect(deckGain); src.start(ctx.currentTime + 0.02);
-      return;
-    }
+    if (s.kind === "voice" && s.data) { wakeAudio(); playVoiceOnBeat(s); return; }
     autoScratch("play");
   }
   function clearVoices() {
-    voices.forEach(function (v) { v.data = null; });
+    voices.forEach(function (v) { v.data = null; v.buf = null; v.src = null; });
     voices = [];
     if (current.kind === "voice") putOnRecord(SOUNDS[0]); else renderSounds();
     announce("Your recordings are cleared.");
@@ -705,14 +731,54 @@
   function recLabel(text) {
     $("rec-label").textContent = text;
     // the simple screen's round button has room for one short word
-    $("kid-mic-label").textContent = text === "Record my voice" ? "My voice" : /^\d/.test(text) ? text.replace("…", "") : rec && rec.phase === "recording" ? "Stop" : "Wait";
+    $("kid-mic-label").textContent = text === "Record my voice" ? "My voice" : /^\d/.test(text) ? text.replace("…", "") : rec && rec.phase === "recording" ? (rec.hold ? "Talk!" : "Stop") : "Wait";
   }
-  function recClick() {
-    if (rec) { if (rec.phase === "recording") stopRecording(); else cancelRecording("Recording cancelled."); return; }
+  /* Hold the button and talk, let go to finish (like a walkie-talkie). A quick tap, a key or a switch
+     starts it instead, and a second tap (or the time limit) finishes it. */
+  var micPress = null;
+  function micDown() {
+    if (rec) { // recording started with a tap: this press finishes it
+      micPress = null;
+      if (rec.phase === "recording") stopRecording(); else cancelRecording("Recording cancelled.");
+      return;
+    }
+    micPress = { at: now() };
     startRecording();
+    if (rec) rec.hold = true;
   }
-  recBtn.addEventListener("click", recClick);
-  $("kid-mic").addEventListener("click", recClick);
+  function micUp() {
+    if (!micPress) return;
+    var held = now() - micPress.at;
+    micPress = null;
+    if (!rec) return;
+    if (held < 350 || rec.phase !== "recording") { // a tap, or let go while the microphone was still starting
+      rec.hold = false;
+      recLabel(rec.phase === "recording" ? "Recording… tap to stop" : "Waiting for the microphone");
+      return;
+    }
+    stopRecording();
+  }
+  [recBtn, $("kid-mic")].forEach(function (btn) {
+    btn.addEventListener("pointerdown", function (e) {
+      if (e.button > 0) return;
+      e.preventDefault();
+      try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      micDown();
+    });
+    btn.addEventListener("pointerup", micUp);
+    btn.addEventListener("pointercancel", micUp);
+    btn.addEventListener("contextmenu", function (e) { e.preventDefault(); }); // a long press must not open a menu
+    btn.addEventListener("keydown", function (e) {
+      if (e.key !== " " && e.key !== "Enter") return;
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) micDown();
+    });
+    btn.addEventListener("keyup", function (e) {
+      if (e.key !== " " && e.key !== "Enter") return;
+      e.preventDefault(); e.stopPropagation();
+      micUp();
+    });
+  });
   function startRecording() {
     if (!engineReady) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -735,7 +801,7 @@
       if (!rec || rec.phase !== "asking") { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       rec.stream = stream;
       if (settings.recQuiet && beat) stopBeat(true);
-      if (settings.recCount) countdown(3); else beginCapture();
+      if (settings.recCount && !rec.hold) countdown(3); else beginCapture();
     }, function (err) {
       cancelRecording();
       var name = (err && err.name) || "Error";
@@ -769,13 +835,15 @@
     rec.node.port.onmessage = function (e) { if (rec) rec.chunks.push(e.data); };
     rec.phase = "recording";
     rec.startAt = now();
-    recLabel("Recording… tap to stop");
+    applyVolumes(); // the beat goes quieter while you talk
+    recLabel(rec.hold ? "Recording… let go to stop" : "Recording… tap to stop");
     announce("Recording. Say something!");
     var max = settings.recLen * 1000;
     (function tick() {
       if (!rec || rec.phase !== "recording") return;
       var u = (now() - rec.startAt) / max;
       $("rec-fill").style.width = Math.min(100, u * 100) + "%";
+      $("kid-mic").style.setProperty("--p", Math.min(100, u * 100).toFixed(1));
       if (u >= 1) { stopRecording(); return; }
       rec.raf = requestAnimationFrame(tick);
     })();
@@ -791,6 +859,8 @@
     if (r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); }); // the microphone light goes off
     recBtn.classList.remove("is-recording"); $("kid-mic").classList.remove("is-recording");
     $("rec-fill").style.width = "0";
+    $("kid-mic").style.removeProperty("--p");
+    applyVolumes();
     recLabel("Record my voice");
     if (settings.recQuiet && r.beatWas && !beat) startBeat(r.beatWas);
   }
@@ -813,7 +883,7 @@
     voiceCount++;
     var v = { id: "voice" + voiceCount, num: voiceCount, name: "My voice " + voiceCount, kind: "voice", data: clip, color: VOICE_COLORS[(voiceCount - 1) % VOICE_COLORS.length] };
     voices.push(v);
-    if (voices.length > 6) { voices.shift().data = null; }
+    if (voices.length > 6) { var old = voices.shift(); old.data = null; old.buf = null; }
     putOnRecord(v);
     preview(v);
     announce(v.name + " is on the record. Scratch it!");
