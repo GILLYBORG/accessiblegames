@@ -4687,6 +4687,19 @@
   /* ---------- Start ---------- */
   $("title").textContent = cfg.title;
   buildMenu();
+  // Balanced rows: tiles keep one size that follows the screen, a lone tile never
+  // stretches, and a group fills its rows evenly (4 tiles in 3 columns become 2 + 2,
+  // not 3 + 1) by starting each new row at the first column.
+  function balanceMenu() {
+    document.querySelectorAll("#cards .cards").forEach(function (ul) {
+      var items = ul.children, n = items.length;
+      var cols = getComputedStyle(ul).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+      var per = n > cols ? Math.ceil(n / Math.ceil(n / cols)) : n;
+      for (var i = 0; i < n; i++) items[i].style.gridColumnStart = (i > 0 && i % per === 0) ? "1" : "";
+    });
+  }
+  balanceMenu();
+  window.addEventListener("resize", balanceMenu);
   bindSettings();
   $("btn-menu").addEventListener("click", function () { showMenu(true); });
   $("btn-save-art").addEventListener("click", function () { if (current && current.save) current.save(); });
