@@ -247,12 +247,18 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .kid-scratch.is-down { background: #ffffff; box-shadow: 0 0 0 4px var(--focus); }
 .kid-mic { background: #ff5d7f; color: #fff; }
 .kid-mic.is-recording { background: #ffffff; color: #b3123a; box-shadow: 0 0 0 4px #ff5d7f; }
+/* while recording, the button fills up like a clock as the time runs out */
+.kid-mic.is-recording { background: conic-gradient(#ffc2cf calc(var(--p, 0) * 1%), #ffffff 0); }
+.kid-mic, .kid-voice { -webkit-touch-callout: none; touch-action: none; }
 /* one round button per recording, next to the three big ones */
 .kid-voices { display: none; }
 .is-simple .kid-voices:not([hidden]) { display: grid; grid-template-columns: repeat(2, 72px); grid-auto-rows: 72px; gap: 12px; align-content: center; }
 .kid-voice { width: 72px; height: 72px; font-size: 1.5rem; color: #000; }
 .kid-voice svg { width: 32%; height: 32%; }
 .kid-voice[aria-pressed="true"] { box-shadow: 0 0 0 5px #ffffff, 0 0 0 9px var(--focus); }
+.kid-voice.is-playing { transform: scale(1.12); border-color: #000; }
+.kid-voice { transition: transform 80ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .kid-voice { transition: none; } .kid-voice.is-playing { transform: none; } }
 .is-simple.has-voices .turntable { width: min(calc(100vw - 370px), calc(100dvh - 96px), 980px); }
 .is-simple.has-voices.is-fullscreen .turntable { width: min(calc(100vw - 370px), calc(100dvh - 24px), 1100px); }
 .panel-side { display: flex; flex-direction: column; gap: 14px; }
