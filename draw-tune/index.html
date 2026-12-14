@@ -293,6 +293,13 @@
   </div>
 </div>
 
+<script>
+// Opened from the Sensory Room menu: the main button goes back there (Home lives on that menu).
+if (new URLSearchParams(location.search).get('from') === 'sensory') {
+  var hb = document.getElementById('btn-home');
+  hb.href = '../sensory/'; hb.querySelector('span').textContent = 'Sensory Room';
+}
+</script>
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
 <script src="../loops/js/sounds.js?v=20261206a"></script>
