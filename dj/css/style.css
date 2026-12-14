@@ -247,6 +247,14 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .kid-scratch.is-down { background: #ffffff; box-shadow: 0 0 0 4px var(--focus); }
 .kid-mic { background: #ff5d7f; color: #fff; }
 .kid-mic.is-recording { background: #ffffff; color: #b3123a; box-shadow: 0 0 0 4px #ff5d7f; }
+/* one round button per recording, next to the three big ones */
+.kid-voices { display: none; }
+.is-simple .kid-voices:not([hidden]) { display: grid; grid-template-columns: repeat(2, 72px); grid-auto-rows: 72px; gap: 12px; align-content: center; }
+.kid-voice { width: 72px; height: 72px; font-size: 1.5rem; color: #000; }
+.kid-voice svg { width: 32%; height: 32%; }
+.kid-voice[aria-pressed="true"] { box-shadow: 0 0 0 5px #ffffff, 0 0 0 9px var(--focus); }
+.is-simple.has-voices .turntable { width: min(calc(100vw - 370px), calc(100dvh - 96px), 980px); }
+.is-simple.has-voices.is-fullscreen .turntable { width: min(calc(100vw - 370px), calc(100dvh - 24px), 1100px); }
 .panel-side { display: flex; flex-direction: column; gap: 14px; }
 .panel-side:empty { display: none; }
 .panel-side h2 { margin: 6px 0 0; font: 800 1.2rem/1.1 var(--round); }
@@ -256,7 +264,30 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
   .is-simple .turntable { width: min(calc(100vw - 28px), calc(100dvh - 210px), 980px); }
   .is-simple.is-fullscreen .turntable { width: min(calc(100vw - 28px), calc(100dvh - 130px), 1100px); }
   .is-simple .kid-row { flex-direction: row; gap: 22px; }
+  .is-simple .kid-voices:not([hidden]) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 64px; grid-auto-rows: 64px; justify-content: center; }
+  .kid-voice { width: 64px; height: 64px; }
+  .is-simple.has-voices .turntable { width: min(calc(100vw - 28px), calc(100dvh - 290px), 980px); }
+  .is-simple.has-voices.is-fullscreen .turntable { width: min(calc(100vw - 28px), calc(100dvh - 210px), 1100px); }
 }
 @supports not (height: 100dvh) {
   .is-simple .turntable { width: min(calc(100vw - 190px), calc(100vh - 96px), 980px); }
+}
+/* phone on its side: smaller round buttons so all three fit next to the record */
+@media (max-height: 440px) and (min-aspect-ratio: 1/1) {
+  .is-simple .kid-row { gap: 10px; }
+  .is-simple .kid-row .kid { width: 76px; height: 76px; font-size: 0.9rem; }
+  .is-simple .kid-voices:not([hidden]) { grid-template-columns: repeat(2, 60px); grid-auto-rows: 60px; gap: 10px; }
+  .kid-voice { width: 60px; height: 60px; font-size: 1.2rem; }
+  .is-simple.has-voices .turntable { width: min(calc(100vw - 320px), calc(100dvh - 96px), 980px); }
+}
+/* narrow phone held upright: up to six recording buttons fit in one row */
+@media (max-aspect-ratio: 1/1) and (max-width: 460px) {
+  .is-simple .kid-voices:not([hidden]) { grid-auto-columns: 52px; grid-auto-rows: 52px; gap: 8px; }
+  .kid-voice { width: 52px; height: 52px; font-size: 1.1rem; }
+}
+@media (max-aspect-ratio: 1/1) and (max-width: 360px) {
+  .is-simple .kid-row { gap: 12px; }
+  .is-simple .kid-row .kid { width: 80px; height: 80px; font-size: 0.9rem; }
+  .is-simple .kid-voices:not([hidden]) { grid-auto-columns: 40px; grid-auto-rows: 40px; gap: 6px; }
+  .kid-voice { width: 40px; height: 40px; font-size: 1rem; border-width: 3px; }
 }
