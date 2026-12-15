@@ -1,0 +1,13 @@
+{
+  "name": "Shadow Puppets",
+  "short_name": "Shadow Puppets",
+  "description": "Make a hand shadow puppet and watch it come to life.",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#16100b",
+  "theme_color": "#16100b",
+  "icons": [
+    { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
