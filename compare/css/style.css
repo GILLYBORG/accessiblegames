@@ -175,7 +175,7 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
 .card:focus-visible { outline: none; box-shadow: none; }
 .btn.is-scan { outline: 7px solid var(--scan); outline-offset: 4px; }
 
-.under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-top: 12px; }
 .btn-unsure { min-height: 64px; font-size: 1.2rem; }
 .btn-unsure:disabled { opacity: .45; cursor: default; }
 .progress { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }

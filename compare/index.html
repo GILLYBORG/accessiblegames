@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
-<link rel="stylesheet" href="css/style.css?v=20261215c">
+<link rel="stylesheet" href="css/style.css?v=20261215e">
 </head>
 <body>
 <div class="app" id="app">
@@ -281,6 +281,19 @@
         <span class="toggle-text">Calm motion (no flips or bounces)</span>
       </label>
 
+      <h3>Touch</h3>
+      <div class="field">
+        <label for="set-hold">Hold to choose</label>
+        <select id="set-hold" aria-describedby="hold-desc">
+          <option value="0">Off (pick when the finger lifts)</option>
+          <option value="0.3">Hold 0.3 seconds</option>
+          <option value="0.5">Hold 0.5 seconds</option>
+          <option value="1">Hold 1 second</option>
+          <option value="1.5">Hold 1.5 seconds</option>
+        </select>
+      </div>
+      <p class="help" id="hold-desc">Always on: extra fingers and the side of the hand are ignored, there is no right-click or zoom, and a card is picked when the finger lifts. Hold to choose: a ring fills and the card is picked when it is full, so a quick brush does nothing. For cards and I'm not sure.</p>
+
       <h3>Switch access</h3>
       <label class="toggle" for="set-scanning">
         <input type="checkbox" id="set-scanning" aria-describedby="scan-desc">
@@ -321,6 +334,7 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
-<script src="js/game.js?v=20261215h"></script>
+<script src="../shared/steady-touch.js?v=20261215a"></script>
+<script src="js/game.js?v=20261215i"></script>
 </body>
 </html>
