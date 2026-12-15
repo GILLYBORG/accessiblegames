@@ -154,7 +154,7 @@
     if (!hands.length) return null;
     var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     hands.forEach(function (h) { h.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }); });
-    var room = Math.min(W * 0.5 / (x1 - x0 + 0.4), H * 0.52 / (y1 - y0 + 0.4));
+    var room = Math.min(W * 0.55 / (x1 - x0 + 0.4), H * 0.6 / (y1 - y0 + 0.4));
     var cx = W * 0.5, cy = H * 0.56;
     return { size: room, hands: hands.map(function (h) { return h.map(function (p) { return { x: cx + (p.x - (x0 + x1) / 2) * room, y: cy + (p.y - (y0 + y1) / 2) * room }; }); }) };
   }
@@ -178,9 +178,9 @@
     // A faint fill, then a dark ring with a light ring inside it: it shows on any wall.
     og.setTransform(dpr, 0, 0, dpr, 0, 0); og.fillStyle = og.strokeStyle = t.ghostA;
     px.forEach(function (h) { SP.drawHand(og, h, room, 0); });
-    g.globalAlpha = 0.16; g.drawImage(o, 0, 0); g.globalAlpha = 1;
-    ring(t.ghostA, 7, 0);
-    ring(t.ghostB, 4, 1.5);
+    g.globalAlpha = 0.24; g.drawImage(o, 0, 0); g.globalAlpha = 1;
+    ring(t.ghostA, 9, 0);
+    ring(t.ghostB, 5.5, 2);
   }
 
   /* ---------- Puppets ---------- */
@@ -200,10 +200,11 @@
     return c.toDataURL();
   }
   var ORDER = SP.list.map(function (p) { return p.id; }).concat(["free"]);
+  var ICONS = {};
   ORDER.forEach(function (id) {
     var b = document.createElement("button"), p = SP.byId[id];
     b.type = "button"; b.className = "pup scan-item"; b.dataset.id = id; b.setAttribute("aria-pressed", "false");
-    var img = document.createElement("img"); img.alt = ""; img.src = icon(id === "free" ? ["bunny", "bird"] : [id]);
+    var img = document.createElement("img"); img.alt = ""; img.src = ICONS[id] = icon(id === "free" ? ["bunny", "bird"] : [id]);
     var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = p ? p.name : "Any animal";
     b.appendChild(img); b.appendChild(nm);
     b.addEventListener("click", function (e) { choose(id, true); if (e.detail > 0) b.blur(); });
@@ -218,6 +219,8 @@
     var p = SP.byId[id];
     $("prompt-title").textContent = p ? "Make " + (/^[aeiou]/i.test(p.name) ? "an " : "a ") + p.name.toLowerCase() : "Make any animal";
     $("prompt-tip").textContent = p ? p.tip : "Bunny, dog, bird, duck or deer: make one and watch it come to life.";
+    var pic = $("prompt-pic"); pic.src = ICONS[id]; pic.hidden = false;
+    pic.alt = p ? "It makes a " + p.name.toLowerCase() : "";
     makeGhost();
     if (speak) say($("prompt-title").textContent + ". " + $("prompt-tip").textContent);
   }
@@ -341,13 +344,14 @@
     var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, dir;
     if (id === "dog" || id === "duck") { var P = handPts[0]; dir = P[12].x >= P[0].x ? 1 : -1; }
     else dir = cx < W / 2 ? 1 : -1;
-    var unit = Math.max(26, Math.min(s * (id === "deer" ? 0.75 : 0.95), H * 0.2));
-    // A picture of the hand's shadow at that moment: it fades as the animal appears.
+    var unit = Math.max(26, Math.min(s, H * 0.2));
+    // The arm's shadow at that moment: it fades away as the hand shadow comes loose and moves off.
     var snap = document.createElement("canvas"); snap.width = sh.width; snap.height = sh.height;
     var sg = snap.getContext("2d"); sg.scale(sh.width / W, sh.height / H); sg.fillStyle = sg.strokeStyle = theme().shadow;
     handPts.forEach(function (P) { SP.drawHand(sg, P, size(P), 0); });
-    var b = BOX[id];
-    alive = { id: id, t: 0, dir: dir, unit: unit, x: cx, y: cy + (-(b[1] + b[3]) / 2) * unit * 0.9, snap: snap, sounds: ANIMAL_SOUNDS[id], next: 0, every: 0 };
+    // The child's own shape, kept exactly: this is what comes to life.
+    var base = handPts.map(function (P) { return P.map(function (q) { return { x: q.x, y: q.y }; }); });
+    alive = { id: id, t: 0, dir: dir, unit: unit, cx: cx, cy: cy, base: base, sizes: base.map(size), snap: snap, sounds: ANIMAL_SOUNDS[id] };
     hold = 0;
     for (var i = 0; i < (reduceMotion ? 0 : 36); i++) {
       var a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 220;
@@ -355,6 +359,7 @@
     }
     SFX.chime();
     say(p.alive);
+    $("prompt-pic").src = ICONS[id];
     $("prompt-title").textContent = p.alive.split("!")[0] + "!";
     $("prompt-tip").textContent = p.alive.split("!").slice(1).join("!").trim();
   }
@@ -379,26 +384,16 @@
       }
     }
     // Gone when it is off the wall (or after a while).
-    var m = SP.animal(a.id).move(a.t), sc = (m.sc || 1) * a.unit, x = a.x + m.x * a.unit * a.dir, y = a.y + m.y * a.unit;
-    var off = x < -3 * sc || x > W + 3 * sc || y < -3.5 * sc || y > H + 3 * sc;
+    var pts = SP.animateHands(a.id, a.base, a.t, a), off = true;
+    pts.forEach(function (P) { P.forEach(function (p) { if (p.x > -a.unit && p.x < W + a.unit && p.y > -a.unit && p.y < H + a.unit) off = false; }); });
     if ((off && a.t > 1.2) || a.t > 12) aliveDone();
   }
   function drawAlive(g) {
-    var a = alive, A = SP.animal(a.id), m = A.move(a.t), sc = (m.sc || 1) * a.unit;
-    var fade = Math.min(1, a.t / 0.6);
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
-    if (fade < 1) { g.globalAlpha = 1 - fade; g.drawImage(a.snap, 0, 0); }
-    // The animal on its own layer first, so it fades in as one shadow (no darker overlaps).
-    anx.setTransform(1, 0, 0, 1, 0, 0); anx.clearRect(0, 0, an.width, an.height);
-    anx.setTransform(an.width / W, 0, 0, an.height / H, 0, 0);
-    anx.translate(a.x + m.x * a.unit * a.dir, a.y + m.y * a.unit);
-    anx.scale(a.dir * sc, sc);
-    if (m.rot) anx.rotate(m.rot);
-    if (fade < 1) anx.scale(0.85 + 0.15 * fade, 0.85 + 0.15 * fade);
-    anx.fillStyle = anx.strokeStyle = theme().shadow; anx.lineCap = anx.lineJoin = "round";
-    A.draw(anx, a.t, m);
-    g.globalAlpha = fade; g.drawImage(an, 0, 0);
-    g.restore();
+    var a = alive, pts = SP.animateHands(a.id, a.base, a.t, a);
+    var fade = Math.min(1, a.t / 0.5);
+    // The arm fades away as the hand shadow comes loose.
+    if (fade < 1) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1 - fade; g.drawImage(a.snap, 0, 0); g.restore(); }
+    pts.forEach(function (P, k) { SP.drawHand(g, P, a.sizes[k], 0, true); });
   }
 
   /* ---------- Drawing ---------- */

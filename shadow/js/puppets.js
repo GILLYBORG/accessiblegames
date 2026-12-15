@@ -44,7 +44,7 @@
     if (th.aim) {
       var t = typeof th.aim === "string" ? pts[FIRST[th.aim] + 3] : { x: th.aim[0], y: th.aim[1] };
       if (th.off) t = { x: t.x + th.off[0], y: t.y + th.off[1] };
-      var dx = t.x - b.x, dy = t.y - b.y, n = Math.sqrt(dx * dx + dy * dy) || 1, bow = 0.08;
+      var dx = t.x - b.x, dy = t.y - b.y, n = Math.sqrt(dx * dx + dy * dy) || 1, bow = th.bow == null ? 0.08 : th.bow;
       [0.42, 0.72, 1].forEach(function (f, i) {
         var w = i === 2 ? 0 : bow * Math.sin(Math.PI * f);
         pts[2 + i] = { x: b.x + dx * f - dy / n * w, y: b.y + dy * f + dx / n * w };
@@ -82,8 +82,8 @@
       tip: "Turn your hand on its side. Fingers together for the nose, thumb up for an ear.",
       alive: "A dog! Woof woof! Off for a walk.",
       ghost: function () {
-        var f = together(0.04); f.pinky = { curl: 0.1, ang: 26 };
-        return [buildHand({ fingers: f, thumb: { ang: -62, len: 1.1 }, rot: 90 })];
+        var f = together(0.04); f.pinky = { curl: 0.15, ang: 34 };
+        return [buildHand({ fingers: f, thumb: { ang: -38, len: 1.15 }, rot: 90 })];
       } },
     { id: "bird", name: "Bird", hands: 2,
       tip: "Two hands. Cross them at the wrists, hook your thumbs together for the head, and spread your fingers like wings.",
@@ -99,8 +99,8 @@
       tip: "Turn your hand on its side. Keep your fingers together and touch your thumb under them, like a beak.",
       alive: "A duck! Quack quack! Waddle, waddle.",
       ghost: function () {
-        var f = { index: { curl: 0.16, ang: -2 }, middle: { curl: 0.12, ang: 0 }, ring: { curl: 0.12, ang: 3 }, pinky: { curl: 0.14, ang: 6 } };
-        return [buildHand({ fingers: f, thumb: { aim: "index", off: [-0.08, 0.08] }, mirror: true, rot: 90 })];
+        var f = { index: { curl: 0.22, ang: 0 }, middle: { curl: 0.18, ang: 2 }, ring: { curl: 0.2, ang: 5 }, pinky: { curl: 0.24, ang: 8 } };
+        return [buildHand({ fingers: f, thumb: { aim: "index", off: [-0.1, 0.02], bow: -0.3 }, mirror: true, rot: 90 })];
       } },
     { id: "deer", name: "Deer", hands: 1,
       tip: "Hand up, and spread all your fingers and your thumb wide, like antlers.",
@@ -121,37 +121,77 @@
   LIST.forEach(function (p) { BY[p.id] = p; });
 
   /* ---------- The hand's shadow ----------
-     Thick rounded strokes for the fingers, a filled palm and a forearm reaching off the wall.
-     extra (px) makes it fatter: used for the guide hand's outline. */
-  var BONES = [[1, 2, 0.27], [2, 3, 0.24], [3, 4, 0.21],
-    [5, 6, 0.22], [6, 7, 0.2], [7, 8, 0.18], [9, 10, 0.23], [10, 11, 0.21], [11, 12, 0.19],
-    [13, 14, 0.22], [14, 15, 0.2], [15, 16, 0.18], [17, 18, 0.2], [18, 19, 0.18], [19, 20, 0.16]];
-  var PALM = [0, 1, 2, 5, 9, 13, 17];
-  function drawHand(ctx, P, size, extra, noArm) {
-    extra = extra || 0;
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    // Forearm: away from the fingers, leaning down (arms come up from below the wall).
-    if (!noArm) {
-      var ax = P[0].x - P[9].x, ay = P[0].y - P[9].y, an = Math.sqrt(ax * ax + ay * ay) || 1;
-      ax = ax / an * 0.55; ay = ay / an * 0.55 + 0.85;
-      an = Math.sqrt(ax * ax + ay * ay); ax /= an; ay /= an;
-      var len = size * 9, w0 = size * 0.36 + extra, w1 = size * 0.5 + extra, nx = -ay, ny = ax;
-      ctx.beginPath();
-      ctx.moveTo(P[0].x + nx * w0, P[0].y + ny * w0);
-      ctx.lineTo(P[0].x + ax * len + nx * w1, P[0].y + ay * len + ny * w1);
-      ctx.lineTo(P[0].x + ax * len - nx * w1, P[0].y + ay * len - ny * w1);
-      ctx.lineTo(P[0].x - nx * w0, P[0].y - ny * w0);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.arc(P[0].x, P[0].y, w0, 0, Math.PI * 2); ctx.fill();
-    }
+     A smooth palm, tapered fingers that are rounder at the joints, a thumb joined by its web of skin,
+     and a forearm reaching off the wall. extra (px) makes it fatter: used for the guide hand's outline. */
+  // Finger widths (radius, in palm lengths) at the knuckle, the two joints and the tip.
+  var RAD = { index: [0.12, 0.108, 0.096, 0.082], middle: [0.124, 0.112, 0.1, 0.085], ring: [0.118, 0.106, 0.094, 0.08], pinky: [0.104, 0.094, 0.084, 0.072] };
+  var THUMB_RAD = [0.17, 0.142, 0.122, 0.096];
+  function capsule(ctx, a, b, ra, rb) {
+    var dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy);
+    ctx.beginPath(); ctx.arc(a.x, a.y, ra, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(b.x, b.y, rb, 0, Math.PI * 2); ctx.fill();
+    if (d < 1e-3) return;
+    var nx = -dy / d, ny = dx / d;
     ctx.beginPath();
-    PALM.forEach(function (i, k) { if (k) ctx.lineTo(P[i].x, P[i].y); else ctx.moveTo(P[i].x, P[i].y); });
-    ctx.closePath();
-    ctx.lineWidth = size * 0.3 + extra * 2;
-    ctx.fill(); ctx.stroke();
-    BONES.forEach(function (b) {
-      ctx.lineWidth = size * b[2] + extra * 2;
-      ctx.beginPath(); ctx.moveTo(P[b[0]].x, P[b[0]].y); ctx.lineTo(P[b[1]].x, P[b[1]].y); ctx.stroke();
+    ctx.moveTo(a.x + nx * ra, a.y + ny * ra); ctx.lineTo(b.x + nx * rb, b.y + ny * rb);
+    ctx.lineTo(b.x - nx * rb, b.y - ny * rb); ctx.lineTo(a.x - nx * ra, a.y - ny * ra);
+    ctx.closePath(); ctx.fill();
+  }
+  // A closed smooth curve through points (midpoint quadratic curves).
+  function smooth(ctx, pts) {
+    var n = pts.length;
+    ctx.beginPath();
+    ctx.moveTo((pts[n - 1].x + pts[0].x) / 2, (pts[n - 1].y + pts[0].y) / 2);
+    for (var i = 0; i < n; i++) {
+      var p = pts[i], q = pts[(i + 1) % n];
+      ctx.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  function add(p, v, k) { return { x: p.x + v.x * k, y: p.y + v.y * k }; }
+  function unit(a, b) { var x = b.x - a.x, y = b.y - a.y, d = Math.sqrt(x * x + y * y) || 1; return { x: x / d, y: y / d }; }
+  function drawHand(ctx, P, size, extra, noArm) {
+    var e = extra || 0, L = size;
+    // Across the wrist, pointing to the thumb's side.
+    var up = unit(P[0], P[9]), n = { x: -up.y, y: up.x };
+    if ((P[5].x - P[17].x) * n.x + (P[5].y - P[17].y) * n.y < 0) n = { x: -n.x, y: -n.y };
+    var half = 0.4 * L + e;
+    if (!noArm) {
+      // Forearm: away from the fingers, leaning down (arms come up from below the wall).
+      var ax = -up.x * 0.55, ay = -up.y * 0.55 + 0.85, an = Math.sqrt(ax * ax + ay * ay);
+      ax /= an; ay /= an;
+      var m = { x: -ay, y: ax }, len = L * 9, w1 = 0.52 * L + e, base = add(P[0], up, 0.08 * L);
+      ctx.beginPath();
+      ctx.moveTo(base.x + m.x * half, base.y + m.y * half);
+      ctx.quadraticCurveTo(P[0].x + m.x * half * 0.92 + ax * L * 0.5, P[0].y + m.y * half * 0.92 + ay * L * 0.5, P[0].x + ax * len + m.x * w1, P[0].y + ay * len + m.y * w1);
+      ctx.lineTo(P[0].x + ax * len - m.x * w1, P[0].y + ay * len - m.y * w1);
+      ctx.quadraticCurveTo(P[0].x - m.x * half * 0.92 + ax * L * 0.5, P[0].y - m.y * half * 0.92 + ay * L * 0.5, base.x - m.x * half, base.y - m.y * half);
+      ctx.closePath(); ctx.fill();
+    }
+    // Palm: wrist, the thumb's root, round the knuckles, down the little finger's side.
+    var out5 = unit(P[9], P[5]), out17 = unit(P[13], P[17]), k = 0.06 * L + e;
+    var palm = [
+      add(P[0], n, half * 0.95),
+      add(add(P[1], n, 0.1 * L + e), up, -0.05 * L),
+      add(P[2], n, 0.06 * L + e),
+      add(add(P[5], out5, 0.1 * L + e), up, 0.02 * L),
+      add(P[5], up, k), add(P[9], up, k), add(P[13], up, k),
+      add(add(P[17], out17, 0.1 * L + e), up, 0.02 * L),
+      add({ x: (P[17].x + P[0].x) / 2, y: (P[17].y + P[0].y) / 2 }, n, -(0.38 * L + e)),
+      add(P[0], n, -half * 0.95)
+    ];
+    smooth(ctx, palm);
+    // The web of skin between the thumb and the first finger.
+    ctx.beginPath();
+    ctx.moveTo(P[2].x, P[2].y); ctx.lineTo(P[5].x, P[5].y);
+    ctx.quadraticCurveTo((P[2].x + P[5].x) / 2 * 0.6 + P[0].x * 0.4, (P[2].y + P[5].y) / 2 * 0.6 + P[0].y * 0.4, P[1].x, P[1].y);
+    ctx.closePath(); ctx.fill();
+    capsule(ctx, P[1], P[2], THUMB_RAD[0] * L + e, THUMB_RAD[1] * L + e);
+    capsule(ctx, P[2], P[3], THUMB_RAD[1] * L + e, THUMB_RAD[2] * L + e);
+    capsule(ctx, P[3], P[4], THUMB_RAD[2] * L + e, THUMB_RAD[3] * L + e);
+    ["index", "middle", "ring", "pinky"].forEach(function (f) {
+      var b = FIRST[f], r = RAD[f];
+      for (var j = 0; j < 3; j++) capsule(ctx, P[b + j], P[b + j + 1], r[j] * L + e, r[j + 1] * L + e);
     });
   }
 
@@ -167,7 +207,10 @@
     });
     f.size = size;
     // Thumb out to the side: far from the first knuckle, and not touching the fingertips.
-    f.thumbOut = clamp((dist(P[4], P[5]) / size - 0.45) / 0.35) * clamp((Math.min(dist(P[4], P[8]), dist(P[4], P[12])) / size - 0.4) / 0.35);
+    var tAng = Math.abs(Math.atan2(P[4].y - P[2].y, P[4].x - P[2].x) - Math.atan2(P[8].y - P[5].y, P[8].x - P[5].x)) * 180 / Math.PI;
+    if (tAng > 180) tAng = 360 - tAng;
+    var spread = Math.max(clamp((dist(P[4], P[5]) / size - 0.45) / 0.35), clamp((tAng - 22) / 20) * clamp((dist(P[4], P[9]) / size - 0.55) / 0.3));
+    f.thumbOut = spread * clamp((Math.min(dist(P[4], P[8]), dist(P[4], P[12])) / size - 0.4) / 0.35);
     // How far apart the fingers are: the angles between neighbouring fingers.
     function dir(b) { var x = P[b + 3].x - P[b].x, y = P[b + 3].y - P[b].y; return Math.atan2(y, x); }
     function gap(a, b) { var d = Math.abs(dir(a) - dir(b)); if (d > Math.PI) d = 2 * Math.PI - d; return d * 180 / Math.PI; }
@@ -392,10 +435,98 @@
     }
   };
 
+
+  /* ---------- The child's own shadow, come to life ----------
+     The hand shapes the child made, kept exactly, then moved: the bird's fingers flap like wings, the
+     dog's little finger opens and shuts like a barking jaw, the bunny's ears twitch, the duck's thumb
+     quacks. Then the whole shadow goes: hops, trots, flies, waddles, leaps or flutters away.
+     hands: [[21 points in px]], t: seconds, o: { dir (1 right, -1 left), unit (palm px), cx, cy } */
+  function turn(P, idx, pv, a) {
+    var c = Math.cos(a), s = Math.sin(a), px = pv.x, py = pv.y;
+    idx.forEach(function (i) { var x = P[i].x - px, y = P[i].y - py; P[i] = { x: px + x * c - y * s, y: py + x * s + y * c }; });
+  }
+  function range(a, b) { var r = []; for (var i = a; i <= b; i++) r.push(i); return r; }
+  // Which way to turn a finger so it moves away from (+1) another point.
+  function away(P, idx, pv, from) {
+    var Q = P.slice(); turn(Q, idx, pv, 0.2);
+    var tip = idx[idx.length - 1];
+    return dist(Q[tip], from) > dist(P[tip], from) ? 1 : -1;
+  }
+  var HAND_MOVES = {
+    bunny: function (t) {
+      var w = t - 0.8;
+      if (w <= 0) return { x: 0, y: 0, twitch: Math.sin(t * 18) * (t > 0.2 ? 1 : 0) };
+      var hop = 0.6, n = Math.floor(w / hop), f = (w % hop) / hop;
+      return { x: (n + f) * 1.6, y: -Math.sin(Math.PI * f) * 1.3, air: Math.sin(Math.PI * f), rot: Math.sin(Math.PI * f) * 0.12, squash: f < 0.15 ? 1 - f / 0.15 : 0 };
+    },
+    dog: function (t) {
+      var w = t - 1.2;
+      return { x: w > 0 ? w * 1.7 + w * w * 0.3 : 0, y: w > 0 ? -Math.abs(Math.sin(t * 9)) * 0.12 : 0, rot: w > 0 ? Math.sin(t * 9) * 0.05 : 0,
+        bark: t < 1.2 ? Math.max(0, Math.sin(t * 9)) : Math.max(0, Math.sin(t * 4)) * 0.4, ear: Math.sin(t * 11) };
+    },
+    bird: function (t) {
+      var w = t - 0.6;
+      if (w <= 0) return { x: 0, y: 0, flap: Math.sin(t * 16) * 0.6 };
+      return { x: w * 1.1 + w * w * 0.7, y: -(w * 1.4 + w * w * 0.6), flap: Math.sin(t * 12), rot: -0.15, sc: Math.max(0.5, 1 - w * 0.1) };
+    },
+    duck: function (t) {
+      var w = t - 1.2;
+      return { x: w > 0 ? w * 1.2 : 0, y: w > 0 ? -Math.abs(Math.sin(t * 7)) * 0.08 : 0, rot: w > 0 ? Math.sin(t * 7) * 0.12 : 0,
+        quack: t < 1.2 ? Math.max(0, Math.sin(t * 11)) : 0 };
+    },
+    deer: function (t) {
+      var w = t - 1.0;
+      if (w <= 0) return { x: 0, y: 0, sway: Math.sin(t * 5) };
+      var p = 0.75, n = Math.floor(w / p), f = (w % p) / p;
+      return { x: (n + f) * 2.6, y: -Math.sin(Math.PI * f) * 1.4, rot: -Math.cos(Math.PI * f) * 0.2, sway: Math.sin(t * 5) };
+    },
+    butterfly: function (t) {
+      return { x: t * 1.1 + Math.sin(t * 2.5) * 0.7, y: -t * t * 0.4 - t * 0.5 + Math.sin(t * 4) * 0.3, flap: Math.abs(Math.cos(t * 12)) };
+    }
+  };
+  function animateHands(id, hands, t, o) {
+    var m = (HAND_MOVES[id] || HAND_MOVES.butterfly)(t);
+    var out = hands.map(function (H) { return H.map(function (p) { return { x: p.x, y: p.y }; }); });
+    var cx = o.cx, cy = o.cy;
+    out.forEach(function (P) {
+      if (id === "bunny") {
+        // Ears twitch, then fold back in a hop.
+        var tw = (m.twitch || 0) * 0.1 - (m.air || 0) * 0.25 * o.dir;
+        turn(P, range(6, 8), P[5], tw); turn(P, range(10, 12), P[9], -tw * 0.8);
+      } else if (id === "dog") {
+        // The little finger is the jaw: it opens away from the other fingers. The thumb (the ear) flicks.
+        var sj = away(P, range(18, 20), P[17], P[16]);
+        turn(P, range(18, 20), P[17], sj * (m.bark || 0) * 0.45);
+        turn(P, range(3, 4), P[2], (m.ear || 0) * 0.15);
+      } else if (id === "duck") {
+        var sq = away(P, range(3, 4), P[2], P[8]);
+        turn(P, range(3, 4), P[2], sq * (m.quack || 0) * 0.5);
+      } else if (id === "deer") {
+        [5, 9, 13, 17].forEach(function (b, k) { turn(P, range(b + 1, b + 3), P[b], (m.sway || 0) * 0.07 * (k % 2 ? 1 : -1)); });
+      } else if (id === "bird") {
+        // The fingers are the wings: they turn about the wrist, up and down, mirrored for the two hands.
+        var tipX = (P[8].x + P[20].x) / 2, side = tipX < cx ? 1 : -1;
+        turn(P, range(5, 20), P[0], side * (m.flap || 0) * 0.4);
+      }
+    });
+    // The whole shadow: squash, flap (butterfly), lean, shrink into the distance, and move.
+    var sc = m.sc || 1, rot = (m.rot || 0) * o.dir, c = Math.cos(rot), s = Math.sin(rot);
+    var sx = sc * (id === "butterfly" ? 0.25 + 0.75 * (m.flap == null ? 1 : m.flap) : 1);
+    var sy = sc * (1 - (m.squash || 0) * 0.12);
+    var dx = m.x * o.unit * o.dir, dy = m.y * o.unit;
+    return out.map(function (P) {
+      return P.map(function (p) {
+        var x = (p.x - cx) * sx, y = (p.y - cy) * sy;
+        return { x: cx + dx + x * c - y * s, y: cy + dy + x * s + y * c };
+      });
+    });
+  }
+
   window.ShadowPuppets = {
     list: LIST, byId: BY,
     ghost: function (id) { return BY[id] ? BY[id].ghost() : []; },
     buildHand: buildHand, drawHand: drawHand, features: features, score: score,
-    animal: function (id) { return ANIMALS[id]; }
+    animal: function (id) { return ANIMALS[id]; },
+    animateHands: animateHands
   };
 })();

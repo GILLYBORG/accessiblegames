@@ -134,11 +134,13 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .wall-wrap.peek video { width: clamp(120px, 18%, 220px); height: auto; aspect-ratio: 4 / 3; opacity: 0.85; border: 3px solid #fff; }
 
 .prompt {
-  position: absolute; left: 12px; top: 12px; max-width: min(560px, calc(100% - 24px));
+  position: absolute; left: 12px; top: 12px; max-width: min(560px, calc(100% - 24px)); min-width: min(340px, calc(100% - 24px));
   padding: 10px 16px 12px; border-radius: 16px; pointer-events: none;
   background: rgba(22, 16, 11, 0.78); color: #fff;
 }
 .prompt p { margin: 0; }
+/* What the shape makes: a little picture of the animal, beside the words. */
+.prompt-pic { float: right; width: clamp(70px, 11vmin, 110px); height: auto; margin: 0 0 4px 14px; border-radius: 12px; background: #f6e3c4; }
 .prompt-title { font: 800 clamp(1.4rem, 3vmin + 0.7rem, 2.3rem)/1.1 var(--round); }
 .prompt-tip { margin-top: 4px !important; font-size: clamp(1rem, 1.2vmin + 0.7rem, 1.25rem); color: #f3e6d4; }
 .prompt-tip:empty { display: none; }
