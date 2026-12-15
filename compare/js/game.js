@@ -236,7 +236,23 @@
   }
 
   /* ---------- Making a round ---------- */
-  var recentObjs = []; // objects shown lately (kept across sessions on this visit)
+  /* Objects come from a shuffled deck: every object is shown once before any comes back, and a new
+     deck never starts with one of the last 10 shown. The last 10 are kept on this device, so a
+     reload or a new session doesn't bring them back either. */
+  var RECENT_KEY = "compare-check-fix-recent-objects", NO_REPEAT = 10;
+  var objDeck = [], recentObjs = [];
+  try { var ro = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); if (Array.isArray(ro)) recentObjs = ro.slice(-NO_REPEAT); } catch (e) { /* ignore */ }
+  function nextObject() {
+    if (!objDeck.length) {
+      var fresh = shuffle(OBJECTS.filter(function (o) { return recentObjs.indexOf(o.name) < 0; }));
+      var old = shuffle(OBJECTS.filter(function (o) { return recentObjs.indexOf(o.name) >= 0; }));
+      objDeck = fresh.concat(old); // the recent ones go last, at least 17 rounds away
+    }
+    var obj = objDeck.shift();
+    recentObjs.push(obj.name); recentObjs = recentObjs.slice(-NO_REPEAT);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentObjs)); } catch (e) { /* ignore */ }
+    return obj;
+  }
   function pickValues(n) {
     var max = settings.max, tries = 0;
     var far = max <= 5 ? 2 : 3;
@@ -272,12 +288,8 @@
         r.values = vals;
       }
     }
-    // A different object each round, and not one of the last few.
-    var recent = recentObjs, obj;
-    do { obj = OBJECTS[rnd(OBJECTS.length)]; } while (recent.indexOf(obj.name) >= 0);
-    recent.push(obj.name); if (recent.length > Math.min(8, OBJECTS.length - 1)) recent.shift();
-    r.obj = obj;
-    if (from && from.obj) r.obj = from.obj;
+    // Only object rounds use an object; practising a pair we fixed gets a new object too.
+    r.obj = r.kind === "objects" ? nextObject() : OBJECTS[0];
     r.colour = DOT_COLOURS[rnd(DOT_COLOURS.length)];
     r.n = r.values.length;
     session.lastKey = r.values.slice().sort().join();
