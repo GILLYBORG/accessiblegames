@@ -193,6 +193,13 @@
     { name: "umbrella", plural: "umbrellas", svg: '<path d="M8 50C8 24 28 8 50 8s42 16 42 42c-6-6-12-6-14 0-4-6-10-6-14 0-4-6-10-6-14 0-4-6-10-6-14 0-4-6-10-6-14 0-2-6-8-6-14 0z" fill="#e8336b"/><path d="M50 50v34c0 8-12 8-12 0" stroke="#3c4a66" stroke-width="5" fill="none" stroke-linecap="round"/>' },
     { name: "teddy bear", plural: "teddy bears", svg: '<circle cx="24" cy="22" r="12" fill="#a86b3c"/><circle cx="76" cy="22" r="12" fill="#a86b3c"/><circle cx="50" cy="38" r="28" fill="#a86b3c"/><ellipse cx="50" cy="80" rx="26" ry="18" fill="#a86b3c"/><ellipse cx="50" cy="48" rx="12" ry="9" fill="#e3c19b"/><circle cx="40" cy="32" r="4" fill="#14213d"/><circle cx="60" cy="32" r="4" fill="#14213d"/><ellipse cx="50" cy="44" rx="5" ry="3.5" fill="#14213d"/><ellipse cx="50" cy="82" rx="12" ry="10" fill="#e3c19b"/>' }
   ];
+  // SG's pictures (Canva, 600 x 600 WebP) replace the drawn ones. The drawings stay in the code (used if a picture is ever left out).
+  OBJECTS.forEach(function (o) { o.img = "images/objects/" + o.name.replace(/ /g, "-") + ".webp?v=1"; });
+  var preloaded = false;
+  function preloadObjects() {
+    if (preloaded) return; preloaded = true;
+    OBJECTS.forEach(function (o) { var im = new Image(); im.decoding = "async"; im.src = o.img; o.preload = im; });
+  }
   var DOT_COLOURS = ["#1e47c2", "#c2185b", "#1b7f4b", "#6a3fc2", "#d35400"];
   var KINDS = ["objects", "dots", "dotsnum", "numbers"];
   var KIND_NAMES = { objects: "Objects", dots: "Groups of dots", dotsnum: "Dots with numbers", numbers: "Numbers" };
@@ -314,7 +321,9 @@
   function faceHtml(round, v) {
     if (round.kind === "objects") {
       var s = OBJ_SCALE[round.n][v];
-      return '<div class="art"><svg viewBox="0 0 100 100" style="width:' + (s * 100) + "%;height:" + (s * 100) + '%" aria-hidden="true">' + round.obj.svg + "</svg></div>";
+      var size = "width:" + (s * 100) + "%;height:" + (s * 100) + "%";
+      if (round.obj.img) return '<div class="art"><img src="' + round.obj.img + '" alt="" draggable="false" style="' + size + '"></div>';
+      return '<div class="art"><svg viewBox="0 0 100 100" style="' + size + '" aria-hidden="true">' + round.obj.svg + "</svg></div>";
     }
     if (round.kind === "numbers") return '<span class="numeral">' + v + "</span>";
     var html = '<div class="dots-wrap">' + dotsSvg(v, round.colour) + "</div>";
@@ -333,6 +342,7 @@
   var practicePairs = [];
 
   function newSession(practice) {
+    preloadObjects();
     stopWait(); hush();
     session = {
       step: Math.max(0, Math.min(3, (Number(settings.start) || 1) - 1)), streak: 0,
@@ -768,6 +778,8 @@
     if (settings.scanning) startMenuScan([$("btn-start")]);
   }
   $("btn-start").addEventListener("click", function () { audio(); newSession(false); });
+  // Fetch the object pictures early, so a card never shows up empty.
+  if (document.readyState === "complete") preloadObjects(); else window.addEventListener("load", preloadObjects);
   $("btn-again").addEventListener("click", function () { newSession(false); });
   $("btn-practise").addEventListener("click", function () { newSession(true); });
 
