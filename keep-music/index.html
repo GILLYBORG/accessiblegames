@@ -27,11 +27,25 @@
   body.playing #dim { opacity: 0; }
   body.playing #glow { opacity: .55; }
 
+  /* "Press" reminder, the same look as Switch Video: shown whenever the music is stopped. */
   #hint { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
-    font-size: clamp(26px, 5vw, 44px); font-weight: 600; letter-spacing: .02em; color: var(--ink);
-    text-shadow: 0 2px 14px rgba(20,20,50,.35); pointer-events: none; transition: opacity 1.5s ease; }
-  #hint small { display: block; margin-top: 10px; font-size: clamp(16px, 2.4vw, 20px); font-weight: 400; color: var(--soft); }
-  #hint.gone { opacity: 0; }
+    pointer-events: none; transition: opacity .6s ease, transform .6s ease; }
+  .press-badge { display: inline-flex; align-items: center; gap: 16px; padding: 22px 40px; border-radius: 999px;
+    background: #ffd84d; color: #000; font: 800 clamp(2rem, 7vmin, 4.5rem)/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    box-shadow: 0 0 0 6px #000, 0 10px 40px rgba(0,0,0,.35); }
+  .press-badge svg { width: 1.1em; height: 1.1em; }
+  #hint small { display: block; margin-top: 22px; font-size: clamp(16px, 2.4vw, 22px); font-weight: 600; color: var(--ink);
+    text-shadow: 0 2px 12px rgba(20,20,50,.45); transition: opacity .6s ease; }
+  #hint small.gone { display: none; }
+  body.playing #hint, body.no-badge #hint { opacity: 0; transform: translateY(-50%) scale(.9); }
+  /* Time left: a bar along the bottom that empties while the music plays. */
+  #time-left { position: fixed; left: 0; right: 0; bottom: 0; height: 14px; background: rgba(0,0,0,.35);
+    opacity: 0; transition: opacity .3s; pointer-events: none; }
+  body.playing #time-left { opacity: 1; }
+  body.no-bar #time-left { display: none; }
+  #time-fill { display: block; height: 100%; background: #ffd84d; transform-origin: left center; transition: transform 100ms linear; }
+  #panel .row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  #panel .row label { margin: 0; }
 
   #home { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 14px; z-index: 6;
     display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px; border-radius: 999px;
@@ -70,7 +84,9 @@
 <div class="sky" id="skyB"></div>
 <div id="glow"></div>
 <div id="dim"></div>
-<div id="hint">Press to play<small>Keep pressing to keep the music going</small></div>
+<div id="hint" aria-hidden="true"><span class="press-badge"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>Press</span><small id="hint-more">Keep pressing to keep the music going</small></div>
+<div id="time-left" aria-hidden="true"><span id="time-fill"></span></div>
+<p id="say" class="sr-only" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></p>
 
 <a id="home" href="../"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span></a>
 <button id="fs" class="round" aria-label="Full screen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -90,6 +106,9 @@
   </select>
   <label for="song">Song</label>
   <select id="song"></select>
+  <div class="row"><input id="badge" type="checkbox"><label for="badge">Show "Press" when the music stops</label></div>
+  <div class="row"><input id="bar" type="checkbox"><label for="bar">Show time left (bar at the bottom)</label></div>
+  <div class="row"><input id="speak" type="checkbox"><label for="speak">Say "Press again" when it stops</label></div>
   <label for="vol">Volume (on iPad, use its buttons too)</label>
   <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
 </div>
@@ -149,12 +168,12 @@ if (params.get('from') === 'sensory') { $('home').href = '../sensory/'; document
 /* ---------------- settings (remembered on this device; a link can set them for one visit) ---------------- */
 const KEY = 'keep-music-settings';
 let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) {}
-const settings = Object.assign({ keep: 5, every: 5, vol: 0.8 }, saved);
+const settings = Object.assign({ keep: 5, every: 5, vol: 0.8, badge: true, bar: true, speak: false }, saved);
 const fromLink = {};
 if (params.has('keep')) fromLink.keep = +params.get('keep');
 if (params.has('every')) fromLink.every = +params.get('every');
 Object.assign(settings, fromLink);
-function save() { try { localStorage.setItem(KEY, JSON.stringify({ keep: settings.keep, every: settings.every, vol: settings.vol })); } catch (_) {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ keep: settings.keep, every: settings.every, vol: settings.vol, badge: settings.badge, bar: settings.bar, speak: settings.speak })); } catch (_) {} }
 
 /* ---------------- notes ---------------- */
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -279,6 +298,10 @@ function start() {
 }
 function stopSoftly() {
   playing = false; document.body.classList.remove('playing');
+  $('say').textContent = 'Stopped. Press again.';
+  if (settings.speak && window.speechSynthesis) {
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Press again!'); u.rate = 0.9; u.lang = 'en'; speechSynthesis.speak(u); } catch (_) {}
+  }
   const t = ctx.currentTime;
   bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(bus.gain.value, t); bus.gain.linearRampToValueAtTime(0, t + 1.6);
   // Stop the clock once it is quiet; the song carries on from the same place next time.
@@ -317,12 +340,19 @@ function press() {
   if (now - lastPress < 250) return;          // a shaky double press counts once
   lastPress = now;
   makeEngine(); if (ctx.state !== 'running') ctx.resume();
-  $('hint').classList.add('gone');
+  $('hint-more').classList.add('gone');
   presses++;
   if (settings.every > 0 && presses % settings.every === 0 && presses > 0) nextSong = SONGS[(songIx + 1) % SONGS.length];
   playingUntil = ctx.currentTime + settings.keep;
   start();
 }
+
+// The time-left bar.
+setInterval(() => {
+  if (!ctx || !playing) return;
+  const frac = Math.max(0, Math.min(1, (playingUntil - ctx.currentTime) / settings.keep));
+  $('time-fill').style.transform = 'scaleX(' + frac.toFixed(3) + ')';
+}, 100);
 
 const isUI = e => e.target.closest && e.target.closest('#panel, #gear, #home, #fs, #exitfs');
 window.addEventListener('pointerdown', e => { if (isUI(e)) return; press(); });
@@ -337,6 +367,15 @@ window.addEventListener('contextmenu', e => e.preventDefault());
 /* ---------------- settings panel ---------------- */
 SONGS.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; $('song').append(o); });
 $('keep').value = String(settings.keep); $('every').value = String(settings.every); $('vol').value = settings.vol; $('song').value = song.id;
+function applyShow() {
+  document.body.classList.toggle('no-badge', !settings.badge);
+  document.body.classList.toggle('no-bar', !settings.bar);
+}
+for (const k of ['badge', 'bar', 'speak']) {
+  $(k).checked = settings[k];
+  $(k).onchange = e => { settings[k] = e.target.checked; save(); applyShow(); };
+}
+applyShow();
 $('gear').onclick = () => { $('panel').classList.toggle('open'); };
 $('keep').onchange = e => { settings.keep = +e.target.value; save(); };
 $('every').onchange = e => { settings.every = +e.target.value; presses = 0; save(); };
