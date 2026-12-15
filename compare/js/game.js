@@ -10,7 +10,7 @@
 
    Links (this visit only, not saved): ?kind=ladder|objects|dots|dotsnum|numbers|mix &start=1-4 &up=3|5|8
    &ask=bigger|smaller|both &max=5|10|20 &gap=far|any|close &choices=2|3 &pairs=5|10|15|20|0 (0 = 1 minute)
-   &look=2|3|5|8 &cover=0|1|2|4 &swap=0|1 &words=bigger|more &pics=sg|mulberry|arasaac &scan=1 &voice=0
+   &look=2|3|5|8 &cover=0|1|2|4 &swap=0|1 &words=bigger|more|moreless|most &pics=sg|mulberry|arasaac &scan=1 &voice=0
    Test hook: window.__ccf */
 (function () {
   "use strict";
@@ -37,7 +37,7 @@
       if (allowed.indexOf(v) < 0) return;
       visit[key] = num ? Number(v) : v;
     }
-    pick("kind", "kind", ["ladder", "objects", "dots", "dotsnum", "numbers", "mix"]);
+    pick("kind", "kind", ["ladder", "objects", "dots", "dotsnum", "numbers", "dice", "tally", "tenframe", "mix"]);
     pick("start", "start", ["1", "2", "3", "4"], true);
     pick("up", "up", ["3", "5", "8"], true);
     pick("ask", "ask", ["bigger", "smaller", "both"]);
@@ -47,7 +47,7 @@
     pick("pairs", "pairs", ["0", "5", "10", "15", "20"], true);
     pick("look", "look", ["2", "3", "5", "8"], true);
     pick("cover", "cover", ["0", "1", "2", "4"], true);
-    pick("words", "words", ["bigger", "more"]);
+    pick("words", "words", ["bigger", "more", "moreless", "most"]);
     pick("pics", "pictures", ["sg", "mulberry", "arasaac"]);
     if (q.has("swap")) visit.swap = q.get("swap") !== "0";
     if (q.get("scan") === "1") visit.scanning = true;
@@ -256,23 +256,46 @@
     var sum = $("sum-credit"); if (sum) sum.innerHTML = html;
   }
   var DOT_COLOURS = ["#1e47c2", "#c2185b", "#1b7f4b", "#6a3fc2", "#d35400"];
-  var KINDS = ["objects", "dots", "dotsnum", "numbers"];
-  var KIND_NAMES = { objects: "Objects", dots: "Groups of dots", dotsnum: "Dots with numbers", numbers: "Numbers" };
+  var KINDS = ["objects", "dots", "dotsnum", "numbers"]; // the ladder's 4 steps
+  var ALL_KINDS = KINDS.concat(["dice", "tally", "tenframe"]); // "A mix" uses all of them
+  var KIND_NAMES = { objects: "Objects", dots: "Groups of dots", dotsnum: "Dots with numbers", numbers: "Numbers",
+    dice: "Dice", tally: "Tally marks", tenframe: "Ten frames" };
+  var QUANTITY = { dots: true, dotsnum: true, dice: true, tally: true, tenframe: true }; // cards you count
+  // The biggest number a card type can show (dice: 1 die up to 5 or 6, 2 dice up to 12).
+  function kindMax(kind) {
+    var max = Number(settings.max) || 10;
+    if (kind === "dice") return max <= 5 ? 5 : Math.min(max, 12);
+    return max;
+  }
 
   function rnd(n) { return Math.floor(Math.random() * n); }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = rnd(i + 1); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
   /* ---------- Words ---------- */
+  /* Words (Teacher settings): bigger/smaller, more/fewer, more/less, most/least.
+     Objects always use bigger/smaller. Ten frames use more/fewer when the setting is bigger/smaller.
+     With 3 cards: the biggest/smallest, the most/fewest, the most/least. */
+  var WORDS = {
+    bigger: { two: ["bigger", "smaller"], three: ["the biggest", "the smallest"] },
+    more: { two: ["more", "fewer"], three: ["the most", "the fewest"] },
+    moreless: { two: ["more", "less"], three: ["the most", "the least"] },
+    most: { two: ["the most", "the least"], three: ["the most", "the least"] }
+  };
+  function wordSet(round) {
+    if (round.kind === "objects") return "bigger";
+    var w = WORDS[settings.words] ? settings.words : "bigger";
+    if (round.kind === "tenframe" && w === "bigger") w = "more";
+    return w;
+  }
   function wordsFor(round) {
-    var more = settings.words === "more" && (round.kind === "dots" || round.kind === "dotsnum");
-    var big = round.ask === "bigger", three = round.values.length > 2;
-    if (more) return three ? (big ? "the most" : "the fewest") : (big ? "more" : "fewer");
-    return three ? (big ? "the biggest" : "the smallest") : (big ? "bigger" : "smaller");
+    var set = WORDS[wordSet(round)], pair = round.values.length > 2 ? set.three : set.two;
+    return round.ask === "bigger" ? pair[0] : pair[1];
   }
   function tagFor(round) { return wordsFor(round).replace(/^the /, ""); }
   function question(round) {
-    var w = wordsFor(round), more = /more|most|fewer|fewest/.test(w);
-    if (more) return "Which has " + w + "?";
+    var w = wordsFor(round);
+    // Counted things "have" more; numbers and objects "are" bigger.
+    if (wordSet(round) !== "bigger" && QUANTITY[round.kind]) return "Which has " + w + "?";
     return "Which is " + w + "?";
   }
   function answerIndex(round) {
@@ -286,7 +309,7 @@
     var w = wordsFor(round), a = round.values[answerIndex(round)];
     if (round.kind === "objects") return "This " + round.obj.name + " is " + w + ".";
     var others = round.values.filter(function (v, i) { return i !== answerIndex(round); });
-    if (round.values.length > 2) return a + " is " + w + ".";
+    if (round.values.length > 2 || /^the /.test(w)) return a + " is " + w + ".";
     return a + " is " + w + " than " + others[0] + ".";
   }
   function describe(round) {
@@ -294,7 +317,8 @@
     if (round.kind === "objects") return round.values.length + " " + round.obj.plural + " (" + w + ")";
     var vs = round.values.slice().sort(function (a, b) { return a - b; });
     var list = vs.length > 2 ? vs.slice(0, -1).join(", ") + " and " + vs[vs.length - 1] : vs.join(" and ");
-    return list + (round.kind === "dots" ? " dots" : "") + " (" + w + ")";
+    var unit = { dots: " dots", dice: " on dice", tally: " tally marks", tenframe: " in ten frames" }[round.kind] || "";
+    return list + unit + " (" + w + ")";
   }
 
   /* ---------- Making a round ---------- */
@@ -318,8 +342,8 @@
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentObjs)); } catch (e) { /* ignore */ }
     return obj;
   }
-  function pickValues(n) {
-    var max = settings.max, tries = 0;
+  function pickValues(n, max) {
+    var tries = 0;
     var far = max <= 5 ? 2 : 3;
     while (tries++ < 400) {
       var vals = [];
@@ -337,7 +361,7 @@
   }
   function kindNow() {
     if (settings.kind === "ladder") return KINDS[session.step];
-    if (settings.kind === "mix") return KINDS[rnd(4)];
+    if (settings.kind === "mix") return ALL_KINDS[rnd(ALL_KINDS.length)];
     return settings.kind;
   }
   function makeRound(from) {
@@ -349,7 +373,7 @@
         shuffle(r.values);
       } else {
         var last = session.lastKey, tries = 0, vals;
-        do { vals = pickValues(n); } while (tries++ < 20 && vals.slice().sort().join() === last);
+        do { vals = pickValues(n, kindMax(r.kind)); } while (tries++ < 20 && vals.slice().sort().join() === last);
         r.values = vals;
       }
     }
@@ -375,6 +399,49 @@
     if (rows > 2) h += 6;
     return '<svg viewBox="0 0 ' + w + " " + h + '" aria-hidden="true" preserveAspectRatio="xMidYMid meet">' + out + "</svg>";
   }
+  function svgWrap(w, h, body) {
+    return '<svg viewBox="0 0 ' + w + " " + h + '" aria-hidden="true" preserveAspectRatio="xMidYMid meet">' + body + "</svg>";
+  }
+  // Dice: one die up to 6; over 6, a full 6 and a second die (count on from 6).
+  var PIPS = { 1: [[1, 1]], 2: [[0, 0], [2, 2]], 3: [[0, 0], [1, 1], [2, 2]], 4: [[0, 0], [2, 0], [0, 2], [2, 2]],
+    5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]], 6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]] };
+  function dieSvg(x, y, v) {
+    var out = '<rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="56" height="56" rx="10" fill="#fff" stroke="#14213d" stroke-width="3.5"/>';
+    PIPS[v].forEach(function (p) { out += '<circle cx="' + (x + 14 + p[0] * 16) + '" cy="' + (y + 14 + p[1] * 16) + '" r="5.5" fill="#14213d"/>'; });
+    return out;
+  }
+  function diceSvg(v) {
+    if (kindMax("dice") <= 6) return svgWrap(60, 60, dieSvg(0, 0, v));
+    if (v <= 6) return svgWrap(60, 130, dieSvg(0, 35, v)); // the same space as two dice, centred
+    return svgWrap(60, 130, dieSvg(0, 0, 6) + dieSvg(0, 70, v - 6));
+  }
+  // Tally marks: groups of five (four lines and one across), two groups to a row.
+  function tallySvg(v, colour) {
+    var rows = Math.max(1, Math.ceil(kindMax("tally") / 10)), out = "";
+    for (var g = 0; g * 5 < v; g++) {
+      var inGroup = Math.min(5, v - g * 5), gx = (g % 2) * 60 + 6, gy = Math.floor(g / 2) * 60 + 6;
+      for (var i = 0; i < Math.min(4, inGroup); i++) {
+        out += '<line x1="' + (gx + 6 + i * 12) + '" y1="' + gy + '" x2="' + (gx + 6 + i * 12) + '" y2="' + (gy + 46) + '" stroke="' + colour + '" stroke-width="5" stroke-linecap="round"/>';
+      }
+      if (inGroup === 5) out += '<line x1="' + gx + '" y1="' + (gy + 40) + '" x2="' + (gx + 48) + '" y2="' + (gy + 6) + '" stroke="' + colour + '" stroke-width="5" stroke-linecap="round"/>';
+    }
+    return svgWrap(120, rows * 60, out);
+  }
+  // Ten frames: 2 rows of 5 boxes, filled left to right, top row first; a second frame for 11 to 20.
+  function tenFrameSvg(v, colour) {
+    var frames = kindMax("tenframe") > 10 ? 2 : 1, cell = 20, out = "";
+    for (var f = 0; f < frames; f++) {
+      var y0 = f * 50 + 2;
+      out += '<rect x="2" y="' + y0 + '" width="100" height="40" fill="#fff" stroke="#14213d" stroke-width="2.5"/>';
+      for (var c = 1; c < 5; c++) out += '<line x1="' + (2 + c * cell) + '" y1="' + y0 + '" x2="' + (2 + c * cell) + '" y2="' + (y0 + 40) + '" stroke="#14213d" stroke-width="2"/>';
+      out += '<line x1="2" y1="' + (y0 + 20) + '" x2="102" y2="' + (y0 + 20) + '" stroke="#14213d" stroke-width="2"/>';
+      for (var i = 0; i < 10; i++) {
+        if (f * 10 + i >= v) break;
+        out += '<circle cx="' + (12 + (i % 5) * cell) + '" cy="' + (y0 + 10 + Math.floor(i / 5) * cell) + '" r="7" fill="' + colour + '"/>';
+      }
+    }
+    return svgWrap(104, frames * 50 - 6, out);
+  }
   var OBJ_SCALE = { 2: { 1: .42, 3: 1 }, 3: { 1: .38, 2: .66, 3: 1 } };
   function faceHtml(round, v) {
     if (round.kind === "objects") {
@@ -385,6 +452,9 @@
       return '<div class="art"><svg viewBox="0 0 100 100" style="' + size + '" aria-hidden="true">' + round.obj.svg + "</svg></div>";
     }
     if (round.kind === "numbers") return '<span class="numeral">' + v + "</span>";
+    if (round.kind === "dice") return '<div class="dots-wrap">' + diceSvg(v) + "</div>";
+    if (round.kind === "tally") return '<div class="dots-wrap">' + tallySvg(v, "#14213d") + "</div>";
+    if (round.kind === "tenframe") return '<div class="dots-wrap">' + tenFrameSvg(v, round.colour) + "</div>";
     var html = '<div class="dots-wrap">' + dotsSvg(v, round.colour) + "</div>";
     if (round.kind === "dotsnum") html += '<span class="dots-num">' + v + "</span>";
     return html;
@@ -393,6 +463,9 @@
     if (round.kind === "objects") return (round.n === 3 ? ["small", "middle-sized", "big"][v - 1] : (v === 1 ? "small" : "big")) + " " + round.obj.name;
     if (round.kind === "numbers") return String(v);
     if (round.kind === "dots") return v + (v === 1 ? " dot" : " dots");
+    if (round.kind === "dice") return v > 6 ? "two dice, " + v + " dots in all" : "a die showing " + v;
+    if (round.kind === "tally") return v + (v === 1 ? " tally mark" : " tally marks");
+    if (round.kind === "tenframe") return "ten frame with " + v + (v === 1 ? " dot" : " dots");
     return v + (v === 1 ? " dot, the number " : " dots, the number ") + v;
   }
 
