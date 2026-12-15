@@ -209,12 +209,15 @@
         </select>
       </div>
       <div class="field">
-        <label for="set-words">Words for dots, dice and tally marks</label>
-        <select id="set-words">
-          <option value="bigger">bigger and smaller</option>
-          <option value="more">more and fewer</option>
+        <label for="set-words">Words</label>
+        <select id="set-words" aria-describedby="words-help">
+          <option value="bigger">Bigger or smaller</option>
+          <option value="moreless">More or less</option>
+          <option value="more">More or fewer</option>
+          <option value="most">Most or least</option>
         </select>
       </div>
+      <p class="help" id="words-help">Objects always use bigger or smaller. With 3 cards, bigger becomes biggest and more becomes most.</p>
 
       <h3>Session</h3>
       <div class="field">
@@ -318,6 +321,6 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
-<script src="js/game.js?v=20261215g"></script>
+<script src="js/game.js?v=20261215h"></script>
 </body>
 </html>

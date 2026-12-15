@@ -10,7 +10,7 @@
 
    Links (this visit only, not saved): ?kind=ladder|objects|dots|dotsnum|numbers|mix &start=1-4 &up=3|5|8
    &ask=bigger|smaller|both &max=5|10|20 &gap=far|any|close &choices=2|3 &pairs=5|10|15|20|0 (0 = 1 minute)
-   &look=2|3|5|8 &cover=0|1|2|4 &swap=0|1 &words=bigger|more &pics=sg|mulberry|arasaac &scan=1 &voice=0
+   &look=2|3|5|8 &cover=0|1|2|4 &swap=0|1 &words=bigger|more|moreless|most &pics=sg|mulberry|arasaac &scan=1 &voice=0
    Test hook: window.__ccf */
 (function () {
   "use strict";
@@ -47,7 +47,7 @@
     pick("pairs", "pairs", ["0", "5", "10", "15", "20"], true);
     pick("look", "look", ["2", "3", "5", "8"], true);
     pick("cover", "cover", ["0", "1", "2", "4"], true);
-    pick("words", "words", ["bigger", "more"]);
+    pick("words", "words", ["bigger", "more", "moreless", "most"]);
     pick("pics", "pictures", ["sg", "mulberry", "arasaac"]);
     if (q.has("swap")) visit.swap = q.get("swap") !== "0";
     if (q.get("scan") === "1") visit.scanning = true;
@@ -272,17 +272,30 @@
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = rnd(i + 1); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
   /* ---------- Words ---------- */
+  /* Words (Teacher settings): bigger/smaller, more/fewer, more/less, most/least.
+     Objects always use bigger/smaller. Ten frames use more/fewer when the setting is bigger/smaller.
+     With 3 cards: the biggest/smallest, the most/fewest, the most/least. */
+  var WORDS = {
+    bigger: { two: ["bigger", "smaller"], three: ["the biggest", "the smallest"] },
+    more: { two: ["more", "fewer"], three: ["the most", "the fewest"] },
+    moreless: { two: ["more", "less"], three: ["the most", "the least"] },
+    most: { two: ["the most", "the least"], three: ["the most", "the least"] }
+  };
+  function wordSet(round) {
+    if (round.kind === "objects") return "bigger";
+    var w = WORDS[settings.words] ? settings.words : "bigger";
+    if (round.kind === "tenframe" && w === "bigger") w = "more";
+    return w;
+  }
   function wordsFor(round) {
-    // Ten frames always ask "more"/"fewer"; other counted cards follow the Words setting.
-    var more = round.kind === "tenframe" || (settings.words === "more" && QUANTITY[round.kind]);
-    var big = round.ask === "bigger", three = round.values.length > 2;
-    if (more) return three ? (big ? "the most" : "the fewest") : (big ? "more" : "fewer");
-    return three ? (big ? "the biggest" : "the smallest") : (big ? "bigger" : "smaller");
+    var set = WORDS[wordSet(round)], pair = round.values.length > 2 ? set.three : set.two;
+    return round.ask === "bigger" ? pair[0] : pair[1];
   }
   function tagFor(round) { return wordsFor(round).replace(/^the /, ""); }
   function question(round) {
-    var w = wordsFor(round), more = /more|most|fewer|fewest/.test(w);
-    if (more) return "Which has " + w + "?";
+    var w = wordsFor(round);
+    // Counted things "have" more; numbers and objects "are" bigger.
+    if (wordSet(round) !== "bigger" && QUANTITY[round.kind]) return "Which has " + w + "?";
     return "Which is " + w + "?";
   }
   function answerIndex(round) {
@@ -296,7 +309,7 @@
     var w = wordsFor(round), a = round.values[answerIndex(round)];
     if (round.kind === "objects") return "This " + round.obj.name + " is " + w + ".";
     var others = round.values.filter(function (v, i) { return i !== answerIndex(round); });
-    if (round.values.length > 2) return a + " is " + w + ".";
+    if (round.values.length > 2 || /^the /.test(w)) return a + " is " + w + ".";
     return a + " is " + w + " than " + others[0] + ".";
   }
   function describe(round) {
