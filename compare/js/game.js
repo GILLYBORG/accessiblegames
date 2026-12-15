@@ -11,6 +11,8 @@
    Links (this visit only, not saved): ?kind=ladder|objects|dots|dotsnum|numbers|mix &start=1-4 &up=3|5|8
    &ask=bigger|smaller|both &max=5|10|20 &gap=far|any|close &choices=2|3 &pairs=5|10|15|20|0 (0 = 1 minute)
    &look=2|3|5|8 &cover=0|1|2|4 &swap=0|1 &words=bigger|more &pics=sg|mulberry|arasaac &scan=1 &voice=0
+   &hold=0|0.3|0.5|1|1.5 (hold to choose, seconds)
+   Steady touch (shared/steady-touch.js): extra fingers and palms ignored, pick on release, no menus or zoom.
    Test hook: window.__ccf */
 (function () {
   "use strict";
@@ -23,7 +25,7 @@
     kind: "ladder", start: 1, up: 5, ask: "bigger", max: 10, gap: "far", choices: 2, words: "bigger",
     pairs: 10, look: 3, cover: 1, swap: true,
     voice: true, sounds: true, volume: 80, contrast: false, calm: false,
-    scanning: false, scanSeconds: 2, sayChoices: true, pictures: "sg"
+    scanning: false, scanSeconds: 2, sayChoices: true, pictures: "sg", hold: 0
   };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && typeof saved === "object") Object.assign(settings, saved); } catch (e) { /* ignore */ }
 
@@ -49,6 +51,7 @@
     pick("cover", "cover", ["0", "1", "2", "4"], true);
     pick("words", "words", ["bigger", "more"]);
     pick("pics", "pictures", ["sg", "mulberry", "arasaac"]);
+    pick("hold", "hold", ["0", "0.3", "0.5", "1", "1.5"], true);
     if (q.has("swap")) visit.swap = q.get("swap") !== "0";
     if (q.get("scan") === "1") visit.scanning = true;
     if (q.get("voice") === "0") visit.voice = false;
@@ -83,6 +86,15 @@
     root.classList.toggle("juicy", !settings.calm);
   }
   applyLook();
+
+  // Steady touch: first touch wins, pick on release, no menus or zoom; hold to choose is a setting.
+  if (window.SteadyTouch) window.SteadyTouch.init({
+    zone: document.body,
+    targets: "button, a[href]",
+    ignore: ".overlay",
+    holdTargets: ".card, #btn-unsure",
+    hold: function () { return settings.hold; }
+  });
 
   /* ---------- Sound ---------- */
   var ctx = null;
@@ -481,6 +493,7 @@
     speak(q);
     lockCards(false);
     if (settings.scanning) startScan();
+    else if (window.SteadyTouch && window.SteadyTouch.pointerRecently(8000)) { /* a touch user: no focus ring */ }
     else if (document.activeElement === document.body || !document.activeElement || document.activeElement.classList.contains("card")) {
       // Keep keyboard users on the cards (no focus ring for touch: :focus-visible decides).
       try { cards[0].el.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
@@ -606,7 +619,7 @@
     var area = $("cards-area"), n = cards.length || 2;
     var W = area.clientWidth, H = area.clientHeight;
     if (!W || !H) return;
-    var gap = Math.max(14, Math.min(48, W * 0.04)), room = 44; // room for the word tags
+    var gap = Math.max(28, Math.min(64, W * 0.06)), room = 44; // wide gaps: a stray finger lands on nothing // room for the word tags
     // Side by side, or one above the other on a tall narrow screen: whichever gives bigger cards.
     var hRow = Math.min(H - room, ((W - gap * (n - 1)) / n) / 0.8);
     var hCol = Math.min((H - room * n - gap * (n - 1)) / n, W / 0.8);
@@ -890,6 +903,7 @@
   paintPicNote();
   bindSelect("set-pairs", "pairs", true); bindSelect("set-look", "look", true); bindSelect("set-cover", "cover", true);
   bindSelect("set-scan-speed", "scanSeconds", true);
+  bindSelect("set-hold", "hold", true);
   bindToggle("set-swap", "swap"); bindToggle("set-voice", "voice"); bindToggle("set-sounds", "sounds");
   bindToggle("set-contrast", "contrast", applyLook); bindToggle("set-calm", "calm", applyLook);
   bindToggle("set-say", "sayChoices");
@@ -919,6 +933,7 @@
     q.set("pairs", settings.pairs); q.set("look", settings.look); q.set("cover", settings.cover);
     q.set("swap", settings.swap ? "1" : "0"); q.set("words", settings.words);
     if (settings.pictures !== "sg") q.set("pics", settings.pictures);
+    if (settings.hold) q.set("hold", settings.hold);
     if (settings.scanning && !faceScan) q.set("scan", "1");
     var url = location.origin + location.pathname + "?" + q.toString();
     var done = function (ok) { $("link-status").textContent = ok ? "Link copied. Paste it in an email or a bookmark." : url; };
