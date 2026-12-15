@@ -415,7 +415,7 @@
       if (!session.timed) session.total = session.queue.length;
     }
     $("start").hidden = true; $("summary").hidden = true; $("game").hidden = false;
-    $("btn-pause").hidden = false;
+    $("btn-pause").hidden = false; $("btn-restart").hidden = false;
     buildProgress();
     nextRound();
   }
@@ -831,7 +831,7 @@
     stopWait(); hush(); stopScan(); clockOff();
     phase = "start"; session = null;
     $("start").hidden = false; $("game").hidden = true; $("summary").hidden = true;
-    $("btn-pause").hidden = true;
+    $("btn-pause").hidden = true; $("btn-restart").hidden = true;
     $("start-about").textContent = aboutText();
     $("status").textContent = "";
     if (settings.scanning) startMenuScan([$("btn-start")]);
@@ -855,6 +855,8 @@
     if (!openPanel) return;
     openPanel.hidden = true; openPanel = null;
     if (opener && opener.focus) opener.focus();
+    if (gameChanged && phase !== "start") { startOver(); say("Starting over with the new settings."); return; }
+    gameChanged = false;
     if (phase === "start") showStart();
     else if (phase === "summary" && settings.scanning) startMenuScan([$("btn-again")].concat($("btn-practise").hidden ? [] : [$("btn-practise")]));
   }
@@ -862,13 +864,19 @@
   $("panel-settings").addEventListener("click", function (e) { if (e.target === this) closePanel(); });
   $("btn-settings").addEventListener("click", function () { showPanel("panel-settings", this); });
 
+  // Changing what the game asks (not sound, look or scanning) starts it over when Teacher settings closes.
+  var GAME_KEYS = ["kind", "start", "up", "ask", "max", "gap", "choices", "words", "pairs", "pictures", "swap"];
+  var gameChanged = false;
   function bindSelect(id, key, num) {
     var el = $(id); el.value = String(settings[key]);
-    el.addEventListener("change", function () { settings[key] = num ? Number(el.value) : el.value; settingChanged(key); showLadderFields(); });
+    el.addEventListener("change", function () {
+      settings[key] = num ? Number(el.value) : el.value; settingChanged(key); showLadderFields();
+      if (GAME_KEYS.indexOf(key) >= 0) gameChanged = true;
+    });
   }
   function bindToggle(id, key, after) {
     var el = $(id); el.checked = !!settings[key];
-    el.addEventListener("change", function () { settings[key] = el.checked; settingChanged(key); if (after) after(); });
+    el.addEventListener("change", function () { settings[key] = el.checked; settingChanged(key); if (GAME_KEYS.indexOf(key) >= 0) gameChanged = true; if (after) after(); });
   }
   function showLadderFields() {
     document.querySelectorAll('[data-for="ladder"]').forEach(function (f) { f.hidden = settings.kind !== "ladder"; });
@@ -893,12 +901,16 @@
   volEl.addEventListener("change", function () { settings.volume = Number(volEl.value); settingChanged("volume"); });
   showLadderFields();
 
-  $("btn-new").addEventListener("click", function () {
+  // Start over: a fresh session with the settings as they are now (score and progress go back to 0).
+  function startOver() {
     paused = false; $("paused").hidden = true;
     $("btn-pause").setAttribute("aria-pressed", "false"); $("btn-pause").querySelector("span").textContent = "Pause";
-    openPanel.hidden = true; openPanel = null;
-    showStart();
-  });
+    if (openPanel) { openPanel.hidden = true; openPanel = null; }
+    gameChanged = false;
+    audio(); newSession(false);
+  }
+  $("btn-new").addEventListener("click", startOver);
+  $("btn-restart").addEventListener("click", startOver);
   $("btn-link").addEventListener("click", function () {
     var q = new URLSearchParams();
     q.set("kind", settings.kind);
