@@ -1,0 +1,846 @@
+/* Compare, Check, Fix: Cover-Copy-Compare for bigger and smaller.
+   Each round: LOOK (the answer glows and the voice says it), COVER (the cards flip over),
+   PICK (the cards come back, the student picks), CHECK (the answer glows again next to the pick).
+   Wrong or "I'm not sure": the student sees the answer, and the same pair is done again (FIX).
+
+   Cards show objects (big and small), groups of dots, dots with numbers, or numbers.
+   "Climb the ladder" goes through those four steps, moving up after a run of right-first-time answers.
+   A session is a number of pairs or 1 minute; the summary lists the pairs we fixed and a chart of
+   right-first-time per session (scores only, kept on this device).
+
+   Links (this visit only, not saved): ?kind=ladder|objects|dots|dotsnum|numbers|mix &start=1-4 &up=3|5|8
+   &ask=bigger|smaller|both &max=5|10|20 &gap=far|any|close &choices=2|3 &pairs=5|10|15|20|0 (0 = 1 minute)
+   &look=2|3|5|8 &cover=0|1|2|4 &swap=0|1 &words=bigger|more &scan=1 &voice=0
+   Test hook: window.__ccf */
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var STORE = "compare-check-fix-settings", HISTORY = "compare-check-fix-history";
+
+  /* ---------- Settings ---------- */
+  var settings = {
+    kind: "ladder", start: 1, up: 5, ask: "bigger", max: 10, gap: "far", choices: 2, words: "bigger",
+    pairs: 10, look: 3, cover: 1, swap: true,
+    voice: true, sounds: true, volume: 80, contrast: false, calm: false,
+    scanning: false, scanSeconds: 2, sayChoices: true
+  };
+  try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && typeof saved === "object") Object.assign(settings, saved); } catch (e) { /* ignore */ }
+
+  // Link options: for this visit only.
+  var visit = {};
+  (function readLink() {
+    var q = new URLSearchParams(location.search);
+    function pick(name, key, allowed, num) {
+      if (!q.has(name)) return;
+      var v = q.get(name);
+      if (allowed.indexOf(v) < 0) return;
+      visit[key] = num ? Number(v) : v;
+    }
+    pick("kind", "kind", ["ladder", "objects", "dots", "dotsnum", "numbers", "mix"]);
+    pick("start", "start", ["1", "2", "3", "4"], true);
+    pick("up", "up", ["3", "5", "8"], true);
+    pick("ask", "ask", ["bigger", "smaller", "both"]);
+    pick("max", "max", ["5", "10", "20"], true);
+    pick("gap", "gap", ["far", "any", "close"]);
+    pick("choices", "choices", ["2", "3"], true);
+    pick("pairs", "pairs", ["0", "5", "10", "15", "20"], true);
+    pick("look", "look", ["2", "3", "5", "8"], true);
+    pick("cover", "cover", ["0", "1", "2", "4"], true);
+    pick("words", "words", ["bigger", "more"]);
+    if (q.has("swap")) visit.swap = q.get("swap") !== "0";
+    if (q.get("scan") === "1") visit.scanning = true;
+    if (q.get("voice") === "0") visit.voice = false;
+  })();
+  var linkKeys = Object.keys(visit);
+  Object.assign(settings, visit);
+
+  // Face or sound switch on: one press needs scanning (this visit only).
+  var faceOn = !!(window.FaceSwitch && window.FaceSwitch.active());
+  var faceScan = faceOn && !settings.scanning;
+  if (faceScan) settings.scanning = true;
+
+  function saveSettings() {
+    var copy = Object.assign({}, settings);
+    try {
+      var old = JSON.parse(localStorage.getItem(STORE) || "null") || {};
+      linkKeys.forEach(function (k) { if (k in old) copy[k] = old[k]; else delete copy[k]; });
+    } catch (e) { /* ignore */ }
+    if (faceScan) copy.scanning = false;
+    try { localStorage.setItem(STORE, JSON.stringify(copy)); } catch (e) { /* ignore */ }
+  }
+  function settingChanged(key) {
+    // Once the adult changes a setting, it is theirs: stop treating it as a link option.
+    var i = linkKeys.indexOf(key); if (i >= 0) linkKeys.splice(i, 1);
+    if (key === "scanning") faceScan = false;
+    saveSettings();
+  }
+
+  function applyLook() {
+    root.classList.toggle("hc", !!settings.contrast);
+    root.classList.toggle("calm", !!settings.calm);
+    root.classList.toggle("juicy", !settings.calm);
+  }
+  applyLook();
+
+  /* ---------- Sound ---------- */
+  var ctx = null;
+  function audio() {
+    if (!ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { ctx = new AC(); } catch (e) { return null; }
+    }
+    if (ctx.state === "suspended") { try { ctx.resume(); } catch (e) { /* ignore */ } }
+    return ctx;
+  }
+  function vol() { return Math.max(0, Math.min(100, settings.volume)) / 100; }
+  function tone(freq, start, dur, type, gain) {
+    var c = audio(); if (!c || !settings.sounds || vol() === 0) return;
+    var t = c.currentTime + start;
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime((gain || 0.25) * vol(), t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  var sfx = {
+    right: function () { tone(659, 0, .25, "triangle"); tone(784, .1, .25, "triangle"); tone(1047, .2, .45, "triangle"); },
+    fix: function () { tone(392, 0, .3, "sine", .2); tone(330, .18, .4, "sine", .2); },
+    flip: function () { tone(520, 0, .08, "sine", .08); tone(700, .05, .08, "sine", .06); },
+    tick: function () { tone(880, 0, .06, "sine", .08); },
+    levelUp: function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, i * .09, .3, "triangle", .2); }); },
+    done: function () { [523, 659, 784, 659, 784, 1047].forEach(function (f, i) { tone(f, i * .14, .35, "triangle", .22); }); }
+  };
+
+  /* ---------- Voice ---------- */
+  var synth = window.speechSynthesis || null, voice = null;
+  function pickVoice() {
+    if (!synth) return;
+    var list = synth.getVoices() || [];
+    var en = list.filter(function (v) { return /^en/i.test(v.lang); });
+    var prefer = ["Samantha", "Karen", "Daniel", "Google US English", "Microsoft Aria", "Microsoft Jenny"];
+    voice = null;
+    for (var i = 0; i < prefer.length && !voice; i++) {
+      for (var j = 0; j < en.length; j++) if (en[j].name.indexOf(prefer[i]) === 0) { voice = en[j]; break; }
+    }
+    if (!voice) voice = en.filter(function (v) { return v.localService; })[0] || en[0] || null;
+  }
+  if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice); }
+  var speakingUntil = 0;
+  function speak(text) {
+    say(text);
+    if (!settings.voice || !synth || !window.SpeechSynthesisUtterance || vol() === 0 || !text) { speakingUntil = 0; return; }
+    try { synth.cancel(); } catch (e) { /* ignore */ }
+    var u = new SpeechSynthesisUtterance(text);
+    if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = "en";
+    u.rate = 0.92; u.volume = vol();
+    // A rough guess at how long it takes, in case the browser never says it ended.
+    speakingUntil = Date.now() + 700 + text.length * 70;
+    u.onend = u.onerror = function () { speakingUntil = 0; };
+    synth.speak(u);
+  }
+  function hush() { speakingUntil = 0; if (synth) { try { synth.cancel(); } catch (e) { /* ignore */ } } }
+  function stillSpeaking() { return speakingUntil && Date.now() < speakingUntil; }
+  function say(text) { var l = $("live"); l.textContent = ""; setTimeout(function () { l.textContent = text; }, 30); }
+
+  /* ---------- One pausable timer drives the game ---------- */
+  var paused = false, timer = null, timerFn = null, timerDue = 0, timerLeft = 0;
+  function wait(ms, fn) {
+    clearTimeout(timer); timerFn = fn; timerDue = Date.now() + ms;
+    if (paused) { timerLeft = ms; return; }
+    timer = setTimeout(function () { var f = timerFn; timerFn = null; if (f) f(); }, ms);
+  }
+  function stopWait() { clearTimeout(timer); timerFn = null; }
+  // Wait at least ms, and until the voice has finished.
+  function afterSpeech(ms, fn) {
+    var until = Date.now() + 9000;
+    wait(ms, function check() {
+      if (stillSpeaking() && Date.now() < until) { wait(200, check); return; }
+      fn();
+    });
+  }
+
+  /* ---------- Pictures ---------- */
+  var OBJECTS = [
+    { name: "apple", plural: "apples", svg: '<path d="M50 30c-10-8-34-8-36 18-2 24 16 44 28 44 4 0 6-2 8-2s4 2 8 2c12 0 30-20 28-44-2-26-26-26-36-18z" fill="#e23d3d"/><path d="M50 30c0-8 2-16 8-22" stroke="#6b3a1f" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M56 16c8-8 20-6 22-4-4 8-14 10-22 4z" fill="#3fa34d"/><ellipse cx="32" cy="46" rx="6" ry="10" fill="#fff" opacity=".35"/>' },
+    { name: "ball", plural: "balls", svg: '<circle cx="50" cy="52" r="42" fill="#2f7fe0"/><path d="M8 52h84M50 10c-18 14-18 70 0 84M50 10c18 14 18 70 0 84" stroke="#fff" stroke-width="5" fill="none"/>' },
+    { name: "star", plural: "stars", svg: '<path d="M50 6l12 30 32 2-25 20 9 32-28-18-28 18 9-32L6 38l32-2z" fill="#f5b700" stroke="#c98a00" stroke-width="3" stroke-linejoin="round"/>' },
+    { name: "fish", plural: "fish", svg: '<path d="M10 52c14-22 46-30 66-8l14-14v44L76 60C56 82 24 74 10 52z" fill="#ff8a3d"/><circle cx="30" cy="48" r="5" fill="#14213d"/><path d="M48 36c6 10 6 22 0 32" stroke="#e0661c" stroke-width="4" fill="none"/>' },
+    { name: "flower", plural: "flowers", svg: '<g fill="#e85aa8"><circle cx="50" cy="24" r="16"/><circle cx="76" cy="44" r="16"/><circle cx="66" cy="74" r="16"/><circle cx="34" cy="74" r="16"/><circle cx="24" cy="44" r="16"/></g><circle cx="50" cy="50" r="14" fill="#f5c400"/>' },
+    { name: "house", plural: "houses", svg: '<path d="M10 48 50 12l40 36" fill="#c0392b"/><rect x="18" y="46" width="64" height="46" fill="#f2d39b"/><rect x="42" y="64" width="16" height="28" fill="#7a4a24"/><rect x="24" y="54" width="12" height="12" fill="#7cc4f0"/><rect x="64" y="54" width="12" height="12" fill="#7cc4f0"/>' }
+  ];
+  var DOT_COLOURS = ["#1e47c2", "#c2185b", "#1b7f4b", "#6a3fc2", "#d35400"];
+  var KINDS = ["objects", "dots", "dotsnum", "numbers"];
+  var KIND_NAMES = { objects: "Objects", dots: "Groups of dots", dotsnum: "Dots with numbers", numbers: "Numbers" };
+
+  function rnd(n) { return Math.floor(Math.random() * n); }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = rnd(i + 1); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  /* ---------- Words ---------- */
+  function wordsFor(round) {
+    var more = settings.words === "more" && (round.kind === "dots" || round.kind === "dotsnum");
+    var big = round.ask === "bigger", three = round.values.length > 2;
+    if (more) return three ? (big ? "the most" : "the fewest") : (big ? "more" : "fewer");
+    return three ? (big ? "the biggest" : "the smallest") : (big ? "bigger" : "smaller");
+  }
+  function tagFor(round) { return wordsFor(round).replace(/^the /, ""); }
+  function question(round) {
+    var w = wordsFor(round), more = /more|most|fewer|fewest/.test(w);
+    if (more) return "Which has " + w + "?";
+    return "Which is " + w + "?";
+  }
+  function answerIndex(round) {
+    var best = 0;
+    round.values.forEach(function (v, i) {
+      if (round.ask === "bigger" ? v > round.values[best] : v < round.values[best]) best = i;
+    });
+    return best;
+  }
+  function modelSentence(round) {
+    var w = wordsFor(round), a = round.values[answerIndex(round)];
+    if (round.kind === "objects") return "This " + round.obj.name + " is " + w + ".";
+    var others = round.values.filter(function (v, i) { return i !== answerIndex(round); });
+    if (round.values.length > 2) return a + " is " + w + ".";
+    return a + " is " + w + " than " + others[0] + ".";
+  }
+  function describe(round) {
+    var w = tagFor(round);
+    if (round.kind === "objects") return round.values.length + " " + round.obj.plural + " (" + w + ")";
+    var vs = round.values.slice().sort(function (a, b) { return a - b; });
+    var list = vs.length > 2 ? vs.slice(0, -1).join(", ") + " and " + vs[vs.length - 1] : vs.join(" and ");
+    return list + (round.kind === "dots" ? " dots" : "") + " (" + w + ")";
+  }
+
+  /* ---------- Making a round ---------- */
+  function pickValues(n) {
+    var max = settings.max, tries = 0;
+    var far = max <= 5 ? 2 : 3;
+    while (tries++ < 400) {
+      var vals = [];
+      while (vals.length < n) { var v = 1 + rnd(max); if (vals.indexOf(v) < 0) vals.push(v); }
+      var s = vals.slice().sort(function (a, b) { return a - b; }), ok = true;
+      for (var i = 1; i < s.length; i++) {
+        var d = s[i] - s[i - 1];
+        if (settings.gap === "far" && d < far) ok = false;
+        if (settings.gap === "close" && d > 2) ok = false;
+      }
+      if (ok) return vals;
+    }
+    var any = []; while (any.length < n) { var w = 1 + rnd(max); if (any.indexOf(w) < 0) any.push(w); }
+    return any;
+  }
+  function kindNow() {
+    if (settings.kind === "ladder") return KINDS[session.step];
+    if (settings.kind === "mix") return KINDS[rnd(4)];
+    return settings.kind;
+  }
+  function makeRound(from) {
+    var n = Number(settings.choices) === 3 ? 3 : 2;
+    var r = from ? { kind: from.kind, ask: from.ask, values: from.values.slice() } : { kind: kindNow(), ask: settings.ask === "both" ? (Math.random() < .5 ? "bigger" : "smaller") : settings.ask };
+    if (!from) {
+      if (r.kind === "objects") {
+        r.values = n === 3 ? [1, 2, 3] : [1, 3];
+        shuffle(r.values);
+      } else {
+        var last = session.lastKey, tries = 0, vals;
+        do { vals = pickValues(n); } while (tries++ < 20 && vals.slice().sort().join() === last);
+        r.values = vals;
+      }
+    }
+    r.obj = OBJECTS[rnd(OBJECTS.length)];
+    if (from && from.obj) r.obj = from.obj;
+    r.colour = DOT_COLOURS[rnd(DOT_COLOURS.length)];
+    r.n = r.values.length;
+    session.lastKey = r.values.slice().sort().join();
+    return r;
+  }
+
+  /* ---------- Drawing a card face ---------- */
+  function dotsSvg(count, colour) {
+    var max = settings.max, cols = 5, rows = Math.max(1, Math.ceil(max / 5));
+    if (max <= 5) rows = 1;
+    var cell = 20, w = cols * cell, h = rows * cell, out = "";
+    for (var i = 0; i < count; i++) {
+      var c = i % cols, row = Math.floor(i / cols);
+      // Groups of 5 and 10 (ten-frame style); a small gap after each ten.
+      var y = row * cell + cell / 2 + (row >= 2 ? 6 : 0);
+      out += '<circle cx="' + (c * cell + cell / 2) + '" cy="' + y + '" r="7.5" fill="' + colour + '"/>';
+    }
+    if (rows > 2) h += 6;
+    return '<svg viewBox="0 0 ' + w + " " + h + '" aria-hidden="true" preserveAspectRatio="xMidYMid meet">' + out + "</svg>";
+  }
+  var OBJ_SCALE = { 2: { 1: .42, 3: 1 }, 3: { 1: .38, 2: .66, 3: 1 } };
+  function faceHtml(round, v) {
+    if (round.kind === "objects") {
+      var s = OBJ_SCALE[round.n][v];
+      return '<div class="art"><svg viewBox="0 0 100 100" style="width:' + (s * 100) + "%;height:" + (s * 100) + '%" aria-hidden="true">' + round.obj.svg + "</svg></div>";
+    }
+    if (round.kind === "numbers") return '<span class="numeral">' + v + "</span>";
+    var html = '<div class="dots-wrap">' + dotsSvg(v, round.colour) + "</div>";
+    if (round.kind === "dotsnum") html += '<span class="dots-num">' + v + "</span>";
+    return html;
+  }
+  function cardLabel(round, v) {
+    if (round.kind === "objects") return (round.n === 3 ? ["small", "middle-sized", "big"][v - 1] : (v === 1 ? "small" : "big")) + " " + round.obj.name;
+    if (round.kind === "numbers") return String(v);
+    if (round.kind === "dots") return v + (v === 1 ? " dot" : " dots");
+    return v + (v === 1 ? " dot, the number " : " dots, the number ") + v;
+  }
+
+  /* ---------- Session ---------- */
+  var session = null, round = null, phase = "start", cards = [];
+  var practicePairs = [];
+
+  function newSession(practice) {
+    stopWait(); hush();
+    session = {
+      step: Math.max(0, Math.min(3, (Number(settings.start) || 1) - 1)), streak: 0,
+      done: 0, firstRight: 0, results: [], queue: [], lastKey: "",
+      timed: Number(settings.pairs) === 0, total: Number(settings.pairs) || 0,
+      playMs: 0, playFrom: 0, kindsUsed: {}
+    };
+    if (practice && practicePairs.length) {
+      // Each pair we fixed, twice, in a mixed-up order.
+      session.queue = shuffle(practicePairs.concat(practicePairs).map(function (p) { return p; }));
+      if (!session.timed) session.total = session.queue.length;
+    }
+    $("start").hidden = true; $("summary").hidden = true; $("game").hidden = false;
+    $("btn-pause").hidden = false;
+    buildProgress();
+    nextRound();
+  }
+
+  function playing() { return phase !== "start" && phase !== "summary"; }
+  function clockOn() { if (session && !session.playFrom) session.playFrom = Date.now(); }
+  function clockOff() { if (session && session.playFrom) { session.playMs += Date.now() - session.playFrom; session.playFrom = 0; } }
+  function playedMs() { return session ? session.playMs + (session.playFrom ? Date.now() - session.playFrom : 0) : 0; }
+
+  function nextRound() {
+    if (session.timed ? playedMs() >= 60000 : session.done >= session.total) { endSession(); return; }
+    var from = session.queue.length ? session.queue.shift() : null;
+    round = makeRound(from);
+    round.fixes = 0; round.firstTry = null;
+    session.kindsUsed[round.kind] = true;
+    round.order = round.values.map(function (v, i) { return i; });
+    buildCards();
+    paintProgress();
+    updateStepPill();
+    clockOn();
+    look();
+  }
+
+  function setPrompt(phaseName, text) {
+    $("phase").textContent = phaseName;
+    $("prompt-text").textContent = text;
+  }
+
+  function look() {
+    phase = "look";
+    setCovered(false);
+    cards.forEach(function (c) { c.el.classList.remove("picked", "right", "faded"); });
+    showModel(true);
+    setPrompt("Look", modelSentence(round));
+    speak(modelSentence(round));
+    lockCards(true);
+    afterSpeech(settings.look * 1000, cover);
+  }
+
+  function cover() {
+    phase = "cover";
+    showModel(false);
+    setCovered(true); sfx.flip();
+    setPrompt("Cover", "Remember it!");
+    say("The cards are covered.");
+    var flipMs = settings.calm ? 0 : 450;
+    wait(flipMs + Math.max(300, settings.cover * 1000), function () {
+      if (settings.swap) {
+        shuffle(round.order);
+        buildCards(true);
+        cards.forEach(function (c) { c.el.classList.add("covered"); });
+      }
+      wait(60, pick);
+    });
+  }
+
+  function pick() {
+    phase = "pick";
+    setCovered(false); sfx.flip();
+    cards.forEach(function (c) { c.el.classList.remove("picked", "right", "faded"); });
+    var q = question(round);
+    setPrompt("Pick", q);
+    speak(q);
+    lockCards(false);
+    if (settings.scanning) startScan();
+    else if (document.activeElement === document.body || !document.activeElement || document.activeElement.classList.contains("card")) {
+      // Keep keyboard users on the cards (no focus ring for touch: :focus-visible decides).
+      try { cards[0].el.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function choose(valueIndex) {
+    if (phase !== "pick" || paused) return;
+    stopScan();
+    lockCards(true);
+    phase = "check";
+    var ans = answerIndex(round);
+    var picked = valueIndex == null ? null : cardFor(valueIndex);
+    if (picked) picked.el.classList.add("picked");
+    showModel(true);
+    var right = valueIndex === ans;
+    if (round.firstTry === null) round.firstTry = right;
+    if (right) {
+      sfx.right();
+      picked.el.classList.add("right");
+      burst(picked.el);
+      setPrompt("Check", "Yes! " + modelSentence(round));
+      speak(praise() + " " + modelSentence(round));
+      afterSpeech(1400, finishRound);
+    } else {
+      sfx.fix();
+      round.fixes += 1;
+      cards.forEach(function (c) { if (c.v !== ans && c !== picked) c.el.classList.add("faded"); });
+      var lead = valueIndex == null ? "Let's look." : "Look.";
+      setPrompt("Fix", modelSentence(round) + " Let's do it again.");
+      speak(lead + " " + modelSentence(round) + " Let's do it again.");
+      afterSpeech(settings.look * 1000, function () {
+        if (round.fixes > 2) { finishRound(); return; } // after 3 goes, show it and move on
+        cards.forEach(function (c) { c.el.classList.remove("picked", "faded"); });
+        cover();
+      });
+    }
+  }
+  var PRAISE = ["Yes!", "You got it!", "That's right!", "Great checking!", "Well done!"];
+  function praise() { return PRAISE[rnd(PRAISE.length)]; }
+
+  function finishRound() {
+    session.done += 1;
+    if (round.firstTry) { session.firstRight += 1; session.streak += 1; } else session.streak = 0;
+    session.results.push({ firstTry: !!round.firstTry, fixes: round.fixes, kind: round.kind, ask: round.ask, values: round.values.slice(), obj: round.obj, text: describe(round) });
+    paintProgress();
+    if (settings.kind === "ladder" && session.streak >= settings.up && session.step < 3) {
+      session.step += 1; session.streak = 0;
+      sfx.levelUp();
+      setPrompt("Step up!", "Step " + (session.step + 1) + ": " + KIND_NAMES[KINDS[session.step]]);
+      speak("Great work! Next step: " + KIND_NAMES[KINDS[session.step]].toLowerCase() + ".");
+      updateStepPill(true);
+      afterSpeech(1500, nextRound);
+      return;
+    }
+    wait(500, nextRound);
+  }
+
+  function endSession() {
+    stopWait(); stopScan(); clockOff();
+    phase = "summary";
+    var total = session.done, right = session.firstRight;
+    var fixed = session.results.filter(function (r) { return !r.firstTry; });
+    practicePairs = fixed.map(function (r) { return { kind: r.kind, ask: r.ask, values: r.values, obj: r.obj }; });
+    // Save the score (no names) for the chart.
+    var entry = { t: Date.now(), right: right, total: total, timed: session.timed, kinds: Object.keys(session.kindsUsed) };
+    var hist = loadHistory(); hist.push(entry); hist = hist.slice(-30);
+    try { localStorage.setItem(HISTORY, JSON.stringify(hist)); } catch (e) { /* ignore */ }
+
+    $("game").hidden = true; $("summary").hidden = false;
+    $("btn-pause").hidden = true;
+    $("sum-title").textContent = right === total && total > 0 ? "Super checking!" : "Great work!";
+    $("sum-big").textContent = right + " of " + total + " right the first time" + (session.timed ? " in 1 minute" : "") + (settings.kind === "ladder" ? ". Reached step " + (session.step + 1) + "." : ".");
+    var ul = $("fixed-list"); ul.innerHTML = "";
+    if (!fixed.length) { var li0 = document.createElement("li"); li0.textContent = "None! Every pair was right the first time."; ul.appendChild(li0); }
+    fixed.forEach(function (r) {
+      var li = document.createElement("li");
+      li.textContent = r.text + (r.fixes > 1 ? ", " + r.fixes + " goes" : "");
+      ul.appendChild(li);
+    });
+    $("btn-practise").hidden = !fixed.length;
+    drawChart(hist);
+    sfx.done();
+    speak(right + " right the first time. Great work!");
+    $("summary").focus({ preventScroll: true });
+    if (settings.scanning) startMenuScan([$("btn-again")].concat(fixed.length ? [$("btn-practise")] : []));
+  }
+
+  /* ---------- Cards ---------- */
+  function cardFor(valueIndex) { for (var i = 0; i < cards.length; i++) if (cards[i].v === valueIndex) return cards[i]; return null; }
+  function buildCards(keepCovered) {
+    var box = $("cards"); box.innerHTML = ""; cards = [];
+    round.order.forEach(function (vi, pos) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "card" + (keepCovered ? " covered" : "");
+      b.setAttribute("aria-label", cardLabel(round, round.values[vi]));
+      b.innerHTML = '<span class="flip"><span class="face front">' + faceHtml(round, round.values[vi]) +
+        '</span><span class="face back"></span></span><span class="tag">' + tagFor(round) + '</span><span class="you">Your pick</span>';
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (phase === "pick") choose(vi);
+      });
+      box.appendChild(b);
+      cards.push({ el: b, v: vi, pos: pos });
+    });
+    fit();
+  }
+  function setCovered(on) {
+    cards.forEach(function (c) {
+      c.el.classList.toggle("covered", on);
+      c.el.setAttribute("aria-label", on ? "Covered card" : cardLabel(round, round.values[c.v]));
+    });
+  }
+  function showModel(on) {
+    var ans = answerIndex(round);
+    cards.forEach(function (c) { c.el.classList.toggle("model", on && c.v === ans); });
+  }
+  function lockCards(on) {
+    cards.forEach(function (c) { c.el.setAttribute("aria-disabled", on ? "true" : "false"); });
+    $("btn-unsure").disabled = on;
+  }
+  function fit() {
+    var area = $("cards-area"), n = cards.length || 2;
+    var W = area.clientWidth, H = area.clientHeight;
+    if (!W || !H) return;
+    var gap = Math.max(14, Math.min(48, W * 0.04)), room = 44; // room for the word tags
+    // Side by side, or one above the other on a tall narrow screen: whichever gives bigger cards.
+    var hRow = Math.min(H - room, ((W - gap * (n - 1)) / n) / 0.8);
+    var hCol = Math.min((H - room * n - gap * (n - 1)) / n, W / 0.8);
+    var col = hCol > hRow * 1.15;
+    var h = Math.max(110, col ? hCol : hRow);
+    var w = h * 0.8;
+    var box = $("cards");
+    box.classList.toggle("stacked", col);
+    box.style.setProperty("--gap", (col ? gap + room - 14 : gap) + "px");
+    root.style.setProperty("--card-w", Math.floor(w) + "px");
+    root.style.setProperty("--card-h", Math.floor(h) + "px");
+  }
+  window.addEventListener("resize", fit);
+
+  function burst(el) {
+    if (settings.calm) return;
+    var stage = $("stage"), r = el.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    var b = document.createElement("div"); b.className = "burst";
+    b.style.left = (r.left - s.left + r.width / 2) + "px"; b.style.top = (r.top - s.top + r.height / 2) + "px";
+    for (var i = 0; i < 12; i++) {
+      var a = (i / 12) * Math.PI * 2, d = r.width * (0.6 + Math.random() * 0.3);
+      var star = document.createElement("i");
+      star.style.setProperty("--dx", Math.cos(a) * d + "px"); star.style.setProperty("--dy", Math.sin(a) * d + "px");
+      b.appendChild(star);
+    }
+    stage.appendChild(b);
+    setTimeout(function () { b.remove(); }, 1000);
+  }
+
+  /* ---------- Progress ---------- */
+  function buildProgress() {
+    var p = $("progress"); p.innerHTML = "";
+    if (session.timed) { p.innerHTML = '<div class="timer"><i id="timer-fill"></i></div>'; return; }
+    for (var i = 0; i < session.total; i++) { var d = document.createElement("span"); d.className = "pdot"; p.appendChild(d); }
+  }
+  function paintProgress() {
+    if (session.timed) return;
+    var dots = $("progress").children;
+    for (var i = 0; i < dots.length; i++) {
+      var r = session.results[i];
+      dots[i].className = "pdot" + (r ? (r.firstTry ? " right" : " fixed") : (i === session.done ? " now" : ""));
+    }
+    $("status").textContent = "Pair " + Math.min(session.done + 1, session.total) + " of " + session.total + " · " + session.firstRight + " right the first time";
+  }
+  setInterval(function () {
+    if (!session || !session.timed || !playing()) return;
+    var left = Math.max(0, 60000 - playedMs());
+    var f = $("timer-fill"); if (f) f.style.transform = "scaleX(" + (left / 60000) + ")";
+    $("status").textContent = Math.ceil(left / 1000) + " seconds left · " + session.firstRight + " right the first time";
+  }, 250);
+  function updateStepPill(flash) {
+    var pill = $("step-pill");
+    if (settings.kind !== "ladder") { pill.textContent = ""; return; }
+    pill.textContent = "Step " + (session.step + 1) + " of 4";
+    pill.classList.toggle("level-up", !!flash);
+    if (flash) setTimeout(function () { pill.classList.remove("level-up"); }, 2500);
+  }
+
+  /* ---------- Chart (right the first time, per session) ---------- */
+  function loadHistory() {
+    try { var h = JSON.parse(localStorage.getItem(HISTORY) || "[]"); return Array.isArray(h) ? h : []; } catch (e) { return []; }
+  }
+  function drawChart(hist) {
+    var box = $("chart"), list = hist.slice(-12);
+    if (!list.length) { box.textContent = "No sessions yet."; return; }
+    var W = 520, H = 240, padL = 34, padB = 46, padT = 22, top = 1;
+    list.forEach(function (e) { top = Math.max(top, e.total); });
+    var bw = (W - padL - 10) / list.length, out = "";
+    var stepV = Math.max(1, Math.ceil(top / 4)); top = stepV * Math.ceil(top / stepV);
+    for (var gv = 0; gv <= top; gv += stepV) {
+      var gy = H - padB - (H - padB - padT) * (gv / top);
+      out += '<line x1="' + padL + '" x2="' + W + '" y1="' + gy + '" y2="' + gy + '" stroke="currentColor" stroke-opacity=".18"/>';
+      out += '<text x="' + (padL - 6) + '" y="' + (gy + 5) + '" text-anchor="end" font-size="14">' + gv + "</text>";
+    }
+    list.forEach(function (e, i) {
+      var x = padL + i * bw + bw * 0.15, w = bw * 0.7;
+      var hTot = (H - padB - padT) * (e.total / top), hR = (H - padB - padT) * (e.right / top);
+      var last = i === list.length - 1;
+      out += '<rect x="' + x + '" y="' + (H - padB - hTot) + '" width="' + w + '" height="' + hTot + '" rx="4" fill="currentColor" fill-opacity=".12"/>';
+      out += '<rect x="' + x + '" y="' + (H - padB - hR) + '" width="' + w + '" height="' + hR + '" rx="4" fill="' + (last ? "var(--glow)" : "var(--right)") + '"/>';
+      out += '<text x="' + (x + w / 2) + '" y="' + (H - padB - hTot - 6) + '" text-anchor="middle" font-size="14" font-weight="700">' + e.right + "/" + e.total + "</text>";
+      var d = new Date(e.t);
+      out += '<text x="' + (x + w / 2) + '" y="' + (H - padB + 18) + '" text-anchor="middle" font-size="13">' + d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + "</text>";
+      if (e.timed) out += '<text x="' + (x + w / 2) + '" y="' + (H - padB + 34) + '" text-anchor="middle" font-size="12">1 min</text>';
+    });
+    box.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Right the first time in the last ' + list.length + ' sessions: ' +
+      list.map(function (e) { return e.right + " of " + e.total; }).join(", ") + '" style="color:var(--fg)">' + out + "</svg>";
+  }
+
+  /* ---------- Switch scanning ---------- */
+  var scan = { timer: null, items: [], i: -1, laps: 0, menu: false };
+  function scanItems() { return cards.map(function (c) { return c.el; }).concat([$("btn-unsure")]); }
+  function paintScan() {
+    document.querySelectorAll(".is-scan").forEach(function (e) { e.classList.remove("is-scan"); });
+    var el = scan.items[scan.i]; if (el) el.classList.add("is-scan");
+  }
+  function announceScan() {
+    var el = scan.items[scan.i]; if (!el) return;
+    if (scan.menu) { speak(el.textContent.trim()); return; }
+    if (el.id === "btn-unsure") { speak("I'm not sure"); return; }
+    var c = cards.filter(function (x) { return x.el === el; })[0];
+    if (c && settings.sayChoices && (round.kind === "numbers" || round.kind === "dotsnum")) speak(String(round.values[c.v]));
+    else sfx.tick();
+  }
+  function scanSpeed() { return Math.max(0.5, (window.FaceSwitch && window.FaceSwitch.scanSeconds()) || Number(settings.scanSeconds) || 2) * 1000; }
+  function runScanTimer() {
+    clearInterval(scan.timer);
+    scan.timer = setInterval(scanTick, scanSpeed());
+  }
+  function scanTick() {
+    if (paused) return;
+    if (window.FaceSwitch && window.FaceSwitch.holdsScan()) return; // the face switch moves the light itself
+    if (stillSpeaking() && scan.i < 0) return;
+    scan.i += 1;
+    if (scan.i >= scan.items.length) {
+      scan.i = 0; scan.laps += 1;
+      if (scan.laps >= 4) { // nobody picked after 4 rounds: stop and wait for a press
+        clearInterval(scan.timer); scan.timer = null; scan.i = -1; paintScan();
+        $("scan-hint").textContent = "Press the switch to start the light again.";
+        $("scan-hint").hidden = false;
+        return;
+      }
+    }
+    paintScan(); announceScan();
+  }
+  function startScan() {
+    scan.menu = false; scan.items = scanItems(); scan.i = -1; scan.laps = 0;
+    $("scan-hint").hidden = true;
+    paintScan(); runScanTimer();
+  }
+  function startMenuScan(items) {
+    scan.menu = true; scan.items = items; scan.i = 0; scan.laps = 0;
+    paintScan(); runScanTimer();
+  }
+  function stopScan() {
+    clearInterval(scan.timer); scan.timer = null; scan.i = -1; paintScan(); scan.items = [];
+  }
+  function scanSelect() {
+    if (paused || openPanel) return;
+    if (phase === "start") { $("btn-start").click(); return; }
+    if (!scan.items.length) return;
+    if (!scan.timer && scan.i < 0) { // the light had stopped: start it again
+      scan.laps = 0; $("scan-hint").hidden = true; scanTick(); runScanTimer(); return;
+    }
+    var el = scan.items[scan.i]; if (!el) return;
+    if (scan.menu) { stopScan(); el.click(); return; }
+    el.click();
+  }
+  if (window.FaceSwitch) window.FaceSwitch.setScanner({
+    items: function () { return window.FaceSwitch.mode() === "step" && settings.scanning && !openPanel && !paused ? scan.items : []; },
+    index: function () { return scan.i; },
+    go: function (i) { scan.i = i; paintScan(); announceScan(); },
+    select: function () { scanSelect(); },
+    resume: function () { if (scan.items.length) runScanTimer(); }
+  });
+  if (window.FaceSwitch && window.FaceSwitch.setListening) window.FaceSwitch.setListening(function () { return !paused && !openPanel && (phase === "pick" || phase === "start" || phase === "summary"); });
+
+  /* ---------- Input ---------- */
+  $("btn-unsure").addEventListener("click", function (e) { e.stopPropagation(); if (phase === "pick") choose(null); });
+  // With scanning on, a tap on the board (not on a card) picks the lit choice.
+  $("stage").addEventListener("click", function (e) {
+    if (!settings.scanning || phase !== "pick" || paused) return;
+    if (e.target.closest && e.target.closest("button, a")) return;
+    scanSelect();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (openPanel) { if (e.key === "Escape") closePanel(); return; }
+    if (e.key === "p" || e.key === "P") { togglePause(); e.preventDefault(); return; }
+    if (paused) return;
+    if (settings.scanning && (e.key === " " || e.key === "Enter")) {
+      e.preventDefault();
+      if (!e.repeat) scanSelect();
+      return;
+    }
+    if (phase === "pick" && /^[1-3]$/.test(e.key)) {
+      var c = cards[Number(e.key) - 1]; if (c) { e.preventDefault(); choose(c.v); }
+      return;
+    }
+    if (phase === "pick" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      var list = scanItems(), at = list.indexOf(document.activeElement);
+      var next = list[(at + (e.key === "ArrowRight" ? 1 : list.length - 1)) % list.length];
+      if (next) { next.focus(); e.preventDefault(); }
+    }
+  });
+
+  /* ---------- Pause ---------- */
+  function togglePause(force) {
+    if (!playing()) { paused = false; return; }
+    var on = typeof force === "boolean" ? force : !paused;
+    if (on === paused) return;
+    paused = on;
+    $("paused").hidden = !on;
+    $("btn-pause").setAttribute("aria-pressed", on ? "true" : "false");
+    $("btn-pause").querySelector("span").textContent = on ? "Go on" : "Pause";
+    if (on) {
+      clockOff(); hush();
+      if (timerFn) { clearTimeout(timer); timerLeft = Math.max(0, timerDue - Date.now()); }
+      clearInterval(scan.timer); scan.timer = null;
+      say("Paused.");
+      $("btn-resume").focus();
+    } else {
+      clockOn();
+      if (timerFn) wait(Math.max(200, timerLeft), timerFn);
+      if (phase === "pick") {
+        speak(question(round));
+        if (settings.scanning && scan.items.length) runScanTimer();
+      }
+      if (phase === "look" || phase === "check") speak(modelSentence(round));
+    }
+  }
+  $("btn-pause").addEventListener("click", function () { togglePause(); });
+  $("btn-resume").addEventListener("click", function (e) { e.stopPropagation(); togglePause(false); });
+
+  /* ---------- Start and summary buttons ---------- */
+  function aboutText() {
+    var what = settings.kind === "ladder" ? "Climb the ladder from step " + settings.start : KIND_NAMES[settings.kind] || "A mix";
+    var ask = settings.ask === "both" ? "bigger and smaller" : settings.ask;
+    var len = Number(settings.pairs) ? settings.pairs + " pairs" : "1 minute";
+    return what + " · " + ask + " · 1 to " + settings.max + " · " + len + ". Change this in Teacher settings.";
+  }
+  function showStart() {
+    stopWait(); hush(); stopScan(); clockOff();
+    phase = "start"; session = null;
+    $("start").hidden = false; $("game").hidden = true; $("summary").hidden = true;
+    $("btn-pause").hidden = true;
+    $("start-about").textContent = aboutText();
+    $("status").textContent = "";
+    if (settings.scanning) startMenuScan([$("btn-start")]);
+  }
+  $("btn-start").addEventListener("click", function () { audio(); newSession(false); });
+  $("btn-again").addEventListener("click", function () { newSession(false); });
+  $("btn-practise").addEventListener("click", function () { newSession(true); });
+
+  /* ---------- Settings panel ---------- */
+  var openPanel = null, opener = null;
+  function showPanel(id, from) {
+    openPanel = $(id); opener = from || document.activeElement;
+    openPanel.hidden = false;
+    if (playing()) togglePause(true);
+    clearInterval(scan.timer);
+    $("settings-title").focus();
+  }
+  function closePanel() {
+    if (!openPanel) return;
+    openPanel.hidden = true; openPanel = null;
+    if (opener && opener.focus) opener.focus();
+    if (phase === "start") showStart();
+    else if (phase === "summary" && settings.scanning) startMenuScan([$("btn-again")].concat($("btn-practise").hidden ? [] : [$("btn-practise")]));
+  }
+  document.querySelectorAll("[data-close]").forEach(function (b) { b.addEventListener("click", closePanel); });
+  $("panel-settings").addEventListener("click", function (e) { if (e.target === this) closePanel(); });
+  $("btn-settings").addEventListener("click", function () { showPanel("panel-settings", this); });
+
+  function bindSelect(id, key, num) {
+    var el = $(id); el.value = String(settings[key]);
+    el.addEventListener("change", function () { settings[key] = num ? Number(el.value) : el.value; settingChanged(key); showLadderFields(); });
+  }
+  function bindToggle(id, key, after) {
+    var el = $(id); el.checked = !!settings[key];
+    el.addEventListener("change", function () { settings[key] = el.checked; settingChanged(key); if (after) after(); });
+  }
+  function showLadderFields() {
+    document.querySelectorAll('[data-for="ladder"]').forEach(function (f) { f.hidden = settings.kind !== "ladder"; });
+  }
+  bindSelect("set-kind", "kind"); bindSelect("set-start", "start", true); bindSelect("set-up", "up", true);
+  bindSelect("set-ask", "ask"); bindSelect("set-max", "max", true); bindSelect("set-gap", "gap");
+  bindSelect("set-choices", "choices", true); bindSelect("set-words", "words");
+  bindSelect("set-pairs", "pairs", true); bindSelect("set-look", "look", true); bindSelect("set-cover", "cover", true);
+  bindSelect("set-scan-speed", "scanSeconds", true);
+  bindToggle("set-swap", "swap"); bindToggle("set-voice", "voice"); bindToggle("set-sounds", "sounds");
+  bindToggle("set-contrast", "contrast", applyLook); bindToggle("set-calm", "calm", applyLook);
+  bindToggle("set-say", "sayChoices");
+  bindToggle("set-scanning", "scanning", function () {
+    if (!settings.scanning) stopScan();
+    else if (phase === "pick") startScan();
+  });
+  var volEl = $("set-volume"); volEl.value = settings.volume;
+  volEl.addEventListener("change", function () { settings.volume = Number(volEl.value); settingChanged("volume"); });
+  showLadderFields();
+
+  $("btn-new").addEventListener("click", function () {
+    paused = false; $("paused").hidden = true;
+    $("btn-pause").setAttribute("aria-pressed", "false"); $("btn-pause").querySelector("span").textContent = "Pause";
+    openPanel.hidden = true; openPanel = null;
+    showStart();
+  });
+  $("btn-link").addEventListener("click", function () {
+    var q = new URLSearchParams();
+    q.set("kind", settings.kind);
+    if (settings.kind === "ladder") { q.set("start", settings.start); q.set("up", settings.up); }
+    q.set("ask", settings.ask); q.set("max", settings.max); q.set("gap", settings.gap); q.set("choices", settings.choices);
+    q.set("pairs", settings.pairs); q.set("look", settings.look); q.set("cover", settings.cover);
+    q.set("swap", settings.swap ? "1" : "0"); q.set("words", settings.words);
+    if (settings.scanning && !faceScan) q.set("scan", "1");
+    var url = location.origin + location.pathname + "?" + q.toString();
+    var done = function (ok) { $("link-status").textContent = ok ? "Link copied. Paste it in an email or a bookmark." : url; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { done(true); }, function () { done(false); });
+    else done(false);
+  });
+  $("btn-clear-history").addEventListener("click", function () {
+    try { localStorage.removeItem(HISTORY); } catch (e) { /* ignore */ }
+    $("link-status").textContent = "The session chart is cleared.";
+    if (phase === "summary") drawChart([]);
+  });
+
+  /* ---------- Full screen (only an exit button shows) ---------- */
+  function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  var pseudoFs = false;
+  function setFs(on) {
+    root.classList.toggle("is-fullscreen", on);
+    $("btn-exit-fs").hidden = !on;
+    setTimeout(fit, 60);
+  }
+  $("btn-fullscreen").addEventListener("click", function () {
+    var req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+      try {
+        var p = req.call(root);
+        if (p && p.catch) p.catch(function () { pseudoFs = true; setFs(true); });
+      } catch (e) { pseudoFs = true; setFs(true); }
+    } else { pseudoFs = true; setFs(true); } // iPhone: no full screen, so hide the top bar instead
+  });
+  $("btn-exit-fs").addEventListener("click", function () {
+    if (fsEl()) { var ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); }
+    pseudoFs = false; setFs(false);
+    $("btn-fullscreen").focus();
+  });
+  function fsChange() { setFs(!!fsEl() || pseudoFs); }
+  document.addEventListener("fullscreenchange", fsChange);
+  document.addEventListener("webkitfullscreenchange", fsChange);
+
+  /* ---------- Go ---------- */
+  showStart();
+  setTimeout(fit, 0);
+
+  window.__ccf = {
+    settings: settings,
+    get phase() { return phase; }, get round() { return round; }, get session() { return session; },
+    answer: function () { return round ? answerIndex(round) : -1; },
+    choose: function (vi) { choose(vi); },
+    skip: function () { if (timerFn) { var f = timerFn; stopWait(); f(); } },
+    end: function () { endSession(); }
+  };
+})();
