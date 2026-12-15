@@ -142,79 +142,38 @@
   LIST.forEach(function (p) { BY[p.id] = p; });
 
   /* ---------- The hand's shadow ----------
-     A smooth palm, tapered fingers that are rounder at the joints, a thumb joined by its web of skin,
-     and a forearm reaching off the wall. extra (px) makes it fatter: used for the guide hand's outline. */
-  // Finger widths (radius, in palm lengths) at the knuckle, the two joints and the tip.
+     Thick rounded strokes for the fingers, a filled palm and a forearm reaching off the wall.
+     extra (px) makes it fatter: used for the guide hand's outline.
+     The first version's drawing, which SG liked best (put back 2026-12-15). */
   var BONES = [[1, 2, 0.27], [2, 3, 0.24], [3, 4, 0.21],
     [5, 6, 0.22], [6, 7, 0.2], [7, 8, 0.18], [9, 10, 0.23], [10, 11, 0.21], [11, 12, 0.19],
     [13, 14, 0.22], [14, 15, 0.2], [15, 16, 0.18], [17, 18, 0.2], [18, 19, 0.18], [19, 20, 0.16]];
-  var RAD = { index: [0.12, 0.108, 0.096, 0.082], middle: [0.124, 0.112, 0.1, 0.085], ring: [0.118, 0.106, 0.094, 0.08], pinky: [0.104, 0.094, 0.084, 0.072] };
-  var THUMB_RAD = [0.17, 0.142, 0.122, 0.096];
-  function capsule(ctx, a, b, ra, rb) {
-    var dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy);
-    ctx.beginPath(); ctx.arc(a.x, a.y, ra, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(b.x, b.y, rb, 0, Math.PI * 2); ctx.fill();
-    if (d < 1e-3) return;
-    var nx = -dy / d, ny = dx / d;
-    ctx.beginPath();
-    ctx.moveTo(a.x + nx * ra, a.y + ny * ra); ctx.lineTo(b.x + nx * rb, b.y + ny * rb);
-    ctx.lineTo(b.x - nx * rb, b.y - ny * rb); ctx.lineTo(a.x - nx * ra, a.y - ny * ra);
-    ctx.closePath(); ctx.fill();
-  }
-  // A closed smooth curve through points (midpoint quadratic curves).
-  function smooth(ctx, pts) {
-    var n = pts.length;
-    ctx.beginPath();
-    ctx.moveTo((pts[n - 1].x + pts[0].x) / 2, (pts[n - 1].y + pts[0].y) / 2);
-    for (var i = 0; i < n; i++) {
-      var p = pts[i], q = pts[(i + 1) % n];
-      ctx.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
-    }
-    ctx.closePath(); ctx.fill();
-  }
-  function add(p, v, k) { return { x: p.x + v.x * k, y: p.y + v.y * k }; }
-  function unit(a, b) { var x = b.x - a.x, y = b.y - a.y, d = Math.sqrt(x * x + y * y) || 1; return { x: x / d, y: y / d }; }
+  var PALM = [0, 1, 2, 5, 9, 13, 17];
   function drawHand(ctx, P, size, extra, noArm) {
-    var e = extra || 0, L = size;
-    // Across the wrist, pointing to the thumb's side.
-    var up = unit(P[0], P[9]), n = { x: -up.y, y: up.x };
-    if ((P[5].x - P[17].x) * n.x + (P[5].y - P[17].y) * n.y < 0) n = { x: -n.x, y: -n.y };
-    var half = 0.4 * L + e;
-    if (!noArm) {
-      // Forearm: away from the fingers, leaning down (arms come up from below the wall).
-      var ax = -up.x * 0.55, ay = -up.y * 0.55 + 0.85, an = Math.sqrt(ax * ax + ay * ay);
-      ax /= an; ay /= an;
-      var m = { x: -ay, y: ax }, len = L * 9, w1 = 0.52 * L + e, base = add(P[0], up, 0.08 * L);
-      ctx.beginPath();
-      ctx.moveTo(base.x + m.x * half, base.y + m.y * half);
-      ctx.quadraticCurveTo(P[0].x + m.x * half * 0.92 + ax * L * 0.5, P[0].y + m.y * half * 0.92 + ay * L * 0.5, P[0].x + ax * len + m.x * w1, P[0].y + ay * len + m.y * w1);
-      ctx.lineTo(P[0].x + ax * len - m.x * w1, P[0].y + ay * len - m.y * w1);
-      ctx.quadraticCurveTo(P[0].x - m.x * half * 0.92 + ax * L * 0.5, P[0].y - m.y * half * 0.92 + ay * L * 0.5, base.x - m.x * half, base.y - m.y * half);
-      ctx.closePath(); ctx.fill();
-    }
-    // Palm: wrist, the thumb's root, round the knuckles, down the little finger's side.
-    var out5 = unit(P[9], P[5]), out17 = unit(P[13], P[17]), k = 0.06 * L + e;
-    var palm = [
-      add(P[0], n, half * 0.95),
-      add(add(P[1], n, 0.1 * L + e), up, -0.05 * L),
-      add(P[2], n, 0.06 * L + e),
-      add(add(P[5], out5, 0.1 * L + e), up, 0.02 * L),
-      add(P[5], up, k), add(P[9], up, k), add(P[13], up, k),
-      add(add(P[17], out17, 0.1 * L + e), up, 0.02 * L),
-      add({ x: (P[17].x + P[0].x) / 2, y: (P[17].y + P[0].y) / 2 }, n, -(0.38 * L + e)),
-      add(P[0], n, -half * 0.95)
-    ];
-    smooth(ctx, palm);
-    // The web of skin between the thumb and the first finger.
-    ctx.beginPath();
-    ctx.moveTo(P[2].x, P[2].y); ctx.lineTo(P[5].x, P[5].y);
-    ctx.quadraticCurveTo((P[2].x + P[5].x) / 2 * 0.6 + P[0].x * 0.4, (P[2].y + P[5].y) / 2 * 0.6 + P[0].y * 0.4, P[1].x, P[1].y);
-    ctx.closePath(); ctx.fill();
-    // Fingers and thumb: thick rounded strokes, as in the first version (SG liked these better).
+    extra = extra || 0;
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    BONES.forEach(function (bn) {
-      ctx.lineWidth = L * bn[2] + e * 2;
-      ctx.beginPath(); ctx.moveTo(P[bn[0]].x, P[bn[0]].y); ctx.lineTo(P[bn[1]].x, P[bn[1]].y); ctx.stroke();
+    // Forearm: away from the fingers, leaning down (arms come up from below the wall).
+    if (!noArm) {
+      var ax = P[0].x - P[9].x, ay = P[0].y - P[9].y, an = Math.sqrt(ax * ax + ay * ay) || 1;
+      ax = ax / an * 0.55; ay = ay / an * 0.55 + 0.85;
+      an = Math.sqrt(ax * ax + ay * ay); ax /= an; ay /= an;
+      var len = size * 9, w0 = size * 0.36 + extra, w1 = size * 0.5 + extra, nx = -ay, ny = ax;
+      ctx.beginPath();
+      ctx.moveTo(P[0].x + nx * w0, P[0].y + ny * w0);
+      ctx.lineTo(P[0].x + ax * len + nx * w1, P[0].y + ay * len + ny * w1);
+      ctx.lineTo(P[0].x + ax * len - nx * w1, P[0].y + ay * len - ny * w1);
+      ctx.lineTo(P[0].x - nx * w0, P[0].y - ny * w0);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(P[0].x, P[0].y, w0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.beginPath();
+    PALM.forEach(function (i, k) { if (k) ctx.lineTo(P[i].x, P[i].y); else ctx.moveTo(P[i].x, P[i].y); });
+    ctx.closePath();
+    ctx.lineWidth = size * 0.3 + extra * 2;
+    ctx.fill(); ctx.stroke();
+    BONES.forEach(function (b) {
+      ctx.lineWidth = size * b[2] + extra * 2;
+      ctx.beginPath(); ctx.moveTo(P[b[0]].x, P[b[0]].y); ctx.lineTo(P[b[1]].x, P[b[1]].y); ctx.stroke();
     });
   }
 
