@@ -913,6 +913,17 @@
     var len = Number(settings.pairs) ? settings.pairs + " pairs" : "1 minute";
     return what + " · " + ask + " · 1 to " + settings.max + " · " + len + ". Change this in Teacher settings.";
   }
+  // Start screen: two sample cards of a random type, the bigger one glowing (a new pair each time).
+  function drawStartCards() {
+    var kind = ALL_KINDS[rnd(ALL_KINDS.length)];
+    var sample = { kind: kind, ask: "bigger", n: 2, colour: DOT_COLOURS[rnd(DOT_COLOURS.length)] };
+    if (kind === "objects") { sample.values = shuffle([1, 3]); var pool = objectsInSet(); sample.obj = pool[rnd(pool.length)]; }
+    else sample.values = pickValues(2, Math.min(kindMax(kind), 10));
+    var big = sample.values[0] > sample.values[1] ? 0 : 1;
+    $("start-cards").innerHTML = sample.values.map(function (v, i) {
+      return '<span class="mini' + (i === big ? " mini-big" : "") + '"><span class="face front">' + faceHtml(sample, v) + "</span></span>";
+    }).join("");
+  }
   function showStart() {
     stopWait(); hush(); stopScan(); clockOff();
     phase = "start"; session = null;
@@ -920,6 +931,7 @@
     $("btn-pause").hidden = true; $("btn-restart").hidden = true;
     $("start-about").textContent = aboutText();
     $("status").textContent = "";
+    drawStartCards();
     if (settings.scanning) startMenuScan([$("btn-start")]);
   }
   $("btn-start").addEventListener("click", function () { audio(); newSession(false); });
