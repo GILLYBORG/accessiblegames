@@ -1,4 +1,4 @@
-/* Compare, Check, Fix: Cover-Copy-Compare for bigger and smaller.
+/* Which Is Bigger? (was "Compare, Check, Fix"): Cover-Copy-Compare for bigger and smaller.
    Each round: LOOK (the answer glows and the voice says it), COVER (the cards flip over),
    PICK (the cards come back, the student picks), CHECK (the answer glows again next to the pick).
    Wrong or "I'm not sure": the student sees the answer, and the same pair is done again (FIX).
