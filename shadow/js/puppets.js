@@ -109,6 +109,27 @@
         return [buildHand({ fingers: { index: { curl: 0, ang: -22 }, middle: { curl: 0, ang: -5 }, ring: { curl: 0, ang: 12 }, pinky: { curl: 0, ang: 30 } },
           thumb: { ang: -78, len: 1.1 } })];
       } },
+    { id: "snake", name: "Snake", hands: 1,
+      tip: "Point one finger. Fold the other fingers down.",
+      alive: "A snake! Sssss! It slithers away.",
+      ghost: function () {
+        return [buildHand({ fingers: { index: { curl: 0, ang: 0 }, middle: { curl: 1, ang: 3 }, ring: { curl: 1, ang: 6 }, pinky: { curl: 1, ang: 10 } },
+          thumb: { aim: "middle", off: [-0.02, 0.05] }, rot: 90 })];
+      } },
+    { id: "snail", name: "Snail", hands: 1,
+      tip: "Put up your first finger and your little finger, like two horns. Fold the middle two down.",
+      alive: "A snail! Slowly, slowly, off it goes.",
+      ghost: function () {
+        return [buildHand({ fingers: { index: { curl: 0, ang: -12 }, middle: { curl: 1, ang: 2 }, ring: { curl: 1, ang: 6 }, pinky: { curl: 0, ang: 22 } },
+          thumb: { aim: "middle", off: [0.02, 0.05] } })];
+      } },
+    { id: "ball", name: "Ball", hands: 1,
+      tip: "Make a fist: fold all your fingers in tight.",
+      alive: "A ball! Bounce, bounce, bounce!",
+      ghost: function () {
+        return [buildHand({ fingers: { index: { curl: 1, ang: -4 }, middle: { curl: 1, ang: 0 }, ring: { curl: 1, ang: 4 }, pinky: { curl: 1, ang: 8 } },
+          thumb: { aim: "index", off: [0.12, 0.12] } })];
+      } },
     { id: "butterfly", name: "Butterfly", hands: 1, any: true,
       tip: "Show any hand to the camera. Any shape works!",
       alive: "A butterfly! Flutter, flutter, away it goes!",
@@ -248,6 +269,15 @@
         [Math.max(f.touch(4, 8), f.touch(4, 12)), "Touch your thumb to your fingertips."],
         [looseStraight(f.middle), "Keep your fingers long, like a beak."], [looseStraight(f.ring), "Keep your fingers long, like a beak."],
         [1 - clamp((f.closeDeg - 8) / 12), "Keep your fingers together."]]);
+      case "snake": return rate([
+        [straight(f.index), "Point your first finger out straight."], [bent(f.middle), "Fold your middle finger down."],
+        [bent(f.ring), "Fold your ring finger down."], [bent(f.pinky), "Fold your little finger down."]]);
+      case "snail": return rate([
+        [straight(f.index), "Put your first finger up."], [straight(f.pinky), "Put your little finger up."],
+        [bent(f.middle), "Fold your middle finger down."], [bent(f.ring), "Fold your ring finger down."]]);
+      case "ball": return rate([
+        [bent(f.index), "Fold your first finger in."], [bent(f.middle), "Fold your middle finger in."],
+        [bent(f.ring), "Fold your ring finger in."], [bent(f.pinky), "Fold your little finger in."]]);
       default: return { score: 1, low: 1, hint: "" };
     }
   }
@@ -417,6 +447,32 @@
         return { x: (n + f) * 2.1, y: -Math.sin(Math.PI * f) * 0.85, air: Math.sin(Math.PI * f), rot: -Math.cos(Math.PI * f) * 0.18, hop: n };
       }
     },
+    snake: {
+      draw: function (ctx, t) {
+        ctx.lineWidth = 0.22; ctx.beginPath();
+        for (var i = 0; i <= 24; i++) { var x = -1.1 + i * 0.075, y = -0.25 + Math.sin(i * 0.5 - t * 6) * 0.14; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+        ctx.stroke();
+        ell(ctx, 0.75, -0.3 + Math.sin(12 - t * 6) * 0.14, 0.2, 0.14);
+        line(ctx, 0.03, [0.93, -0.3, 1.1, -0.28, 1.15, -0.34]);
+      },
+      move: function (t) { return { x: t * 0.8, y: 0 }; }
+    },
+    snail: {
+      draw: function (ctx) {
+        ctx.beginPath(); ctx.moveTo(-0.85, -0.05); ctx.lineTo(0.75, -0.05); ctx.quadraticCurveTo(0.95, -0.1, 0.8, -0.45);
+        ctx.lineTo(0.55, -0.45); ctx.lineTo(0.45, -0.2); ctx.lineTo(-0.85, -0.2); ctx.closePath(); ctx.fill();
+        ell(ctx, -0.1, -0.62, 0.52, 0.5);                         // shell
+        line(ctx, 0.045, [0.72, -0.42, 0.66, -0.85]); line(ctx, 0.045, [0.78, -0.42, 0.9, -0.8]);
+        ell(ctx, 0.66, -0.86, 0.06, 0.06); ell(ctx, 0.9, -0.81, 0.06, 0.06);
+      },
+      move: function (t) { return { x: t * 0.3, y: 0 }; }
+    },
+    ball: {
+      draw: function (ctx) {
+        ell(ctx, 0, -0.6, 0.6, 0.6);
+      },
+      move: function (t) { return { x: t, y: -Math.abs(Math.sin(t * 5)) }; }
+    },
     butterfly: {
       draw: function (ctx, t, s) {
         var o = s.open == null ? 1 : s.open;
@@ -480,6 +536,21 @@
       var p = 0.75, n = Math.floor(w / p), f = (w % p) / p;
       return { x: (n + f) * 2.6, y: -Math.sin(Math.PI * f) * 1.4, rot: -Math.cos(Math.PI * f) * 0.2, sway: Math.sin(t * 5) };
     },
+    snake: function (t) {
+      var w = t - 0.8;
+      return { x: w > 0 ? w * 1.2 : 0, y: Math.sin(t * 7) * 0.12, rot: Math.sin(t * 7) * 0.18, wiggle: Math.sin(t * 9) };
+    },
+    snail: function (t) {
+      var w = t - 1.0;
+      return { x: w > 0 ? w * 0.75 + w * w * 0.08 : 0, y: w > 0 ? -Math.abs(Math.sin(t * 3)) * 0.05 : 0, horns: Math.sin(t * 4) };
+    },
+    ball: function (t) {
+      var w = t - 0.4;
+      if (w <= 0) return { x: 0, y: 0, squash: 0 };
+      // Bounces, each a little lower, and rolls as it goes.
+      var p = 0.55, n = Math.floor(w / p), f = (w % p) / p, h = 1.6 * Math.pow(0.82, n);
+      return { x: w * 2.0, y: -Math.sin(Math.PI * f) * h, spin: w * 2.0, squash: f < 0.12 ? 1 - f / 0.12 : 0 };
+    },
     butterfly: function (t) {
       return { x: t * 1.1 + Math.sin(t * 2.5) * 0.7, y: -t * t * 0.4 - t * 0.5 + Math.sin(t * 4) * 0.3, flap: Math.abs(Math.cos(t * 12)) };
     }
@@ -503,6 +574,11 @@
         turn(P, range(3, 4), P[2], sq * (m.quack || 0) * 0.5);
       } else if (id === "deer") {
         [5, 9, 13, 17].forEach(function (b, k) { turn(P, range(b + 1, b + 3), P[b], (m.sway || 0) * 0.07 * (k % 2 ? 1 : -1)); });
+      } else if (id === "snake") {
+        // The pointing finger is the snake's head: it sways.
+        turn(P, range(6, 8), P[5], (m.wiggle || 0) * 0.25); turn(P, [8], P[7], (m.wiggle || 0) * 0.3);
+      } else if (id === "snail") {
+        turn(P, range(6, 8), P[5], (m.horns || 0) * 0.12); turn(P, range(18, 20), P[17], -(m.horns || 0) * 0.12);
       } else if (id === "bird") {
         // The fingers are the wings: they turn about the wrist, up and down, mirrored for the two hands.
         var tipX = (P[8].x + P[20].x) / 2, side = tipX < cx ? 1 : -1;
@@ -510,7 +586,7 @@
       }
     });
     // The whole shadow: squash, flap (butterfly), lean, shrink into the distance, and move.
-    var sc = m.sc || 1, rot = (m.rot || 0) * o.dir, c = Math.cos(rot), s = Math.sin(rot);
+    var sc = m.sc || 1, rot = ((m.rot || 0) + (m.spin || 0)) * o.dir, c = Math.cos(rot), s = Math.sin(rot);
     var sx = sc * (id === "butterfly" ? 0.25 + 0.75 * (m.flap == null ? 1 : m.flap) : 1);
     var sy = sc * (1 - (m.squash || 0) * 0.12);
     var dx = m.x * o.unit * o.dir, dy = m.y * o.unit;
