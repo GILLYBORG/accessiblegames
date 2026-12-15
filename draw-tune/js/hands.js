@@ -21,6 +21,8 @@
   function isSafari() { return /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent); }
 
   var numHands = 1, lmkNow = null, forceCPU = false;
+  // How sure the hand finder must be (Shadow Puppets asks for less, so odd puppet shapes are kept).
+  var CONF = { detect: 0.5, presence: 0.5, track: 0.5 };
   // A short log of problems (?debug=1 shows it on the page), so a stuck hand finder can be traced.
   var DEBUG = /[?&]debug=1/.test(location.search), logBox = null, logList = [];
   function log(msg) {
@@ -63,9 +65,9 @@
             baseOptions: { modelAssetPath: MODEL, delegate: delegate },
             runningMode: "VIDEO",
             numHands: want,
-            minHandDetectionConfidence: 0.5,
-            minHandPresenceConfidence: 0.5,
-            minTrackingConfidence: 0.5
+            minHandDetectionConfidence: CONF.detect,
+            minHandPresenceConfidence: CONF.presence,
+            minTrackingConfidence: CONF.track
           });
         }
         // The GPU is faster on Chromebooks; Safari on an iPad is more reliable on the CPU.
@@ -398,7 +400,9 @@
   function cameraName(d, i) { return (d.label || "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "") || "Camera " + (i + 1); }
 
   window.TuneHands = {
-    start: start, stop: stop, setNumHands: setNumHands, useCPU: useCPU, log: function () { return logList.slice(); }, on: function () { return !!st; },
+    start: start, stop: stop, setNumHands: setNumHands,
+    // Call before the hand finder loads (before start or preload). Drawn To Sound keeps 0.5 for all three.
+    setConfidence: function (c) { Object.assign(CONF, c || {}); }, useCPU: useCPU, log: function () { return logList.slice(); }, on: function () { return !!st; },
     listCameras: listCameras,
     // Get the hand finder ready in the background (no camera): downloads and sets it up.
     preload: function (n, cpu) { if (cpu) forceCPU = true; if (n) setNumHands(n); return load().then(function () { return true; }); },

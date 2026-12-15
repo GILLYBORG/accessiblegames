@@ -241,11 +241,12 @@
   }
 
   /* ---------- Hands from the camera ---------- */
-  var hands = [], lastSeen = 0, camOn = false, video = $("cam");
+  var hands = [], lastSeen = 0, edgeSince = 0, camOn = false, video = $("cam");
   function onHands(list) {
     var now = performance.now();
-    if (!list.length) { if (now - lastSeen > 220) hands = []; return; }
+    if (!list.length) { if (now - lastSeen > 500) hands = []; return; }
     lastSeen = now;
+    edgeSince = list.some(function (h) { return h.edge; }) ? (edgeSince || now) : 0;
     var vw = list[0].vw || 1, vh = list[0].vh || 1, k = Math.max(W / vw, H / vh);
     var next = list.map(function (h) {
       var px = h.pts.map(function (p) { return { x: (p.x * vw - vw / 2) * k + W / 2, y: (p.y * vh - vh / 2) * k + H / 2 }; });
@@ -273,7 +274,10 @@
   function camStart() {
     if (!window.TuneHands) { camStatus("The hand finder could not load. Check the internet connection and reload the page."); return; }
     audio();
-    camOn = true; showCam();
+    camOn = true; camSince = performance.now(); showCam();
+    // Puppet shapes (fists, hands on their side, crossed hands) are harder to find than an open hand:
+    // the hand finder is asked to be a little less fussy, so it keeps hold of them.
+    if (window.TuneHands.setConfidence) window.TuneHands.setConfidence({ detect: 0.4, presence: 0.3, track: 0.3 });
     window.TuneHands.start({
       video: video, numHands: 2, cameraId: settings.camera || "",
       onHands: onHands,
@@ -295,12 +299,13 @@
   }
   function camStop() {
     if (window.TuneHands) window.TuneHands.stop();
-    camOn = false; hands = []; hold = 0; camStatus(""); showCam(); setHum(0);
+    camOn = false; hands = []; hold = 0; shownTip = ""; camStatus(""); showCam(); setHum(0);
   }
   $("btn-start-cam").addEventListener("click", camStart);
   $("btn-cam").addEventListener("click", function (e) { if (camOn) camStop(); else camStart(); if (e.detail > 0) this.blur(); });
 
   /* ---------- Matching ---------- */
+  var shownTip = "", camSince = 0;
   var hold = 0, best = null, lastHint = "", hintAt = 0, blocked = null;
   function nameOf(id) { return SP.byId[id] ? SP.byId[id].name : ""; }
   function match(dt) {
@@ -326,6 +331,11 @@
     else hold = Math.max(0, hold - dt * 2);
     var close = Math.min(1, r.score / thr);
     setHum(hands.length ? close : 0);
+    // Help finding the hand: near the edge of the picture, or not seen for a while.
+    var nowT = performance.now(), tip = "";
+    if (edgeSince && nowT - edgeSince > 800) tip = "Move your hand towards the middle, in front of the camera.";
+    else if (!hands.length && window.TuneHands && window.TuneHands.isReady() && nowT - Math.max(lastSeen, camSince) > 3000) tip = "I can't see a hand. Hold it up in front of the camera, about an arm's length away, with light on it.";
+    if (tip !== shownTip) { shownTip = tip; camStatus(tip); }
     if (!hands.length) { meter.className = "meter"; fill.style.width = "0%"; text.textContent = "Show your hand"; }
     else if (r.score < thr) {
       meter.className = "meter"; fill.style.width = Math.round(close * 70) + "%";

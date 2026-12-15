@@ -145,6 +145,9 @@
      A smooth palm, tapered fingers that are rounder at the joints, a thumb joined by its web of skin,
      and a forearm reaching off the wall. extra (px) makes it fatter: used for the guide hand's outline. */
   // Finger widths (radius, in palm lengths) at the knuckle, the two joints and the tip.
+  var BONES = [[1, 2, 0.27], [2, 3, 0.24], [3, 4, 0.21],
+    [5, 6, 0.22], [6, 7, 0.2], [7, 8, 0.18], [9, 10, 0.23], [10, 11, 0.21], [11, 12, 0.19],
+    [13, 14, 0.22], [14, 15, 0.2], [15, 16, 0.18], [17, 18, 0.2], [18, 19, 0.18], [19, 20, 0.16]];
   var RAD = { index: [0.12, 0.108, 0.096, 0.082], middle: [0.124, 0.112, 0.1, 0.085], ring: [0.118, 0.106, 0.094, 0.08], pinky: [0.104, 0.094, 0.084, 0.072] };
   var THUMB_RAD = [0.17, 0.142, 0.122, 0.096];
   function capsule(ctx, a, b, ra, rb) {
@@ -207,12 +210,11 @@
     ctx.moveTo(P[2].x, P[2].y); ctx.lineTo(P[5].x, P[5].y);
     ctx.quadraticCurveTo((P[2].x + P[5].x) / 2 * 0.6 + P[0].x * 0.4, (P[2].y + P[5].y) / 2 * 0.6 + P[0].y * 0.4, P[1].x, P[1].y);
     ctx.closePath(); ctx.fill();
-    capsule(ctx, P[1], P[2], THUMB_RAD[0] * L + e, THUMB_RAD[1] * L + e);
-    capsule(ctx, P[2], P[3], THUMB_RAD[1] * L + e, THUMB_RAD[2] * L + e);
-    capsule(ctx, P[3], P[4], THUMB_RAD[2] * L + e, THUMB_RAD[3] * L + e);
-    ["index", "middle", "ring", "pinky"].forEach(function (f) {
-      var b = FIRST[f], r = RAD[f];
-      for (var j = 0; j < 3; j++) capsule(ctx, P[b + j], P[b + j + 1], r[j] * L + e, r[j + 1] * L + e);
+    // Fingers and thumb: thick rounded strokes, as in the first version (SG liked these better).
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    BONES.forEach(function (bn) {
+      ctx.lineWidth = L * bn[2] + e * 2;
+      ctx.beginPath(); ctx.moveTo(P[bn[0]].x, P[bn[0]].y); ctx.lineTo(P[bn[1]].x, P[bn[1]].y); ctx.stroke();
     });
   }
 
