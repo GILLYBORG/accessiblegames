@@ -10,7 +10,7 @@
 
    Links (this visit only, not saved): ?kind=ladder|objects|dots|dotsnum|numbers|mix &start=1-4 &up=3|5|8
    &ask=bigger|smaller|both &max=5|10|20 &gap=far|any|close &choices=2|3 &pairs=5|10|15|20|0 (0 = 1 minute)
-   &look=2|3|5|8 &cover=0|1|2|4 &swap=0|1 &words=bigger|more &scan=1 &voice=0
+   &look=2|3|5|8 &cover=0|1|2|4 &swap=0|1 &words=bigger|more &pics=sg|mulberry|arasaac &scan=1 &voice=0
    Test hook: window.__ccf */
 (function () {
   "use strict";
@@ -23,7 +23,7 @@
     kind: "ladder", start: 1, up: 5, ask: "bigger", max: 10, gap: "far", choices: 2, words: "bigger",
     pairs: 10, look: 3, cover: 1, swap: true,
     voice: true, sounds: true, volume: 80, contrast: false, calm: false,
-    scanning: false, scanSeconds: 2, sayChoices: true
+    scanning: false, scanSeconds: 2, sayChoices: true, pictures: "sg"
   };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && typeof saved === "object") Object.assign(settings, saved); } catch (e) { /* ignore */ }
 
@@ -48,6 +48,7 @@
     pick("look", "look", ["2", "3", "5", "8"], true);
     pick("cover", "cover", ["0", "1", "2", "4"], true);
     pick("words", "words", ["bigger", "more"]);
+    pick("pics", "pictures", ["sg", "mulberry", "arasaac"]);
     if (q.has("swap")) visit.swap = q.get("swap") !== "0";
     if (q.get("scan") === "1") visit.scanning = true;
     if (q.get("voice") === "0") visit.voice = false;
@@ -193,12 +194,66 @@
     { name: "umbrella", plural: "umbrellas", svg: '<path d="M8 50C8 24 28 8 50 8s42 16 42 42c-6-6-12-6-14 0-4-6-10-6-14 0-4-6-10-6-14 0-4-6-10-6-14 0-4-6-10-6-14 0-2-6-8-6-14 0z" fill="#e8336b"/><path d="M50 50v34c0 8-12 8-12 0" stroke="#3c4a66" stroke-width="5" fill="none" stroke-linecap="round"/>' },
     { name: "teddy bear", plural: "teddy bears", svg: '<circle cx="24" cy="22" r="12" fill="#a86b3c"/><circle cx="76" cy="22" r="12" fill="#a86b3c"/><circle cx="50" cy="38" r="28" fill="#a86b3c"/><ellipse cx="50" cy="80" rx="26" ry="18" fill="#a86b3c"/><ellipse cx="50" cy="48" rx="12" ry="9" fill="#e3c19b"/><circle cx="40" cy="32" r="4" fill="#14213d"/><circle cx="60" cy="32" r="4" fill="#14213d"/><ellipse cx="50" cy="44" rx="5" ry="3.5" fill="#14213d"/><ellipse cx="50" cy="82" rx="12" ry="10" fill="#e3c19b"/>' }
   ];
-  // SG's pictures (Canva, 600 x 600 WebP) replace the drawn ones. The drawings stay in the code (used if a picture is ever left out).
-  OBJECTS.forEach(function (o) { o.img = "images/objects/" + o.name.replace(/ /g, "-") + ".webp?v=1"; });
-  var preloaded = false;
+  /* ---------- Picture sets (Teacher settings > Pictures) ----------
+     "sg": SG's own pictures (Canva, 600 x 600 WebP, in images/objects/). The default.
+     "mulberry": Mulberry Symbols (CC BY-SA, Steve Lee), copied into images/mulberry/ so they always work.
+                 Mulberry has no snowman, so that set has 26 objects.
+     "arasaac": ARASAAC pictograms (CC BY-NC-SA), looked up on arasaac.org while you play (best match
+                for each word). If arasaac.org can't be reached, SG's pictures are used instead.
+     The drawings in OBJECTS stay in the code as a last fallback. */
+  var NO_MULBERRY = { snowman: true };
+  OBJECTS.forEach(function (o) {
+    var file = o.name.replace(/ /g, "-");
+    o.pics = { sg: "images/objects/" + file + ".webp?v=1" };
+    if (!NO_MULBERRY[o.name]) o.pics.mulberry = "images/mulberry/" + file + ".svg?v=1";
+  });
+  var PIC_SETS = ["sg", "mulberry", "arasaac"];
+  var arasaac = { state: "idle", note: "" }; // idle | loading | ready | failed
+  function lookUpArasaac() {
+    if (arasaac.state !== "idle") return;
+    arasaac.state = "loading";
+    var api = "https://api.arasaac.org/v1/pictograms/en/";
+    var get = function (how, word) {
+      return fetch(api + how + "/" + encodeURIComponent(word)).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+    };
+    var jobs = OBJECTS.map(function (o) {
+      return get("bestsearch", o.name).catch(function () { return get("search", o.name); }).then(function (list) {
+        var ok = (list || []).filter(function (x) { return x && x._id && !x.sex && !x.violence; });
+        if (ok.length) o.pics.arasaac = "https://static.arasaac.org/pictograms/" + ok[0]._id + "/" + ok[0]._id + "_500.png";
+      }).catch(function () { /* this word: none */ });
+    });
+    Promise.all(jobs).then(function () {
+      var found = OBJECTS.filter(function (o) { return o.pics.arasaac; }).length;
+      arasaac.state = found >= 10 ? "ready" : "failed";
+      arasaac.note = found >= 10 ? "" : "Couldn't reach arasaac.org (the internet or a school filter may block it). Using your pictures for now.";
+      objDeck = []; preloaded = {};
+      preloadObjects(); paintPicNote();
+    });
+  }
+  function picSet() {
+    var set = PIC_SETS.indexOf(settings.pictures) >= 0 ? settings.pictures : "sg";
+    if (set === "arasaac") { lookUpArasaac(); if (arasaac.state !== "ready") return "sg"; }
+    return set;
+  }
+  function picFor(o) { return o.pics[picSet()] || null; }
+  function objectsInSet() { return OBJECTS.filter(function (o) { return !!picFor(o); }); }
+  var preloaded = {};
   function preloadObjects() {
-    if (preloaded) return; preloaded = true;
-    OBJECTS.forEach(function (o) { var im = new Image(); im.decoding = "async"; im.src = o.img; o.preload = im; });
+    var set = picSet(); if (preloaded[set]) return; preloaded[set] = true;
+    objectsInSet().forEach(function (o) { var im = new Image(); im.decoding = "async"; im.src = picFor(o); });
+  }
+  var CREDITS = {
+    sg: "",
+    mulberry: 'Symbols: <a href="https://mulberrysymbols.org" target="_blank" rel="noopener">Mulberry Symbols</a> by Steve Lee, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA</a>.',
+    arasaac: 'Pictograms: Sergio Palao for <a href="https://arasaac.org" target="_blank" rel="noopener">ARASAAC</a>, Government of Aragón, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA</a>.'
+  };
+  function paintPicNote() {
+    var want = settings.pictures, used = picSet();
+    var note = $("pic-note"), credit = $("pic-credit");
+    if (note) note.textContent = want === "arasaac" && arasaac.state === "loading" ? "Looking up ARASAAC symbols..." : (want === "arasaac" ? arasaac.note : "");
+    var html = CREDITS[used] || "";
+    if (credit) credit.innerHTML = html;
+    var sum = $("sum-credit"); if (sum) sum.innerHTML = html;
   }
   var DOT_COLOURS = ["#1e47c2", "#c2185b", "#1b7f4b", "#6a3fc2", "#d35400"];
   var KINDS = ["objects", "dots", "dotsnum", "numbers"];
@@ -249,10 +304,13 @@
   var RECENT_KEY = "compare-check-fix-recent-objects", NO_REPEAT = 10;
   var objDeck = [], recentObjs = [];
   try { var ro = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); if (Array.isArray(ro)) recentObjs = ro.slice(-NO_REPEAT); } catch (e) { /* ignore */ }
+  var deckSet = "";
   function nextObject() {
+    if (deckSet !== picSet()) objDeck = []; // the picture set changed: deal from the new one
     if (!objDeck.length) {
-      var fresh = shuffle(OBJECTS.filter(function (o) { return recentObjs.indexOf(o.name) < 0; }));
-      var old = shuffle(OBJECTS.filter(function (o) { return recentObjs.indexOf(o.name) >= 0; }));
+      var pool = objectsInSet(); deckSet = picSet();
+      var fresh = shuffle(pool.filter(function (o) { return recentObjs.indexOf(o.name) < 0; }));
+      var old = shuffle(pool.filter(function (o) { return recentObjs.indexOf(o.name) >= 0; }));
       objDeck = fresh.concat(old); // the recent ones go last, at least 17 rounds away
     }
     var obj = objDeck.shift();
@@ -322,7 +380,8 @@
     if (round.kind === "objects") {
       var s = OBJ_SCALE[round.n][v];
       var size = "width:" + (s * 100) + "%;height:" + (s * 100) + "%";
-      if (round.obj.img) return '<div class="art"><img src="' + round.obj.img + '" alt="" draggable="false" style="' + size + '"></div>';
+      var src = picFor(round.obj);
+      if (src) return '<div class="art"><img src="' + src + '" alt="" draggable="false" style="' + size + '"></div>';
       return '<div class="art"><svg viewBox="0 0 100 100" style="' + size + '" aria-hidden="true">' + round.obj.svg + "</svg></div>";
     }
     if (round.kind === "numbers") return '<span class="numeral">' + v + "</span>";
@@ -817,6 +876,10 @@
   bindSelect("set-kind", "kind"); bindSelect("set-start", "start", true); bindSelect("set-up", "up", true);
   bindSelect("set-ask", "ask"); bindSelect("set-max", "max", true); bindSelect("set-gap", "gap");
   bindSelect("set-choices", "choices", true); bindSelect("set-words", "words");
+  bindSelect("set-pictures", "pictures");
+  $("set-pictures").addEventListener("change", function () { preloadObjects(); paintPicNote(); });
+  if (settings.pictures !== "sg") preloadObjects();
+  paintPicNote();
   bindSelect("set-pairs", "pairs", true); bindSelect("set-look", "look", true); bindSelect("set-cover", "cover", true);
   bindSelect("set-scan-speed", "scanSeconds", true);
   bindToggle("set-swap", "swap"); bindToggle("set-voice", "voice"); bindToggle("set-sounds", "sounds");
@@ -843,6 +906,7 @@
     q.set("ask", settings.ask); q.set("max", settings.max); q.set("gap", settings.gap); q.set("choices", settings.choices);
     q.set("pairs", settings.pairs); q.set("look", settings.look); q.set("cover", settings.cover);
     q.set("swap", settings.swap ? "1" : "0"); q.set("words", settings.words);
+    if (settings.pictures !== "sg") q.set("pics", settings.pictures);
     if (settings.scanning && !faceScan) q.set("scan", "1");
     var url = location.origin + location.pathname + "?" + q.toString();
     var done = function (ok) { $("link-status").textContent = ok ? "Link copied. Paste it in an email or a bookmark." : url; };

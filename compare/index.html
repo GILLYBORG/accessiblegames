@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
-<link rel="stylesheet" href="css/style.css?v=20261215b">
+<link rel="stylesheet" href="css/style.css?v=20261215c">
 </head>
 <body>
 <div class="app" id="app">
@@ -91,6 +91,7 @@
           <p class="sum-note">Saved on this device only (scores, no names). Take a screenshot for your data.</p>
         </div>
       </div>
+      <p class="sum-note credit" id="sum-credit"></p>
       <div class="sum-actions">
         <button type="button" class="btn btn-go" id="btn-again">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -141,6 +142,17 @@
           <option value="mix">A mix of all four</option>
         </select>
       </div>
+      <div class="field">
+        <label for="set-pictures">Pictures for objects</label>
+        <select id="set-pictures" aria-describedby="pic-help">
+          <option value="sg">Our pictures</option>
+          <option value="mulberry">Mulberry picture symbols (always work)</option>
+          <option value="arasaac">ARASAAC picture symbols (needs internet)</option>
+        </select>
+      </div>
+      <p class="help" id="pic-help">Picture symbols look like the ones on communication boards. Free, open sets; never Boardmaker or PCS.</p>
+      <p class="help" id="pic-note" aria-live="polite"></p>
+      <p class="help credit" id="pic-credit"></p>
       <div class="field" data-for="ladder">
         <label for="set-start">Ladder starts at</label>
         <select id="set-start">
@@ -298,6 +310,6 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../shared/face-switch.js?v=20261203d"></script>
-<script src="js/game.js?v=20261215d"></script>
+<script src="js/game.js?v=20261215e"></script>
 </body>
 </html>

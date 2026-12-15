@@ -262,3 +262,7 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
   .progress { justify-content: center; }
   .is-fullscreen .game .prompt { margin-right: 0; margin-top: 52px; }
 }
+
+.credit { font-size: .85rem; }
+.credit a { color: inherit; }
+.credit:empty, #pic-note:empty { display: none; }
