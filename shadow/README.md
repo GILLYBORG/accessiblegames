@@ -1,7 +1,7 @@
 # Shadow Puppets
 
 Make a hand shadow puppet in front of the camera. A guide hand (dotted outline) shows the shape.
-When the hand is close enough for a moment, the shadow comes to life: the bunny hops away, the dog
+When the hand is close enough for a moment, the child's own shadow comes to life: the bunny hops away, the dog
 barks and walks off, the bird flies away, the duck quacks and waddles, the deer leaps, the butterfly flutters.
 
 - Puppets: Bunny, Dog, Bird (two hands), Duck, Deer, Butterfly (any hand), Any animal (free play).
