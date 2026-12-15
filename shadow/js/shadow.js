@@ -275,9 +275,6 @@
     if (!window.TuneHands) { camStatus("The hand finder could not load. Check the internet connection and reload the page."); return; }
     audio();
     camOn = true; camSince = performance.now(); showCam();
-    // Puppet shapes (fists, hands on their side, crossed hands) are harder to find than an open hand:
-    // the hand finder is asked to be a little less fussy, so it keeps hold of them.
-    if (window.TuneHands.setConfidence) window.TuneHands.setConfidence({ detect: 0.4, presence: 0.3, track: 0.3 });
     window.TuneHands.start({
       video: video, numHands: 2, cameraId: settings.camera || "",
       onHands: onHands,
