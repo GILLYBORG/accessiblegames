@@ -625,13 +625,8 @@
     shx.fillStyle = shx.strokeStyle = col;
     if (get("parade")) drawFriends(shx, now); else if (friends.length) friends = [];
     shx.fillStyle = shx.strokeStyle = col;
-    if (hands.length) {
-      hands.forEach(function (h) { SP.drawHand(shx, h.px, size(h.px), 0); });
-      if (alive) { // the hands go faint while the animal is alive
-        shx.save(); shx.setTransform(1, 0, 0, 1, 0, 0); shx.globalCompositeOperation = "destination-out";
-        shx.fillStyle = "rgba(0,0,0,0.7)"; shx.fillRect(0, 0, sh.width, sh.height); shx.restore();
-      }
-    }
+    // While the shadow is alive, only it is drawn: a faint copy of the live hand under it looked like a smudged double.
+    if (hands.length && !alive) hands.forEach(function (h) { SP.drawHand(shx, h.px, size(h.px), 0); });
     if (alive) { shx.fillStyle = shx.strokeStyle = col; drawAlive(shx); if (alive.fire) breatheFire(SP.animateHands(alive.move, alive.base, alive.t, alive), dt); }
     var holding = !alive && camOn && best && hands.length && hold > 0;
     if (get("theatre") && settings.wallColour !== "night") drawSpot(now);
