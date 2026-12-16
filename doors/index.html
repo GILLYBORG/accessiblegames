@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Holiday Doors</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="A hands-free screensaver for a school assembly: photos of each class's decorated door fill the screen in a grid with falling snow, and one door at a time zooms up while its decorations come to life.">
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<!-- ---------- Setup (teacher) ---------- -->
+<div id="setup">
+  <header class="top">
+    <a class="btn ghost" id="home" href="../"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span></a>
+    <h1>Holiday Doors</h1>
+  </header>
+  <p class="lead">A hands-free screensaver. All the doors show in a grid with falling snow. One at a time, a door grows to fill the screen and its decorations come to life, then it goes back and the next door has its turn. It keeps going on its own until you stop it.</p>
+
+  <section class="box">
+    <h2>1. Door photos</h2>
+    <p class="hint">Take each photo straight on, with the whole door in it and no students. The file name becomes the class name (for example <em>Room 12.jpg</em>), or type names below.</p>
+    <div class="row">
+      <label class="btn primary" for="pick"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h3l2-2.5h6L17 7h3v12H4z M12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>Add door photos</label>
+      <input id="pick" type="file" accept="image/*" multiple hidden>
+      <label class="btn" for="pickDir" id="pickDirBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6.5h6l2 2h10V19H3z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>Add a folder</label>
+      <input id="pickDir" type="file" webkitdirectory multiple hidden>
+      <button class="btn" id="samples" type="button">Use sample doors</button>
+      <button class="btn ghost" id="clear" type="button" hidden>Remove all</button>
+    </div>
+    <p class="privacy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 10V7a6 6 0 0 1 12 0v3M5 10h14v10H5z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>Photos stay on this device. They are never uploaded or saved, and they are gone when you close or refresh this page.</p>
+    <p id="status" class="hint" aria-live="polite"></p>
+    <ul id="list" class="doors"></ul>
+  </section>
+
+  <section class="box">
+    <h2>2. The show</h2>
+    <div class="grid2">
+      <label>Words at the top<input id="title" type="text" maxlength="60" placeholder="Happy Holidays!"></label>
+      <label>Each door's turn
+        <select id="secs"><option value="8">8 seconds</option><option value="12">12 seconds</option><option value="16">16 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></label>
+      <label>Grid time between doors
+        <select id="gap"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></label>
+      <label>Order
+        <select id="order"><option value="list">Same order as the list</option><option value="shuffle">Mixed up each round</option></select></label>
+      <label>Decorations move
+        <select id="motion"><option value="gentle">Gently</option><option value="lively">Lively</option></select></label>
+      <div class="checks">
+        <label class="check"><input id="names" type="checkbox" checked> Show class names</label>
+        <label class="check"><input id="snow" type="checkbox" checked> Falling snow</label>
+      </div>
+    </div>
+  </section>
+
+  <div class="go">
+    <button class="btn big" id="start" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>Start the show</button>
+    <p class="hint">Opens full screen and keeps the screen awake. To stop: press Esc, or move the mouse or tap and choose Stop.</p>
+  </div>
+</div>
+
+<!-- ---------- Show (full screen, hands-free) ---------- -->
+<div id="show" hidden>
+  <canvas id="stage" aria-label="Decorated classroom doors" role="img"></canvas>
+  <div id="showbar">
+    <button class="btn" id="stop" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" fill="currentColor"/></svg>Stop</button>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js"></script>
+<script src="js/detect.js"></script>
+<script src="js/samples.js"></script>
+<script src="js/show.js"></script>
+</body>
+</html>
