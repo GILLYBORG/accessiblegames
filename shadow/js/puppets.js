@@ -142,39 +142,52 @@
   LIST.forEach(function (p) { BY[p.id] = p; });
 
   /* ---------- The hand's shadow ----------
-     Thick rounded strokes for the fingers, a filled palm and a forearm reaching off the wall.
-     extra (px) makes it fatter: used for the guide hand's outline.
-     The first version's drawing, which SG liked best (put back 2026-12-15). */
-  var BONES = [[1, 2, 0.27], [2, 3, 0.24], [3, 4, 0.21],
-    [5, 6, 0.22], [6, 7, 0.2], [7, 8, 0.18], [9, 10, 0.23], [10, 11, 0.21], [11, 12, 0.19],
-    [13, 14, 0.22], [14, 15, 0.2], [15, 16, 0.18], [17, 18, 0.2], [18, 19, 0.18], [19, 20, 0.16]];
-  var PALM = [0, 1, 2, 5, 9, 13, 17];
+     Drawn like a real hand seen from behind (2026-12-16, SG: gaps between fingers, arm joined oddly):
+     - each finger is one smooth stroke, as wide as the space between knuckles, so fingers held
+       together touch the way real ones do, and spread fingers come apart;
+     - the palm reaches up to where the fingers part (the webbing), with a fleshy pinky edge;
+     - the wrist has real width and the arm carries on from it in the same line, leaning a little down.
+     extra (px) makes it fatter: used for the guide hand's outline. noArm: no forearm. */
+  var FINGERS = [[5, 6, 7, 8, 1], [9, 10, 11, 12, 1.04], [13, 14, 15, 16, 0.97], [17, 18, 19, 20, 0.84]];
+  function pt(x, y) { return { x: x, y: y }; }
+  function poly(ctx, list, w, close) {
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    list.forEach(function (q, k) { if (k) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+    if (close) { ctx.closePath(); ctx.fill(); }
+    ctx.stroke();
+  }
   function drawHand(ctx, P, size, extra, noArm) {
     extra = extra || 0;
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    // Forearm: away from the fingers, leaning down (arms come up from below the wall).
+    var gap = (dist(P[5], P[9]) + dist(P[9], P[13]) + dist(P[13], P[17])) / 3;
+    var fw = Math.min(size * 0.34, Math.max(size * 0.2, gap * 1.02));
+    // Along the hand (wrist to middle knuckle), and across it towards the thumb side.
+    var ax = (P[9].x - P[0].x) / size, ay = (P[9].y - P[0].y) / size, nx = -ay, ny = ax;
+    if ((P[1].x - P[0].x) * nx + (P[1].y - P[0].y) * ny < 0) { nx = -nx; ny = -ny; }
+    var hw = size * 0.19;
+    var wT = pt(P[0].x + nx * hw, P[0].y + ny * hw), wP = pt(P[0].x - nx * hw, P[0].y - ny * hw);
+    // Fleshy pinky edge: halfway from the pinky knuckle to the wrist, pushed out a little.
+    var eP = pt((P[17].x + wP.x) / 2 - nx * size * 0.05, (P[17].y + wP.y) / 2 - ny * size * 0.05);
+    // Forearm first, so the hand sits on top.
     if (!noArm) {
-      var ax = P[0].x - P[9].x, ay = P[0].y - P[9].y, an = Math.sqrt(ax * ax + ay * ay) || 1;
-      ax = ax / an * 0.55; ay = ay / an * 0.55 + 0.85;
-      an = Math.sqrt(ax * ax + ay * ay); ax /= an; ay /= an;
-      var len = size * 9, w0 = size * 0.36 + extra, w1 = size * 0.5 + extra, nx = -ay, ny = ax;
-      ctx.beginPath();
-      ctx.moveTo(P[0].x + nx * w0, P[0].y + ny * w0);
-      ctx.lineTo(P[0].x + ax * len + nx * w1, P[0].y + ay * len + ny * w1);
-      ctx.lineTo(P[0].x + ax * len - nx * w1, P[0].y + ay * len - ny * w1);
-      ctx.lineTo(P[0].x - nx * w0, P[0].y - ny * w0);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.arc(P[0].x, P[0].y, w0, 0, Math.PI * 2); ctx.fill();
+      var dx = -ax * 0.85, dy = -ay * 0.85 + 0.4, dn = Math.sqrt(dx * dx + dy * dy) || 1;
+      dx /= dn; dy /= dn;
+      var len = size * 9, grow = size * 0.12;
+      // Across the arm, matched to the wrist's own sides.
+      var mx = -dy, my = dx;
+      if (mx * nx + my * ny < 0) { mx = -mx; my = -my; }
+      poly(ctx, [wT, pt(wT.x + dx * len + mx * grow, wT.y + dy * len + my * grow),
+        pt(wP.x + dx * len - mx * grow, wP.y + dy * len - my * grow), wP], fw + extra * 2, true);
     }
-    ctx.beginPath();
-    PALM.forEach(function (i, k) { if (k) ctx.lineTo(P[i].x, P[i].y); else ctx.moveTo(P[i].x, P[i].y); });
-    ctx.closePath();
-    ctx.lineWidth = size * 0.3 + extra * 2;
-    ctx.fill(); ctx.stroke();
-    BONES.forEach(function (b) {
-      ctx.lineWidth = size * b[2] + extra * 2;
-      ctx.beginPath(); ctx.moveTo(P[b[0]].x, P[b[0]].y); ctx.lineTo(P[b[1]].x, P[b[1]].y); ctx.stroke();
-    });
+    // Palm, up to where the fingers part.
+    function web(f) { return pt(P[f].x + (P[f + 1].x - P[f].x) * 0.3, P[f].y + (P[f + 1].y - P[f].y) * 0.3); }
+    poly(ctx, [wT, P[1], P[2], P[5], web(5), web(9), web(13), web(17), P[17], eP, wP], fw + extra * 2, true);
+    // Thumb: thick at the base, one smooth stroke.
+    poly(ctx, [P[1], P[2]], fw * 1.25 + extra * 2);
+    poly(ctx, [P[2], P[3], P[4]], fw * 1.05 + extra * 2);
+    // Fingers.
+    FINGERS.forEach(function (f) { poly(ctx, [P[f[0]], P[f[1]], P[f[2]], P[f[3]]], fw * f[4] + extra * 2); });
   }
 
   /* ---------- How close is a hand? ---------- */
