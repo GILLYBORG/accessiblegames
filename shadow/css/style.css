@@ -133,18 +133,20 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .wall-wrap video.turned { transform: scaleY(-1); }
 .wall-wrap.peek video { width: clamp(120px, 18%, 220px); height: auto; aspect-ratio: 4 / 3; opacity: 0.85; border: 3px solid #fff; }
 
+/* The words sit above the wall, never on it, so nothing covers the shadows. */
+.wall-col { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .prompt {
-  position: absolute; left: 12px; top: 12px; max-width: min(560px, calc(100% - 24px)); min-width: min(340px, calc(100% - 24px));
-  padding: 10px 16px 12px; border-radius: 16px; pointer-events: none;
-  background: rgba(22, 16, 11, 0.78); color: #fff;
+  flex: none; display: flex; align-items: center; gap: 12px;
+  padding: 6px 12px; border-radius: 14px; background: var(--surface); color: #fff;
 }
 .prompt p { margin: 0; }
-/* What the shape makes: a little picture of the animal, beside the words. */
-.prompt-pic { float: right; width: clamp(70px, 11vmin, 110px); height: auto; margin: 0 0 4px 14px; border-radius: 12px; background: #f6e3c4; }
-.prompt-title { font: 800 clamp(1.4rem, 3vmin + 0.7rem, 2.3rem)/1.1 var(--round); }
-.prompt-tip { margin-top: 4px !important; font-size: clamp(1rem, 1.2vmin + 0.7rem, 1.25rem); color: #f3e6d4; }
+.prompt-words { flex: 1 1 auto; min-width: 0; }
+/* What the shape makes: a little picture of the animal. */
+.prompt-pic { flex: none; width: 58px; height: auto; border-radius: 10px; background: #f6e3c4; }
+.prompt-title { font: 800 clamp(1.15rem, 1.6vmin + 0.7rem, 1.6rem)/1.1 var(--round); }
+.prompt-tip { margin-top: 2px !important; font-size: clamp(0.9rem, 0.6vmin + 0.7rem, 1.05rem); color: #f3e6d4; }
 .prompt-tip:empty, .prompt.quiet .prompt-tip { display: none; }
-.meter { position: relative; margin-top: 10px; height: 30px; border-radius: 15px; border: 3px solid #f3e6d4; overflow: hidden; background: #000; }
+.meter { position: relative; flex: none; width: clamp(150px, 24%, 260px); height: 30px; border-radius: 15px; border: 3px solid #f3e6d4; overflow: hidden; background: #000; }
 .meter-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: #ff9f43; transition: width 120ms linear; }
 .meter.holding .meter-fill { background: #ffd84d; }
 .meter.done .meter-fill { background: #6ee07a; }
@@ -188,7 +190,7 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .scan-on { outline: 7px solid var(--focus) !important; outline-offset: 3px; box-shadow: 0 0 0 3px #000, 0 0 0 14px rgba(255, 225, 77, 0.35) !important; z-index: 1; position: relative; }
 
 /* Full screen: only the wall and the exit button (a switch press or Space still brings the puppet to life). */
-.is-fullscreen .controls, .is-fullscreen .scan-hint { display: none; }
+.is-fullscreen .controls, .is-fullscreen .scan-hint, .is-fullscreen .prompt { display: none; }
 
 /* Phones */
 @media (max-width: 700px) {
@@ -197,7 +199,9 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
   .btn-big { min-height: 60px; font-size: 1rem; }
   .actions .btn span { display: none; }
   .actions .btn#btn-home span { display: inline; }
-  .prompt { left: 6px; top: 6px; padding: 8px 10px; }
+  .prompt { flex-wrap: wrap; padding: 6px 8px; gap: 8px; }
+  .prompt-pic { width: 44px; }
+  .meter { width: 100%; }
   .btn-start { min-height: 64px; padding: 0 18px; font-size: 1.1rem; }
 }
 /* Short screens (a phone or tablet on its side): the buttons go down the right-hand side. */
