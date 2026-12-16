@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
 <!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
-<link rel="stylesheet" href="css/style.css?v=20261215g">
+<link rel="stylesheet" href="css/style.css?v=20261216a">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#16100b">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -40,24 +40,28 @@
   </header>
 
   <main class="stage" id="stage">
+    <div class="wall-col">
+    <div class="prompt" id="prompt">
+      <img class="prompt-pic" id="prompt-pic" alt="" hidden>
+      <div class="prompt-words">
+        <p class="prompt-title" id="prompt-title">Make a bunny</p>
+        <p class="prompt-tip" id="prompt-tip"></p>
+      </div>
+      <div class="meter" id="meter" role="progressbar" aria-label="How close" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+        <div class="meter-fill" id="meter-fill"></div>
+        <span class="meter-text" id="meter-text"></span>
+      </div>
+    </div>
     <div class="wall-wrap" id="wall-wrap">
       <!-- The camera picture goes only to the hand finder in this browser. It is never shown big, recorded, saved or sent. -->
       <video id="cam" playsinline muted aria-hidden="true"></video>
       <canvas id="wall" role="img" aria-label="The shadow wall" aria-describedby="prompt-tip"></canvas>
-      <div class="prompt" id="prompt">
-        <img class="prompt-pic" id="prompt-pic" alt="" hidden>
-        <p class="prompt-title" id="prompt-title">Make a bunny</p>
-        <p class="prompt-tip" id="prompt-tip"></p>
-        <div class="meter" id="meter" role="progressbar" aria-label="How close" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
-          <div class="meter-fill" id="meter-fill"></div>
-          <span class="meter-text" id="meter-text"></span>
-        </div>
-      </div>
       <button type="button" class="btn btn-start" id="btn-start-cam">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7.5h3.5L8 5.5h8l1.5 2H21v11H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         <span>Turn on the camera</span>
       </button>
       <p class="cam-status" id="cam-status" aria-live="polite"></p>
+    </div>
     </div>
     <p class="scan-hint" id="scan-hint" hidden>Switch scanning is on. Press your switch, Space, or tap the wall to choose the lit button.</p>
 
@@ -252,7 +256,7 @@
 
 <script src="../shared/audio-wake.js?v=20261129a"></script>
 <script src="../draw-tune/js/hands.js?v=20261215a"></script>
-<script src="js/puppets.js?v=20261215g"></script>
-<script src="js/shadow.js?v=20261215g"></script>
+<script src="js/puppets.js?v=20261216a"></script>
+<script src="js/shadow.js?v=20261216a"></script>
 </body>
 </html>
