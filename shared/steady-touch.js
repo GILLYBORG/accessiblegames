@@ -16,7 +16,16 @@
    Keyboard, switch and scanning are not changed. Panels and form fields
    (Teacher settings) are left alone so they can scroll and be used normally.
 
-   Use:
+   Page lock only (part 1, safe in every game, even ones that drag, hold or use
+   two hands): add data-lock to the script tag, or call SteadyTouch.lock().
+     <script src="../shared/steady-touch.js?v=..." data-lock></script>
+   Panels and lists that scroll still scroll; two-finger pinch never zooms.
+
+   All four parts in a tap-to-choose game with no hold setting: put the script tag
+   at the end of the body with data-pick="<panels to leave alone>".
+     <script src="../shared/steady-touch.js?v=..." data-pick=".overlay"></script>
+
+   Use (all four parts, tap-to-choose games only):
      SteadyTouch.init({
        zone: document.body,                 // where it works (default: the page)
        targets: "button, a[href]",          // what can be picked
@@ -70,13 +79,20 @@
   function holdApplies(el) { return !!el && holdSeconds() > 0 && matches(el, opts.holdTargets || opts.targets); }
 
   /* ---------- Look: press outline and hold ring ---------- */
+  function addLockStyle() {
+    if (document.getElementById("steady-lock-style")) return;
+    var css =
+      "html.st-lock, html.st-lock body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;" +
+      " overscroll-behavior: none; -webkit-tap-highlight-color: transparent; touch-action: pan-x pan-y; }" +
+      "html.st-lock img, html.st-lock svg { -webkit-user-drag: none; user-drag: none; }" +
+      "html.st-lock input, html.st-lock select, html.st-lock textarea, html.st-lock [contenteditable] { -webkit-user-select: auto; user-select: auto; -webkit-touch-callout: default; }";
+    var s = document.createElement("style");
+    s.id = "steady-lock-style"; s.textContent = css;
+    (document.head || document.documentElement).appendChild(s);
+  }
   function addStyle() {
     var css =
-      "html.st-on, html.st-on body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;" +
-      " overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }" +
-      "html.st-on img, html.st-on svg { -webkit-user-drag: none; user-drag: none; }" +
-      ".st-zone { touch-action: none; }" +
-      ".st-zone input, .st-zone select, .st-zone textarea { -webkit-user-select: auto; user-select: auto; }" +
+      "html.st-fixed.st-zone, html.st-fixed body.st-zone, html.st-fixed .st-zone { touch-action: none; }" +
       ".st-press { outline: 6px solid #ffd166 !important; outline-offset: 4px; }" +
       ".st-ring { position: fixed; z-index: 2147483000; pointer-events: none; width: 96px; height: 96px; margin: -48px 0 0 -48px;" +
       " border-radius: 50%; background: conic-gradient(#ffd166 calc(var(--st-p, 0) * 1turn), rgba(20,33,61,.35) 0);" +
@@ -234,48 +250,115 @@
     // The browser's own click from the press (it may land on a panel that just opened) is dropped.
     e.preventDefault(); e.stopImmediatePropagation();
   }
+  /* ---------- Page lock (part 1) ---------- */
+  var locked = false, lockIgnore = "";
+  var touchMayScroll = false;
+  function lockFree(el) { return !!closest(el, lockIgnore ? lockIgnore + ", " + FORM : FORM); }
+  // Can this touch scroll something (a panel, a list, or a page taller than the screen)?
+  function canScroll(el) {
+    while (el && el.nodeType === 1 && el !== document.body && el !== root) {
+      var cs = getComputedStyle(el);
+      if ((/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) ||
+          (/(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1)) return true;
+      el = el.parentElement;
+    }
+    var se = document.scrollingElement || root;
+    var bs = getComputedStyle(document.body), rs = getComputedStyle(root);
+    if (bs.overflow === "hidden" || rs.overflow === "hidden") return false;
+    return se.scrollHeight > window.innerHeight + 1 || se.scrollWidth > window.innerWidth + 1;
+  }
+  // A tap-to-choose game that fits the screen never scrolls. On a small phone it may
+  // be taller than the screen: then one finger can still scroll the page.
+  var fixed = true;
+  function fitCheck() {
+    if (!opts) return;
+    var se = document.scrollingElement || root;
+    fixed = !(se.scrollHeight > window.innerHeight + 1 || se.scrollWidth > window.innerWidth + 1);
+    root.classList.toggle("st-fixed", fixed);
+  }
+  function onTouchStart(e) {
+    fitCheck();
+    touchMayScroll = e.touches.length === 1 && (lockFree(e.target) || canScroll(e.target));
+  }
+  function noTouchMove(e) {
+    if (!e.cancelable) return;
+    // Two fingers never pinch the page. One finger only moves things that really scroll,
+    // so the page does not bounce, slide or pull away.
+    if (e.touches.length > 1) { e.preventDefault(); return; }
+    if (lockFree(e.target)) return;
+    if (opts && fixed && inZone(e.target) && !ignored(e.target) && !canScrollInZone(e.target)) { e.preventDefault(); return; }
+    if (!touchMayScroll) e.preventDefault();
+  }
+  // In a tap-to-choose game the zone never scrolls, but a list or panel inside it can.
+  function canScrollInZone(el) {
+    while (el && el.nodeType === 1 && el !== opts.zone && el !== document.body && el !== root) {
+      var cs = getComputedStyle(el);
+      if ((/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) ||
+          (/(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1)) return true;
+      el = el.parentElement;
+    }
+    return false;
+  }
   function noMenu(e) {
     if (closest(e.target, FORM)) return;
     stats.menus += 1;
     e.preventDefault();
   }
-  function noTouchMove(e) {
-    // Belt and braces for iPad Safari: no page scroll, pinch or bounce outside panels.
-    if (!inZone(e.target) || ignored(e.target)) return;
-    if (e.cancelable) e.preventDefault();
+  function noGesture(e) { if (!lockFree(e.target)) e.preventDefault(); }
+
+  // Part 1 alone: no long-press or right-click menu, no text selection or picture dragging,
+  // no pinch or double-tap zoom, no page bounce or slide. Scrolling panels still scroll.
+  function lock(o) {
+    if (locked) return window.SteadyTouch;
+    locked = true;
+    lockIgnore = (o && o.ignore) || "";
+    addLockStyle();
+    root.classList.add("st-lock");
+    var cap = { capture: true, passive: false };
+    document.addEventListener("contextmenu", noMenu, true);
+    document.addEventListener("selectstart", function (e) { if (!closest(e.target, FORM)) e.preventDefault(); }, true);
+    document.addEventListener("dragstart", function (e) { if (closest(e.target, "img, a, svg")) e.preventDefault(); }, true);
+    document.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+    document.addEventListener("touchmove", noTouchMove, cap);
+    document.addEventListener("gesturestart", noGesture, cap);
+    document.addEventListener("gesturechange", noGesture, cap);
+    return window.SteadyTouch;
   }
-  function noGesture(e) { if (inZone(e.target) && !ignored(e.target)) e.preventDefault(); }
 
   function init(o) {
     if (opts) return window.SteadyTouch;
-    if (!window.PointerEvent) return window.SteadyTouch; // very old browser: leave it as it is
+    if (!window.PointerEvent) return lock(o); // very old browser: the page lock only
     opts = Object.assign({ zone: document.body, targets: "button, a[href], [role='button']", ignore: "", holdTargets: null, hold: 0, tapBackground: true }, o || {});
     if (typeof opts.zone === "string") opts.zone = document.querySelector(opts.zone) || document.body;
+    lock({ ignore: opts.ignore });
+    if (opts.ignore && lockIgnore !== opts.ignore) lockIgnore = lockIgnore ? lockIgnore + ", " + opts.ignore : opts.ignore;
     addStyle();
     root.classList.add("st-on");
     opts.zone.classList.add("st-zone");
     if (opts.zone === document.body) root.classList.add("st-zone");
+    fitCheck();
+    window.addEventListener("resize", fitCheck);
+    window.addEventListener("load", fitCheck);
+    window.addEventListener("orientationchange", function () { setTimeout(fitCheck, 300); });
     var cap = { capture: true, passive: false };
     document.addEventListener("pointerdown", onDown, cap);
     document.addEventListener("pointermove", onMove, cap);
     document.addEventListener("pointerup", function (e) { onUp(e, false); }, cap);
     document.addEventListener("pointercancel", function (e) { onUp(e, true); }, cap);
     document.addEventListener("click", onClick, true);
-    document.addEventListener("contextmenu", noMenu, true);
-    document.addEventListener("selectstart", function (e) { if (!closest(e.target, FORM)) e.preventDefault(); }, true);
-    document.addEventListener("dragstart", function (e) { if (inZone(e.target)) e.preventDefault(); }, true);
-    document.addEventListener("touchmove", noTouchMove, cap);
-    document.addEventListener("gesturestart", noGesture, cap);
-    document.addEventListener("gesturechange", noGesture, cap);
     document.addEventListener("dblclick", function (e) { if (inZone(e.target) && !ignored(e.target)) e.preventDefault(); }, true);
     window.addEventListener("blur", function () { gesture = null; down = {}; downCount = 0; waitAllUp = false; hideRing(); blockClicksUntil = 0; });
     return window.SteadyTouch;
   }
 
+  var me = document.currentScript;
   window.SteadyTouch = {
     init: init,
+    lock: lock,
     // True if a finger, pen or mouse pressed in the last ms (default 1.5 s): skip keyboard-only focus moves.
     pointerRecently: function (ms) { return now() - lastPointer < (ms || 1500); },
-    state: function () { return { on: !!opts, pressing: !!gesture, contacts: downCount, hold: opts ? holdSeconds() : 0, picks: stats.picks, ignored: stats.ignored, menus: stats.menus }; }
+    state: function () { return { on: !!opts, locked: locked, fixed: !!opts && fixed, pressing: !!gesture, contacts: downCount, hold: opts ? holdSeconds() : 0, picks: stats.picks, ignored: stats.ignored, menus: stats.menus }; }
   };
+  if (me && me.hasAttribute("data-pick")) init({ ignore: me.getAttribute("data-pick") || "" });
+  else if (me && me.hasAttribute("data-lock")) lock({ ignore: me.getAttribute("data-lock") || "" });
 })();
