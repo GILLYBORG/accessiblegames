@@ -144,16 +144,17 @@ window.GAME_CONFIG = {
       spreadCardsOnBase: true,
       // Comes alive (testing, link &alive=1): when the cookie is done it wakes up,
       // runs off the screen and peeks back in. The picture is cut into parts that
-      // move: each part is a shape (x,y points in percent of the picture) and the
-      // joint it turns around. Arms and legs reach in under the body, so no gaps
-      // show when they swing. Change these if the cookie picture changes shape.
+      // move. Each part: "clip" = its shape (x,y points in percent of the picture),
+      // "joint" = where it turns, "r" = the radius of a round piece at the joint
+      // that turns with it (it hides the cut, so no gaps). Where a shape's edge
+      // crosses the cookie it must be inside that circle. Change these if the
+      // cookie picture changes shape.
       alive: {
-        head: { clip: [[30, 0], [70, 0], [70, 30], [58, 37], [42, 37], [30, 30]], joint: [50, 35] },
-        body: { clip: [[31, 73], [31, 58], [32.5, 53], [33.5, 48], [34.5, 43], [36, 39], [39, 36], [44, 34], [56, 34], [61, 36], [64, 39], [65.5, 43], [66.5, 48], [67.5, 53], [69, 58], [69, 73], [54, 74], [50, 76.5], [46, 74]], joint: [50, 72] },
-        armL: { clip: [[-2, 47], [33, 33], [38, 34], [42, 38], [42, 50], [33, 54.5], [8, 66], [-2, 62]], joint: [35, 44] },
-        armR: { clip: [[102, 62], [92, 66], [67, 54.5], [58, 50], [58, 38], [62, 34], [67, 33], [102, 47]], joint: [65, 44] },
-        legL: { clip: [[37, 65], [49, 65], [50, 79], [50, 100], [18, 100], [18, 86], [33, 70]], joint: [42, 71] },
-        legR: { clip: [[67, 70], [82, 86], [82, 100], [50, 100], [50, 79], [51, 65], [63, 65]], joint: [58, 71] }
+        head: { clip: [[15, -5], [85, -5], [85, 28], [61, 33], [57, 36], [43, 36], [39, 33], [15, 28]], joint: [50, 35], r: 9 },
+        armL: { clip: [[-5, 30], [28, 33], [33, 36], [41, 38], [43, 48], [33.5, 54], [20, 64], [-5, 64]], joint: [34, 45], r: 10 },
+        armR: { clip: [[105, 64], [80, 64], [66.5, 54], [57, 48], [59, 38], [67, 36], [72, 33], [105, 30]], joint: [66, 45], r: 10 },
+        legL: { clip: [[14, 86], [27, 69], [35, 69], [43, 65.5], [50, 71], [50, 79], [50, 105], [14, 105]], joint: [41, 75], r: 10 },
+        legR: { clip: [[86, 105], [50, 105], [50, 79], [50, 71], [57, 65.5], [65, 69], [73, 69], [86, 86]], joint: [59, 75], r: 10 }
       },
       groups: ["icing", "sprinkles"],
       spreads: [

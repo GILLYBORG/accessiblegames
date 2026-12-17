@@ -96,18 +96,20 @@
   /* ---------- Settings (remembered on this device) ---------- */
   var STORE_KEY = "kitchen.settings";
   var SETUP_KEY = "kitchen.setup";
-  var prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Movement effects start on, even when the device has Reduce Motion on (SG, Dec 17 2026):
+  // a teacher turns them off in Settings. A setting saved before then may have copied the
+  // device's Reduce Motion without anyone choosing it, so it starts on again once (motionV).
   var settings = Object.assign({}, cfg.defaults);
-  if (prefersReduced) settings.animation = false;
   try {
     var saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (saved && typeof saved === "object" && saved.motionV !== 2) delete saved.animation;
     if (saved && typeof saved === "object") Object.assign(settings, saved);
   } catch (e) { /* storage unavailable: use defaults */ }
   // Face or sound switch on (shared/face-switch.js): one press needs scanning. Not saved.
   var faceScan = !!(window.FaceSwitch && window.FaceSwitch.active()) && !settings.scanning;
   if (faceScan) settings.scanning = true;
   function saveSettings() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(faceScan ? Object.assign({}, settings, { scanning: false }) : settings)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign({}, settings, faceScan ? { scanning: false } : {}, { motionV: 2 }))); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Teacher setup: config, then saved, then a setup link ---------- */
@@ -1816,35 +1818,115 @@
   function canComeAlive() { return aliveLink && !!(base && base.alive) && motionOn(); }
   function comeAlive(done) {
     if (alive) return;
-    var cfgA = base.alive;
     var r = plate.getBoundingClientRect();
     if (!(r.width > 0)) { done(); return; }
-    placed.forEach(function (p) { if (p.el) p.el.setAttribute("data-item", p.id); });
+    alive = { stop: function () {} }; // busy while the picture is drawn
+    // the cookie, icing and name go in the picture; the decorations stay real pictures
+    drawCreationCanvas(function () { return true; }).then(function (pic) { startAlive(pic, r, done); },
+      function () { alive = null; done(); });
+  }
+  /* The parts: each limb is its shape (config "clip") less a round disc at its joint
+     (config "r"). The disc's picture turns with the limb inside a circle that stays
+     put, so the joints stay closed with no gaps or pointy bits. Each decoration rides whole on the
+     part it sits on (never cut in two), and eyes can blink. */
+  var ALIVE_ORDER = ["body", "legL", "legR", "armL", "armR", "head"];
+  function startAlive(pic, r, done) {
+    var cfgA = base.alive, S = pic.width;
+    function pathPoly(x, pts) {
+      x.beginPath();
+      pts.forEach(function (pt, i) { x[i ? "lineTo" : "moveTo"](pt[0] / 100 * S, pt[1] / 100 * S); });
+      x.closePath();
+    }
+    // grow: a little bigger or smaller, so the soft edges overlap instead of leaving a faint ring
+    function pathDisc(x, pc, grow) {
+      x.beginPath();
+      x.arc(pc.joint[0] / 100 * S, pc.joint[1] / 100 * S, (pc.r + (grow || 0)) / 100 * S, 0, Math.PI * 2);
+    }
+    function clipped(x, makePath) { x.save(); makePath(); x.clip(); x.drawImage(pic, 0, 0); x.restore(); }
+    function inPart(name, px, py) {
+      var pc = cfgA[name], inside = false, pts = pc.clip;
+      if (Math.hypot(px - pc.joint[0], py - pc.joint[1]) <= pc.r) return true;
+      for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        if ((pts[i][1] > py) !== (pts[j][1] > py) &&
+            px < (pts[j][0] - pts[i][0]) * (py - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) inside = !inside;
+      }
+      return inside;
+    }
+    var limbs = ALIVE_ORDER.filter(function (n) { return n !== "body" && cfgA[n]; });
     var layer = document.createElement("div");
     layer.className = "alive-layer";
     var buddy = document.createElement("div");
     buddy.className = "alive-buddy";
     buddy.style.width = r.width + "px";
     buddy.style.height = r.height + "px";
-    var parts = {};
-    // limbs first, so the body and head sit over the joins
-    ["legL", "legR", "armL", "armR", "body", "head"].forEach(function (name) {
-      var pc = cfgA[name];
-      if (!pc) return;
+    var parts = {}, decos = {}, joints = {};
+    function newCanvas(size) { var c = document.createElement("canvas"); c.width = c.height = size; return c; }
+    function holder(origin) {
       var el = document.createElement("div");
       el.className = "alive-part";
-      el.style.clipPath = el.style.webkitClipPath = "polygon(" + pc.clip.map(function (pt) { return pt[0] + "% " + pt[1] + "%"; }).join(", ") + ")";
-      el.style.transformOrigin = pc.joint[0] + "% " + pc.joint[1] + "%";
-      Array.prototype.forEach.call(plate.children, function (c) {
-        var copy = c.cloneNode(true);
-        copy.removeAttribute("id");
-        copy.querySelectorAll("[id]").forEach(function (x) { x.removeAttribute("id"); });
-        el.appendChild(copy);
-      });
-      buddy.appendChild(el);
-      parts[name] = el;
+      if (origin) el.style.transformOrigin = origin;
+      return el;
+    }
+    // the body: the whole cookie less the limb shapes
+    var bodyC = newCanvas(S), bx = bodyC.getContext("2d");
+    bx.drawImage(pic, 0, 0);
+    bx.globalCompositeOperation = "destination-out";
+    limbs.forEach(function (n) { pathPoly(bx, cfgA[n].clip); bx.fill(); });
+    bx.globalCompositeOperation = "source-over";
+    limbs.forEach(function (n) { clipped(bx, function () { pathDisc(bx, cfgA[n], 1); }); });
+    parts.body = holder("");
+    parts.body.appendChild(bodyC);
+    buddy.appendChild(parts.body);
+    // the joints: a disc whose picture turns with the limb, but whose outline is
+    // masked to the cookie standing still, so the shoulders and hips keep their shape
+    limbs.forEach(function (n) {
+      var pc = cfgA[n], origin = pc.joint[0] + "% " + pc.joint[1] + "%";
+      var m = newCanvas(400), mx = m.getContext("2d");
+      mx.drawImage(pic, 0, 0, 400, 400);
+      mx.globalCompositeOperation = "destination-in";
+      mx.beginPath();
+      mx.arc(pc.joint[0] * 4, pc.joint[1] * 4, pc.r * 4, 0, Math.PI * 2);
+      mx.fill();
+      var wrap = holder("");
+      var url = "url(" + m.toDataURL("image/png") + ")";
+      wrap.style.webkitMaskImage = wrap.style.maskImage = url;
+      wrap.style.webkitMaskSize = wrap.style.maskSize = "100% 100%";
+      var inner = holder(origin), c = newCanvas(S), x = c.getContext("2d");
+      clipped(x, function () { pathDisc(x, pc); });
+      inner.appendChild(c);
+      wrap.appendChild(inner);
+      buddy.appendChild(wrap);
+      joints[n] = inner;
     });
-    var eyes = buddy.querySelectorAll('[data-item="eye"]');
+    // the limbs: their shape less the joint disc (an arc around the joint, so it
+    // still meets the disc when it turns)
+    limbs.forEach(function (n) {
+      var pc = cfgA[n], c = newCanvas(S), x = c.getContext("2d");
+      clipped(x, function () { pathPoly(x, pc.clip); });
+      x.globalCompositeOperation = "destination-out";
+      pathDisc(x, pc, -0.8);
+      x.fill();
+      parts[n] = holder(pc.joint[0] + "% " + pc.joint[1] + "%");
+      parts[n].appendChild(c);
+      buddy.appendChild(parts[n]);
+    });
+    // decorations go in a layer per part that moves the same way, above every
+    // part's picture, so a turning joint never hides half a button
+    ALIVE_ORDER.forEach(function (n) { if (parts[n]) decos[n] = holder(parts[n].style.transformOrigin); });
+    // each decoration rides on the part it sits on (the part drawn last wins)
+    var eyes = [];
+    Array.prototype.forEach.call(toppingsEl.children, function (el) {
+      var p = el.kitchenSpot;
+      if (!p || !p.el) return;
+      var on = "body";
+      limbs.forEach(function (n) { if (inPart(n, p.x, p.y)) on = n; });
+      var e = p.el.cloneNode(true);
+      e.classList.remove("arrive", "is-picked", "is-dragging", "is-leaving");
+      e.removeAttribute("id");
+      decos[on].appendChild(e);
+      if (p.id === "eye") eyes.push(e);
+    });
+    ALIVE_ORDER.forEach(function (n) { if (decos[n]) buddy.appendChild(decos[n]); });
     layer.appendChild(buddy);
     document.body.appendChild(layer);
     plate.style.visibility = "hidden";
@@ -1861,7 +1943,7 @@
     var lastStep = 0;
     function run(st, t, dir) {
       var ph = t / 1000 * Math.PI * 2 * 3.2; // strides
-      st.legL = Math.sin(ph) * 24; st.legR = -Math.sin(ph) * 24;
+      st.legL = Math.sin(ph) * 20; st.legR = -Math.sin(ph) * 20;
       st.armL = -Math.sin(ph) * 28; st.armR = -Math.sin(ph) * 28;
       st.y -= Math.abs(Math.sin(ph)) * s * 0.06;
       st.rot = 9 * dir;
@@ -1885,7 +1967,7 @@
         var up = Math.sin(k * Math.PI);
         st.y = home.y - up * s * 0.28;
         st.sy = k < 0.15 ? 1 - (0.15 - k) * 1.2 : 1 + up * 0.05;
-        st.legL = -18 * up; st.legR = 18 * up; st.armL = 40 * up; st.armR = -40 * up;
+        st.legL = -10 * up; st.legR = 10 * up; st.armL = 40 * up; st.armR = -40 * up;
       }],
       ["runOff", 1700, function (st, k, t) {
         st.x = lerp(home.x, offR, ease(k * 0.6 + 0.4 * k * k));
@@ -1941,7 +2023,7 @@
     }
     function draw(st) {
       buddy.style.transform = "translate(" + st.x.toFixed(1) + "px," + st.y.toFixed(1) + "px) rotate(" + st.rot.toFixed(2) + "deg) scale(" + st.sx.toFixed(3) + "," + st.sy.toFixed(3) + ")";
-      ["head", "armL", "armR", "legL", "legR"].forEach(function (n) { if (parts[n]) parts[n].style.transform = "rotate(" + st[n].toFixed(2) + "deg)"; });
+      ["head", "armL", "armR", "legL", "legR"].forEach(function (n) { if (parts[n]) parts[n].style.transform = decos[n].style.transform = joints[n].style.transform = "rotate(" + st[n].toFixed(2) + "deg)"; });
       for (var i = 0; i < eyes.length; i++) eyes[i].classList.toggle("is-blink", !!st.blink);
     }
     function frame(now) {
@@ -2620,13 +2702,17 @@
     });
   }
   function drawCreation() {
+    return drawCreationCanvas().then(function (c) { return c.toDataURL("image/png"); });
+  }
+  // The finished creation on a 1000 x 1000 canvas. leaveOut(p): toppings to leave off.
+  function drawCreationCanvas(leaveOut) {
     var S = 1000;
     var c = document.createElement("canvas");
     c.width = S; c.height = S;
     var x = c.getContext("2d");
     var layers = [base.picture];
     base.groups.forEach(function (g) { if (spreadsOn[g]) layers.push(base.items[spreadsOn[g]].picture); });
-    var tops = Array.prototype.map.call(toppingsEl.children, function (el) { return el.kitchenSpot; }).filter(Boolean);
+    var tops = Array.prototype.map.call(toppingsEl.children, function (el) { return el.kitchenSpot; }).filter(function (p) { return p && !(leaveOut && leaveOut(p)); });
     if (base.depth) tops.sort(function (a, b) { return a.y - b.y; });
     var baked = plate.classList.contains("is-baked");
     if (baked && "filter" in x) x.filter = "sepia(0.3) saturate(1.25) brightness(0.96)";
@@ -2646,7 +2732,7 @@
         x.drawImage(i, -w / 2, item.stand ? -h * 0.92 : -h / 2, w, h);
         x.restore();
       });
-      return c.toDataURL("image/png");
+      return c;
     });
   }
   // A picture graph for the printout: one row per topping, one picture for each one
