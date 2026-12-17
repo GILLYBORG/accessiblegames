@@ -137,6 +137,7 @@
   } catch (e) { /* ignore */ }
   var locked = false;
   var fromLink = false;
+  var aliveLink = false; // testing: the gingerbread person comes alive (&alive=1, visit only)
   try {
     var q = new URLSearchParams(location.search);
     if (q.has("base") || q.has("mode")) {
@@ -153,6 +154,7 @@
       });
     }
     locked = q.get("lock") === "1";
+    aliveLink = q.get("alive") === "1";
   } catch (e) { /* ignore */ }
   function saveSetup() {
     if (fromLink) return; // a student's link never changes the device's own setup
@@ -310,7 +312,7 @@
     src.start(t0);
     src.stop(t0 + 0.5);
   }
-  // kind: "pick", "plop", "spread", "nope", "undo" or "finish"
+  // kind: "pick", "plop", "spread", "nope", "undo", "finish", or for Comes alive "boing", "step", "giggle", "yawn"
   function playSound(kind) {
     if (!settings.sounds) return;
     var vol = Math.max(0, Math.min(100, settings.volume)) / 100;
@@ -337,6 +339,14 @@
       swish(p);
     } else if (kind === "undo") {
       tone(500, 0, 0.14, "sine", p * 0.6, 300);
+    } else if (kind === "boing") {
+      tone(260, 0, 0.3, "sine", p * 0.8, 720);
+    } else if (kind === "step") {
+      tone(700 + Math.random() * 250, 0, 0.06, "triangle", p * 0.35, 420);
+    } else if (kind === "giggle") {
+      [[880, 0], [1046.5, 0.11], [932, 0.22], [1174.7, 0.33]].forEach(function (n) { tone(n[0], n[1], 0.1, "sine", p * 0.55, n[0] * 1.15); });
+    } else if (kind === "yawn") {
+      tone(520, 0, 0.7, "triangle", p * 0.45, 300);
     } else if (kind === "finish") {
       [[392, 0], [523.25, 0.16], [659.25, 0.32], [783.99, 0.48]].forEach(function (n) { tone(n[0], n[1], 0.25, "triangle", p); });
       [523.25, 659.25, 783.99, 1046.5].forEach(function (f) { tone(f, 0.7, 1.3, "triangle", p * 0.7); });
@@ -1771,7 +1781,7 @@
     moving = null;
     refresh();
     stopScanTimer();
-    bake(celebrate);
+    bake(function () { if (canComeAlive()) comeAlive(celebrate); else celebrate(); });
   }
   function celebrate() {
     if (!finished) return;
@@ -1784,6 +1794,7 @@
     $("done-desc").textContent = desc;
     $("btn-keep").hidden = setup.mode === "recipe";
     $("print-label").textContent = "Print my " + base.name;
+    $("btn-run").hidden = !canComeAlive();
     party(true);
     stopScanTimer();
     setTimeout(function () {
@@ -1791,6 +1802,196 @@
       showPanel("panel-done", null);
     }, 1200);
   }
+
+  /* ---------- Comes alive (testing: link &alive=1) ----------
+     When the gingerbread person is done it wakes up: blinks, stretches, hops off
+     the tray and runs off the edge of the screen, over all the buttons. Then it
+     peeks back in from the side and from the bottom, waving, and runs home.
+     A copy of the decorated cookie is cut into parts (config "alive": head, body,
+     arms, legs) that turn at their joints, so the decorations move with it.
+     A tap or a switch press while it is away or peeking catches it (it comes
+     straight home); Escape stops it. Off with Movement effects off / Reduce Motion.
+     Printing is not changed: the printout is the cookie standing still. */
+  var alive = null;
+  function canComeAlive() { return aliveLink && !!(base && base.alive) && motionOn(); }
+  function comeAlive(done) {
+    if (alive) return;
+    var cfgA = base.alive;
+    var r = plate.getBoundingClientRect();
+    if (!(r.width > 0)) { done(); return; }
+    placed.forEach(function (p) { if (p.el) p.el.setAttribute("data-item", p.id); });
+    var layer = document.createElement("div");
+    layer.className = "alive-layer";
+    var buddy = document.createElement("div");
+    buddy.className = "alive-buddy";
+    buddy.style.width = r.width + "px";
+    buddy.style.height = r.height + "px";
+    var parts = {};
+    // limbs first, so the body and head sit over the joins
+    ["legL", "legR", "armL", "armR", "body", "head"].forEach(function (name) {
+      var pc = cfgA[name];
+      if (!pc) return;
+      var el = document.createElement("div");
+      el.className = "alive-part";
+      el.style.clipPath = el.style.webkitClipPath = "polygon(" + pc.clip.map(function (pt) { return pt[0] + "% " + pt[1] + "%"; }).join(", ") + ")";
+      el.style.transformOrigin = pc.joint[0] + "% " + pc.joint[1] + "%";
+      Array.prototype.forEach.call(plate.children, function (c) {
+        var copy = c.cloneNode(true);
+        copy.removeAttribute("id");
+        copy.querySelectorAll("[id]").forEach(function (x) { x.removeAttribute("id"); });
+        el.appendChild(copy);
+      });
+      buddy.appendChild(el);
+      parts[name] = el;
+    });
+    var eyes = buddy.querySelectorAll('[data-item="eye"]');
+    layer.appendChild(buddy);
+    document.body.appendChild(layer);
+    plate.style.visibility = "hidden";
+
+    var W = window.innerWidth, H = window.innerHeight, s = r.width;
+    var home = { x: r.left, y: r.top };
+    var offR = W + s * 0.15, offL = -s * 1.15;
+    var peekY = Math.min(H - s * 0.9, Math.max(0, home.y));
+    var botX = Math.max(0, Math.min(W - s, W * 0.68 - s / 2));
+    // A pose: where the cookie is and how its parts are turned.
+    function pose() { return { x: home.x, y: home.y, rot: 0, sx: 1, sy: 1, head: 0, armL: 0, armR: 0, legL: 0, legR: 0, blink: false }; }
+    function ease(k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; }
+    function lerp(a, b, k) { return a + (b - a) * k; }
+    var lastStep = 0;
+    function run(st, t, dir) {
+      var ph = t / 1000 * Math.PI * 2 * 3.2; // strides
+      st.legL = Math.sin(ph) * 24; st.legR = -Math.sin(ph) * 24;
+      st.armL = -Math.sin(ph) * 28; st.armR = -Math.sin(ph) * 28;
+      st.y -= Math.abs(Math.sin(ph)) * s * 0.06;
+      st.rot = 9 * dir;
+      st.head = -4 * dir;
+      var stepN = Math.floor(ph / Math.PI);
+      if (stepN !== lastStep) { lastStep = stepN; playSound("step"); }
+    }
+    function wave(k, period) { return Math.sin(k * Math.PI * 2 * period); }
+    // The steps, in order: [name, ms, what happens at progress k (0-1) and time t].
+    var steps = [
+      ["wake", 1900, function (st, k, t) {
+        st.blink = (t > 250 && t < 400) || (t > 700 && t < 850);
+        if (t > 1000) { var a = Math.sin(Math.min(1, (t - 1000) / 600) * Math.PI); st.armL = 45 * a; st.armR = -45 * a; st.sy = 1 + 0.06 * a; st.sx = 1 - 0.03 * a; }
+        else { st.rot = Math.sin(t / 50) * 1.5 * (t > 450 ? 1 : 0); }
+      }],
+      ["look", 900, function (st, k) {
+        st.head = Math.sin(k * Math.PI * 2) * 14;
+        st.blink = k > 0.45 && k < 0.55;
+      }],
+      ["hop", 650, function (st, k) {
+        var up = Math.sin(k * Math.PI);
+        st.y = home.y - up * s * 0.28;
+        st.sy = k < 0.15 ? 1 - (0.15 - k) * 1.2 : 1 + up * 0.05;
+        st.legL = -18 * up; st.legR = 18 * up; st.armL = 40 * up; st.armR = -40 * up;
+      }],
+      ["runOff", 1700, function (st, k, t) {
+        st.x = lerp(home.x, offR, ease(k * 0.6 + 0.4 * k * k));
+        run(st, t, 1);
+      }],
+      ["gone", 1300, function (st) { st.x = offR; }],
+      ["peekLeft", 2300, function (st, k, t) {
+        var inK = k < 0.25 ? ease(k / 0.25) : k > 0.8 ? 1 - ease((k - 0.8) / 0.2) : 1;
+        st.x = lerp(offL, -s * 0.5, inK);
+        st.y = peekY;
+        st.rot = 18 * inK;
+        st.head = 10 * inK;
+        st.armR = k > 0.25 && k < 0.8 ? -70 - 25 * wave((k - 0.25) / 0.55, 3) : -20 * inK;
+        st.blink = (t > 900 && t < 1050);
+      }],
+      ["gone2", 600, function (st) { st.x = offL; }],
+      ["peekBottom", 2400, function (st, k, t) {
+        var inK = k < 0.2 ? ease(k / 0.2) : k > 0.8 ? 1 - ease((k - 0.8) / 0.2) : 1;
+        st.x = botX;
+        st.y = lerp(H + s * 0.05, H - s * 0.62, inK);
+        var w = k > 0.2 && k < 0.8 ? wave((k - 0.2) / 0.6, 3) : 0;
+        st.armL = (50 + 20 * w) * inK; st.armR = (-50 + 20 * w) * inK;
+        st.head = Math.sin(t / 260) * 8 * inK;
+        st.blink = (t > 1300 && t < 1450);
+      }],
+      ["gone3", 500, function (st) { st.x = offR; }],
+      ["runHome", 1600, function (st, k, t) {
+        st.x = lerp(offR, home.x, 1 - Math.pow(1 - k, 2));
+        run(st, t, -1);
+        if (k > 0.85) { var a = (k - 0.85) / 0.15; st.legL *= 1 - a; st.legR *= 1 - a; st.armL *= 1 - a; st.armR *= 1 - a; st.rot *= 1 - a; }
+      }],
+      ["land", 700, function (st, k) {
+        var a = Math.sin(Math.min(1, k * 2) * Math.PI);
+        st.sy = 1 - 0.1 * a; st.sx = 1 + 0.06 * a;
+        st.blink = k > 0.6 && k < 0.75;
+      }]
+    ];
+    var said = {};
+    var cues = {
+      wake: function () { tell("Oh! Your " + base.name + " is waking up!"); playSound("yawn"); },
+      hop: function () { playSound("boing"); },
+      runOff: function () { tell("Run, run, as fast as you can! You can't catch me, I'm the " + base.name + "!", "Run, run, as fast as you can!"); playSound("giggle"); },
+      gone: function () { promptEl.textContent = "Where did it go?"; },
+      peekLeft: function () { tell("Peekaboo! Tap to catch it!", "Peekaboo!"); playSound("giggle"); },
+      peekBottom: function () { playSound("giggle"); },
+      runHome: function () { if (!caught) promptEl.textContent = "Here it comes!"; },
+      land: function () { playSound("boing"); }
+    };
+    var idx = 0, t0 = performance.now(), raf = 0, caught = false;
+    var catchable = { gone: 1, peekLeft: 1, gone2: 1, peekBottom: 1, gone3: 1 };
+    function jump(name) {
+      for (var i = 0; i < steps.length; i++) if (steps[i][0] === name) { idx = i; t0 = performance.now(); return; }
+    }
+    function draw(st) {
+      buddy.style.transform = "translate(" + st.x.toFixed(1) + "px," + st.y.toFixed(1) + "px) rotate(" + st.rot.toFixed(2) + "deg) scale(" + st.sx.toFixed(3) + "," + st.sy.toFixed(3) + ")";
+      ["head", "armL", "armR", "legL", "legR"].forEach(function (n) { if (parts[n]) parts[n].style.transform = "rotate(" + st[n].toFixed(2) + "deg)"; });
+      for (var i = 0; i < eyes.length; i++) eyes[i].classList.toggle("is-blink", !!st.blink);
+    }
+    function frame(now) {
+      var step = steps[idx], t = now - t0;
+      if (t >= step[1]) {
+        idx += 1; t0 = now; t = 0;
+        if (idx >= steps.length) { stop(true); return; }
+        step = steps[idx];
+      }
+      if (!said[step[0] + idx] && cues[step[0]]) { said[step[0] + idx] = true; cues[step[0]](); }
+      var st = pose();
+      step[2](st, Math.min(1, t / step[1]), t);
+      draw(st);
+      raf = requestAnimationFrame(frame);
+    }
+    function catchIt() {
+      if (caught || !catchable[steps[idx][0]]) return false;
+      caught = true;
+      tell("You caught it!");
+      playSound("giggle");
+      jump("runHome");
+      return true;
+    }
+    function onKey(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") { stop(true); return; }
+      if (e.repeat) return;
+      catchIt();
+    }
+    layer.addEventListener("pointerdown", function (e) { e.preventDefault(); catchIt(); });
+    document.addEventListener("keydown", onKey, true);
+    function stop(finishUp) {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("keydown", onKey, true);
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+      plate.style.visibility = "";
+      alive = null;
+      if (finishUp) done();
+    }
+    alive = { stop: stop };
+    draw(pose());
+    raf = requestAnimationFrame(frame);
+  }
+  $("btn-run").addEventListener("click", function () {
+    if (!canComeAlive() || alive) return;
+    hidePanel(true);
+    party(false);
+    comeAlive(celebrate);
+  });
 
   /* ---------- Into the oven ----------
      When the base has an oven (config "oven") and Teacher setup says to bake:
