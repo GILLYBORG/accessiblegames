@@ -888,3 +888,10 @@ h1 {
             filter: drop-shadow(0 6px 6px rgba(20, 33, 61, 0.28)); will-change: transform; }
 .word-fly svg { display: block; overflow: visible; }
 .plate-writing { transition: opacity 0.18s ease; }
+
+/* Comes alive (testing, &alive=1): the decorated gingerbread person runs over everything. */
+.alive-layer { position: fixed; inset: 0; z-index: 5000; overflow: hidden; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.alive-buddy { position: absolute; left: 0; top: 0; transform-origin: 50% 95%; will-change: transform; pointer-events: none; }
+.alive-part { position: absolute; inset: 0; will-change: transform; }
+.alive-part .topping { transition: none; animation: none; }
+.alive-part .topping.is-blink { transform: translate(-50%, var(--ty, -50%)) rotate(var(--rot, 0deg)) scaleY(0.12); }
