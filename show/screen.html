@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assembly Show - projector</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
+<link rel="stylesheet" href="css/stage.css?v=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { cursor: none; font-family: "Atkinson Hyperlegible", Verdana, system-ui, sans-serif; }
+  body.awake { cursor: default; }
+  #stage { position: fixed; inset: 0; }
+  /* Shown only before the show, until this window is full screen. */
+  #hint { position: fixed; left: 50%; bottom: 6vh; transform: translateX(-50%); max-width: 90vw;
+    padding: 16px 26px; border-radius: 16px; background: #14213d; color: #f6f2e7; border: 3px solid #ffd23f;
+    font: 700 clamp(18px, 2.4vw, 30px)/1.3 "Atkinson Hyperlegible", Verdana, system-ui, sans-serif; text-align: center; cursor: pointer; }
+  #hint[hidden] { display: none; }
+  #lost { position: fixed; inset: auto 0 0 0; padding: 10px; text-align: center; color: #888; font-size: 18px; }
+  #lost[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="stage" aria-hidden="true"></div>
+<div id="hint" role="button" tabindex="0">Click here to make this window full screen.<br>The show is controlled from the other window.</div>
+<p id="lost" hidden>The control window was closed. Close this window and open the projector again from Assembly Show.</p>
+<script src="../shared/audio-wake.js"></script>
+<script src="js/stage.js?v=1"></script>
+<script>
+(function () {
+  "use strict";
+  var stage = new ShowStage(document.getElementById("stage"), { muted: false });
+  window.stage = stage;
+  var hint = document.getElementById("hint");
+
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function goFull() {
+    var r = document.documentElement;
+    try {
+      var p = r.requestFullscreen ? r.requestFullscreen({ navigationUI: "hide" }) : (r.webkitRequestFullscreen && r.webkitRequestFullscreen());
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* ignore */ }
+  }
+  function report() {
+    hint.hidden = isFull() || window.__showStarted;
+    if (window.opener && window.opener.ShowApp) window.opener.ShowApp.projectorState(isFull());
+  }
+  window.hideHint = function () { window.__showStarted = true; hint.hidden = true; };
+  hint.addEventListener("click", function (e) { e.stopPropagation(); goFull(); });
+  document.addEventListener("dblclick", goFull);
+  document.addEventListener("click", function () { if (!isFull()) goFull(); });
+  document.addEventListener("fullscreenchange", report);
+  document.addEventListener("webkitfullscreenchange", report);
+
+  // Show the mouse pointer only while it moves.
+  var t;
+  document.addEventListener("mousemove", function () {
+    document.body.classList.add("awake");
+    clearTimeout(t);
+    t = setTimeout(function () { document.body.classList.remove("awake"); }, 1500);
+  });
+
+  // Keys pressed here (after a click on this window) still control the show.
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && document.activeElement === hint) { goFull(); return; }
+    var app = window.opener && !window.opener.closed && window.opener.ShowApp;
+    if (app && app.key(e)) e.preventDefault();
+  });
+
+  // Tell the control window we are ready, and notice if it goes away.
+  function hello() {
+    if (window.opener && !window.opener.closed && window.opener.ShowApp) window.opener.ShowApp.projectorReady(window);
+  }
+  hello();
+  report();
+  window.addEventListener("pagehide", function () {
+    if (window.opener && !window.opener.closed && window.opener.ShowApp) window.opener.ShowApp.projectorGone(window);
+  });
+  setInterval(function () { try { check(); } catch (e) { /* the control window is busy loading */ } }, 1000);
+  function check() {
+    var gone = !window.opener || window.opener.closed || !window.opener.ShowApp;
+    document.getElementById("lost").hidden = !gone;
+    if (gone) { stage.clear(); hint.hidden = true; return; }
+    // The control window was refreshed: join it again.
+    if (!window.opener.ShowApp.hasProjector(window)) { hello(); report(); }
+  }
+})();
+</script>
+</body>
+</html>
