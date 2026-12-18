@@ -1864,11 +1864,11 @@
     drawCreationCanvas(function () { return true; }).then(function (pic) { startAlive(pic, r, done); },
       function () { alive = null; done(); });
   }
-  /* The parts: each limb is its shape (config "clip") less a round disc at its joint
-     (config "r"). The disc's picture turns with the limb inside a circle that stays
-     put, so the joints stay closed with no gaps or pointy bits. Each decoration rides whole on the
+  /* The parts: the body and head are smooth rounded shapes (config "clip", drawn as a
+     curve, so no corners). Arms and legs are drawn behind the body and reach in under
+     it, so when they turn at their joint the cut end stays hidden under the body. Each decoration rides whole on the
      part it sits on (never cut in two), and eyes can blink. */
-  var ALIVE_ORDER = ["body", "legL", "legR", "armL", "armR", "head"];
+  var ALIVE_ORDER = ["legL", "legR", "armL", "armR", "body", "head"];
   function startAlive(pic, r, done) {
     var cfgA = base.alive, S = pic.width;
     function pathPoly(x, pts) {
@@ -1876,15 +1876,9 @@
       pts.forEach(function (pt, i) { x[i ? "lineTo" : "moveTo"](pt[0] / 100 * S, pt[1] / 100 * S); });
       x.closePath();
     }
-    // grow: a little bigger or smaller, so the soft edges overlap instead of leaving a faint ring
-    function pathDisc(x, pc, grow) {
-      x.beginPath();
-      x.arc(pc.joint[0] / 100 * S, pc.joint[1] / 100 * S, (pc.r + (grow || 0)) / 100 * S, 0, Math.PI * 2);
-    }
     function clipped(x, makePath) { x.save(); makePath(); x.clip(); x.drawImage(pic, 0, 0); x.restore(); }
     function inPart(name, px, py) {
       var pc = cfgA[name], inside = false, pts = pc.clip;
-      if (Math.hypot(px - pc.joint[0], py - pc.joint[1]) <= pc.r) return true;
       for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
         if ((pts[i][1] > py) !== (pts[j][1] > py) &&
             px < (pts[j][0] - pts[i][0]) * (py - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) inside = !inside;
@@ -1892,13 +1886,21 @@
       return inside;
     }
     var limbs = ALIVE_ORDER.filter(function (n) { return n !== "body" && cfgA[n]; });
+    // a decoration belongs to the part on top where it sits: head, then body, then a limb
+    function ownerOf(px, py) {
+      if (cfgA.head && inPart("head", px, py)) return "head";
+      if (inPart("body", px, py)) return "body";
+      var on = "body";
+      limbs.forEach(function (n) { if (n !== "head" && inPart(n, px, py)) on = n; });
+      return on;
+    }
     var layer = document.createElement("div");
     layer.className = "alive-layer";
     var buddy = document.createElement("div");
     buddy.className = "alive-buddy";
     buddy.style.width = r.width + "px";
     buddy.style.height = r.height + "px";
-    var parts = {}, decos = {}, joints = {};
+    var parts = {}, decos = {};
     function newCanvas(size) { var c = document.createElement("canvas"); c.width = c.height = size; return c; }
     function holder(origin) {
       var el = document.createElement("div");
@@ -1906,49 +1908,32 @@
       if (origin) el.style.transformOrigin = origin;
       return el;
     }
-    // the body: the whole cookie less the limb shapes
-    var bodyC = newCanvas(S), bx = bodyC.getContext("2d");
-    bx.drawImage(pic, 0, 0);
-    bx.globalCompositeOperation = "destination-out";
-    limbs.forEach(function (n) { pathPoly(bx, cfgA[n].clip); bx.fill(); });
-    bx.globalCompositeOperation = "source-over";
-    limbs.forEach(function (n) { clipped(bx, function () { pathDisc(bx, cfgA[n], 1); }); });
-    parts.body = holder("");
-    parts.body.appendChild(bodyC);
-    buddy.appendChild(parts.body);
-    // the joints: a disc whose picture turns with the limb, but whose outline is
-    // masked to the cookie standing still, so the shoulders and hips keep their shape
+    // A smooth closed curve through the points (no corners).
+    function pathSmooth(x, pts) {
+      var P = pts.map(function (pt) { return [pt[0] / 100 * S, pt[1] / 100 * S]; }), n = P.length;
+      function mid(i) { var a = P[i % n], b = P[(i + 1) % n]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+      x.beginPath();
+      var m0 = mid(0);
+      x.moveTo(m0[0], m0[1]);
+      for (var i = 1; i <= n; i++) { var c = P[i % n], m = mid(i); x.quadraticCurveTo(c[0], c[1], m[0], m[1]); }
+      x.closePath();
+    }
+    function addPart(name, origin, makePath) {
+      var c = newCanvas(S), x = c.getContext("2d");
+      clipped(x, function () { makePath(x); });
+      parts[name] = holder(origin);
+      parts[name].appendChild(c);
+      buddy.appendChild(parts[name]);
+    }
+    // limbs first, BEHIND the body: each reaches in under the body, so when it
+    // turns, its inner end slides under the body's smooth edge (no corners show)
     limbs.forEach(function (n) {
-      var pc = cfgA[n], origin = pc.joint[0] + "% " + pc.joint[1] + "%";
-      var m = newCanvas(400), mx = m.getContext("2d");
-      mx.drawImage(pic, 0, 0, 400, 400);
-      mx.globalCompositeOperation = "destination-in";
-      mx.beginPath();
-      mx.arc(pc.joint[0] * 4, pc.joint[1] * 4, pc.r * 4, 0, Math.PI * 2);
-      mx.fill();
-      var wrap = holder("");
-      var url = "url(" + m.toDataURL("image/png") + ")";
-      wrap.style.webkitMaskImage = wrap.style.maskImage = url;
-      wrap.style.webkitMaskSize = wrap.style.maskSize = "100% 100%";
-      var inner = holder(origin), c = newCanvas(S), x = c.getContext("2d");
-      clipped(x, function () { pathDisc(x, pc); });
-      inner.appendChild(c);
-      wrap.appendChild(inner);
-      buddy.appendChild(wrap);
-      joints[n] = inner;
+      var pc = cfgA[n];
+      if (n === "head") return;
+      addPart(n, pc.joint[0] + "% " + pc.joint[1] + "%", function (x) { pathPoly(x, pc.clip); });
     });
-    // the limbs: their shape less the joint disc (an arc around the joint, so it
-    // still meets the disc when it turns)
-    limbs.forEach(function (n) {
-      var pc = cfgA[n], c = newCanvas(S), x = c.getContext("2d");
-      clipped(x, function () { pathPoly(x, pc.clip); });
-      x.globalCompositeOperation = "destination-out";
-      pathDisc(x, pc, -0.8);
-      x.fill();
-      parts[n] = holder(pc.joint[0] + "% " + pc.joint[1] + "%");
-      parts[n].appendChild(c);
-      buddy.appendChild(parts[n]);
-    });
+    addPart("body", "", function (x) { pathSmooth(x, cfgA.body.clip); });
+    if (cfgA.head) addPart("head", cfgA.head.joint[0] + "% " + cfgA.head.joint[1] + "%", function (x) { pathSmooth(x, cfgA.head.clip); });
     // decorations go in a layer per part that moves the same way, above every
     // part's picture, so a turning joint never hides half a button
     ALIVE_ORDER.forEach(function (n) { if (parts[n]) decos[n] = holder(parts[n].style.transformOrigin); });
@@ -1957,8 +1942,7 @@
     Array.prototype.forEach.call(toppingsEl.children, function (el) {
       var p = el.kitchenSpot;
       if (!p || !p.el) return;
-      var on = "body";
-      limbs.forEach(function (n) { if (inPart(n, p.x, p.y)) on = n; });
+      var on = ownerOf(p.x, p.y);
       var e = p.el.cloneNode(true);
       e.classList.remove("arrive", "is-picked", "is-dragging", "is-leaving");
       e.removeAttribute("id");
@@ -2062,7 +2046,7 @@
     }
     function draw(st) {
       buddy.style.transform = "translate(" + st.x.toFixed(1) + "px," + st.y.toFixed(1) + "px) rotate(" + st.rot.toFixed(2) + "deg) scale(" + st.sx.toFixed(3) + "," + st.sy.toFixed(3) + ")";
-      ["head", "armL", "armR", "legL", "legR"].forEach(function (n) { if (parts[n]) parts[n].style.transform = decos[n].style.transform = joints[n].style.transform = "rotate(" + st[n].toFixed(2) + "deg)"; });
+      ["head", "armL", "armR", "legL", "legR"].forEach(function (n) { if (parts[n]) parts[n].style.transform = decos[n].style.transform = "rotate(" + st[n].toFixed(2) + "deg)"; });
       for (var i = 0; i < eyes.length; i++) eyes[i].classList.toggle("is-blink", !!st.blink);
     }
     function frame(now) {
@@ -2104,6 +2088,18 @@
       if (finishUp) done();
     }
     alive = { stop: stop };
+    // test hook: show one moment of one step, standing still
+    window.__alive = {
+      parts: parts,
+      show: function (name, k) {
+        cancelAnimationFrame(raf);
+        for (var i = 0; i < steps.length; i++) if (steps[i][0] === name) {
+          var st = pose();
+          steps[i][2](st, k, k * steps[i][1]);
+          draw(st);
+        }
+      }
+    };
     draw(pose());
     raf = requestAnimationFrame(frame);
   }

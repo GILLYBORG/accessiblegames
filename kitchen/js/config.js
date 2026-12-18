@@ -144,17 +144,18 @@ window.GAME_CONFIG = {
       spreadCardsOnBase: true,
       // Comes alive (testing, link &alive=1): when the cookie is done it wakes up,
       // runs off the screen and peeks back in. The picture is cut into parts that
-      // move. Each part: "clip" = its shape (x,y points in percent of the picture),
-      // "joint" = where it turns, "r" = the radius of a round piece at the joint
-      // that turns with it (it hides the cut, so no gaps). Where a shape's edge
-      // crosses the cookie it must be inside that circle. Change these if the
-      // cookie picture changes shape.
+      // move (x,y points in percent of the picture). body and head: points of a
+      // smooth rounded outline (drawn as a curve). Arms and legs: their shape, which
+      // reaches in under the body (its inner end a curve around the joint, so it stays
+      // hidden when it turns), and the joint they turn around (inside the body).
+      // Change these if the cookie picture changes shape.
       alive: {
-        head: { clip: [[15, -5], [85, -5], [85, 28], [61, 33], [57, 36], [43, 36], [39, 33], [15, 28]], joint: [50, 35], r: 9 },
-        armL: { clip: [[-5, 30], [28, 33], [33, 36], [41, 38], [43, 48], [33.5, 54], [20, 64], [-5, 64]], joint: [34, 45], r: 10 },
-        armR: { clip: [[105, 64], [80, 64], [66.5, 54], [57, 48], [59, 38], [67, 36], [72, 33], [105, 30]], joint: [66, 45], r: 10 },
-        legL: { clip: [[14, 86], [27, 69], [35, 69], [43, 65.5], [50, 71], [50, 79], [50, 105], [14, 105]], joint: [41, 75], r: 10 },
-        legR: { clip: [[86, 105], [50, 105], [50, 79], [50, 71], [57, 65.5], [65, 69], [73, 69], [86, 86]], joint: [59, 75], r: 10 }
+        body: { clip: [[44, 33.5], [38, 35.5], [35, 39], [33.5, 46], [32.5, 52], [30.5, 57], [29.5, 63], [31, 68], [35, 71.5], [41, 75.5], [46, 78.5], [50, 81], [54, 78.5], [59, 75.5], [65, 71.5], [69, 68], [70.5, 63], [69.5, 57], [67.5, 52], [66.5, 46], [65, 39], [62, 35.5], [56, 33.5]] },
+        head: { clip: [[50, 6], [61.5, 9.5], [65.5, 21], [62.5, 30.5], [57, 36], [50, 38], [43, 36], [37.5, 30.5], [34.5, 21], [38.5, 9.5]], joint: [50, 35] },
+        armL: { clip: [[-5, 30], [30, 33], [36, 35.5], [46, 37], [46, 50], [40, 51.6], [32, 54], [20, 64], [-5, 64]], joint: [40.5, 45] },
+        armR: { clip: [[105, 64], [80, 64], [68, 54], [60, 51.6], [54, 50], [54, 37], [64, 35.5], [70, 33], [105, 30]], joint: [59.5, 45] },
+        legL: { clip: [[14, 86], [28, 71], [33.5, 69.5], [35.7, 70.3], [37.4, 67.4], [40.3, 65.7], [43.7, 65.7], [46.6, 67.4], [48.3, 70.3], [48.3, 73.7], [50, 80], [50, 105], [14, 105]], joint: [42, 72] },
+        legR: { clip: [[86, 105], [50, 105], [50, 80], [51.7, 73.7], [51.7, 70.3], [53.4, 67.4], [56.3, 65.7], [59.7, 65.7], [62.6, 67.4], [64.3, 70.3], [66.5, 69.5], [72, 71], [86, 86]], joint: [58, 72] }
       },
       groups: ["icing", "sprinkles"],
       spreads: [
