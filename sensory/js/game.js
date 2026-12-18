@@ -633,7 +633,9 @@
       return false;
     }
     function ramp() { var f = Math.min(1, holdT / 7); return f * f * (3 - 2 * f); } // 0 at first, 1 after 7 s
-    function emitEvery() { return (0.42 - 0.34 * ramp()) * (calm() ? 1.6 : 1); }
+    // As the machine grows the bubbles pour out faster and faster until they flood the page
+    // (from about 2 a second up to about 60 a second when it is twice its size).
+    function emitEvery() { return (0.42 - 0.34 * ramp()) / (1 + growV * growV * 5) * (calm() ? 2.5 : 1); }
     // SG's machine sound: plays only while the machine is on, faster as it speeds up.
     var hum = { buf: null, loading: false, src: null, gain: null, off: 0 };
     function humUpdate(dt) {
@@ -685,7 +687,8 @@
     function fromMachine() {
       var m = machine.mouth();
       // each bubble leaves at its own angle (some flat, some steep) so they spread out
-      var a = rand(-0.15, 0.75), v = rand(260, 520) * unit() * (1 + ramp() * 0.6) * (calm() ? 0.6 : 1);
+      // the bigger the machine, the wider the spray, so the bubbles fill the whole page
+      var a = rand(-0.15 - growV * 0.65, 0.75 + growV * 0.45), v = rand(260, 520) * unit() * (1 + ramp() * 0.6) * (calm() ? 0.6 : 1);
       blow(m.x, m.y + rand(-12, 12) * m.s, 1, { vx: v * Math.cos(a), vy: v * Math.sin(a), small: true });
     }
     var sprites = {};
@@ -714,7 +717,7 @@
       return c;
     }
     function blow(x, y, n, opt) {
-      var max = calm() ? 18 : 40;
+      var max = calm() ? 45 : 150;
       for (var i = 0; i < n; i++) {
         if (bubbles.length >= max) bubbles.shift();
         var r = rand(28, 62) * unit();
@@ -795,11 +798,13 @@
           holdT += dt;
           growV = Math.min(1, growV + dt / (calm() ? 12 : 8)); // slowly grows, up to twice as big
           emitT += dt;
-          if (emitT > emitEvery() && bubbles.length < (calm() ? 16 : 36)) { emitT = 0; fromMachine(); }
+          var made = 0, cap = calm() ? 40 : 140;
+          while (emitT > emitEvery() && made < 4 && bubbles.length < cap) { emitT -= emitEvery(); made++; fromMachine(); }
+          if (emitT > emitEvery()) emitT = emitEvery(); // don't save up bubbles while the page is full
         } else {
           holdT = 0;
           growV = Math.max(0, growV - dt / 6); // slowly shrinks back
-          emitT = 1; // the first bubble comes straight away next time
+          emitT = 0.45; // the first bubble comes straight away next time
         }
         humUpdate(dt);
         if (actx && !popLoading) { popLoading = true; loadSound(cfg.bubblePopSound, function (b) { popBuf = b; }); }
