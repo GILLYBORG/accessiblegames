@@ -139,7 +139,7 @@
   } catch (e) { /* ignore */ }
   var locked = false;
   var fromLink = false;
-  var aliveLink = false; // testing: the gingerbread person comes alive (&alive=1, visit only)
+  var aliveLink = true; // the gingerbread person comes alive when done (SG, Dec 18 2026); &alive=0 turns it off for a visit
   try {
     var q = new URLSearchParams(location.search);
     if (q.has("base") || q.has("mode")) {
@@ -156,7 +156,7 @@
       });
     }
     locked = q.get("lock") === "1";
-    aliveLink = q.get("alive") === "1";
+    aliveLink = q.get("alive") !== "0";
   } catch (e) { /* ignore */ }
   function saveSetup() {
     if (fromLink) return; // a student's link never changes the device's own setup
@@ -1844,7 +1844,7 @@
     }, 1200);
   }
 
-  /* ---------- Comes alive (testing: link &alive=1) ----------
+  /* ---------- Comes alive (on for the gingerbread person; link &alive=0 turns it off) ----------
      When the gingerbread person is done it wakes up: blinks, stretches, hops off
      the tray and runs off the edge of the screen, over all the buttons. Then it
      peeks back in from the side and from the bottom, waving, and runs home.
