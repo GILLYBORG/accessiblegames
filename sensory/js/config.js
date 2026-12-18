@@ -100,7 +100,7 @@ window.SENSORY_CONFIG = {
       group: "Move and explore",
       name: "Bubble Float",
       hint: "Make bubbles and pop them.",
-      label: "Bubble float. Tap to blow bubbles. Tap or look at a bubble to pop it. A switch press blows more bubbles.",
+      label: "Bubble float. Tap to blow bubbles. Tap or look at a bubble to pop it. A switch press, or a tap on the bubble machine, makes the machine blow more bubbles.",
       // Optional: your own pictures to float inside the bubbles (square PNGs
       // with see-through backgrounds look best). Example:
       // pictures: ["images/star.png", "images/fish.png"]
@@ -158,6 +158,9 @@ window.SENSORY_CONFIG = {
   // SG's Canva bubble (see-through background), used for every bubble in
   // Bubble Float and Fish Tank. Leave empty to go back to the drawn bubbles.
   bubblePicture: "images/bubble.webp",
+  // SG's bubble machine in the bottom corner of Bubble Float. Its wands spin
+  // and blow bubbles on a switch press or a tap on the machine. Leave empty to hide it.
+  bubbleMachine: "images/bubble-machine.webp",
 
   fishPictures: [
     { src: "images/fish/clownfish.webp" },

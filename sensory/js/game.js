@@ -464,11 +464,130 @@
     };
   }
 
+  /* ---------- SG's bubble machine (config bubbleMachine) ----------
+     The picture has a see-through hole where the wand wheel is. Behind the hole
+     we draw the dark inside and a wheel of 8 wands that turns, so the wands
+     really spin. Numbers below are in the picture's own pixels (528 x 599). */
+  function BubbleMachine() {
+    var img = new Image(), MW = 528, MH = 599, HUB = [364, 273];
+    img.src = cfg.bubbleMachine;
+    // The hole's outline (traced from SG's picture)
+    var HOLE = [[252,154],[282,129],[336,119],[396,122],[432,136],[464,167],[480,218],[483,278],
+      [484,318],[442,328],[342,330],[252,328],[242,291],[238,231],[242,184]];
+    // The wheel is tilted in the photo: a wand at angle a sits at
+    // HUB + (ux * X[0] + uy * X[1], ux * Y[0] + uy * Y[1]) with ux = sin a, uy = -cos a.
+    var X = [83, 27], Y = [-7, 99.5];
+    var angle = 0.05, spin = 0, ringSprite = null, place = { x: 0, y: 0, s: 1 };
+    function ring() { // one ridged plastic wand ring, drawn once
+      if (ringSprite) return ringSprite;
+      var c = document.createElement("canvas"), n = 96, m = n / 2;
+      c.width = c.height = n;
+      var g = c.getContext("2d");
+      var body = g.createRadialGradient(m - 10, m - 12, 4, m, m, m);
+      body.addColorStop(0, "#ffb27a"); body.addColorStop(0.6, "#f2773a"); body.addColorStop(1, "#c94f1c");
+      g.fillStyle = body;
+      g.beginPath(); g.arc(m, m, m - 2, 0, TAU); g.fill();
+      g.strokeStyle = "rgba(150,50,10,0.55)"; g.lineWidth = 2;
+      for (var i = 0; i < 28; i++) { // the little ridges
+        var a = i / 28 * TAU;
+        g.beginPath();
+        g.moveTo(m + Math.cos(a) * m * 0.5, m + Math.sin(a) * m * 0.5);
+        g.lineTo(m + Math.cos(a) * (m - 3), m + Math.sin(a) * (m - 3));
+        g.stroke();
+      }
+      g.globalCompositeOperation = "destination-out";
+      g.beginPath(); g.arc(m, m, m * 0.5, 0, TAU); g.fill();
+      g.globalCompositeOperation = "source-over";
+      // a soapy film in the ring
+      g.fillStyle = "rgba(220,240,255,0.18)";
+      g.beginPath(); g.arc(m, m, m * 0.5, 0, TAU); g.fill();
+      ringSprite = c;
+      return c;
+    }
+    function wand(a, R) { // where a wand ring sits, in picture pixels
+      var ux = Math.sin(a), uy = -Math.cos(a);
+      return [HUB[0] + (ux * X[0] + uy * X[1]) * R, HUB[1] + (ux * Y[0] + uy * Y[1]) * R];
+    }
+    return {
+      ready: function () { return ready(img); },
+      layout: function () { // bottom left, about 40% of the height
+        var h = Math.min(H * 0.42, W * 0.5), s = h / MH;
+        place = { x: Math.max(8, W * 0.02), y: H - h + 6 * s, s: s };
+      },
+      kick: function () { spin = Math.min(spin + (calm() ? 1.6 : 3), calm() ? 2.4 : 5); },
+      hit: function (x, y) {
+        var p = place;
+        return x > p.x + 40 * p.s && x < p.x + (MW - 20) * p.s && y > p.y + 90 * p.s && y < p.y + MH * p.s;
+      },
+      // where a new bubble comes out: the top wand on the front of the wheel
+      mouth: function () {
+        var w = wand(0.55, 1), p = place;
+        return { x: p.x + w[0] * p.s, y: p.y + w[1] * p.s, s: p.s };
+      },
+      update: function (dt) {
+        spin *= Math.exp(-dt * 0.9);
+        angle += ((calm() ? 0.25 : 0.4) + spin) * dt;
+      },
+      draw: function (g) {
+        if (!ready(img)) return;
+        var p = place, i;
+        g.save();
+        g.translate(p.x, p.y);
+        g.scale(p.s, p.s);
+        g.save();
+        g.beginPath();
+        HOLE.forEach(function (q, k) { if (k) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); });
+        g.closePath();
+        g.clip();
+        var inside = g.createRadialGradient(HUB[0] - 20, HUB[1] - 40, 10, HUB[0], HUB[1], 150);
+        inside.addColorStop(0, "#a8481c"); inside.addColorStop(0.6, "#7a2a0c"); inside.addColorStop(1, "#4a1505");
+        g.fillStyle = inside;
+        g.fillRect(200, 100, 300, 250);
+        // spokes
+        g.lineCap = "round";
+        for (i = 0; i < 8; i++) {
+          var w = wand(angle + i / 8 * TAU, 0.72);
+          g.strokeStyle = "#e9682c"; g.lineWidth = 13;
+          g.beginPath(); g.moveTo(HUB[0], HUB[1]); g.lineTo(w[0], w[1]); g.stroke();
+          g.strokeStyle = "rgba(255,190,140,0.5)"; g.lineWidth = 3;
+          g.beginPath(); g.moveTo(HUB[0], HUB[1] - 2); g.lineTo(w[0], w[1] - 2); g.stroke();
+        }
+        // wand rings (squashed a little sideways, like the photo)
+        var rs = ring();
+        for (i = 0; i < 8; i++) {
+          var r = wand(angle + i / 8 * TAU, 1);
+          g.drawImage(rs, r[0] - 29, r[1] - 33, 58, 66);
+        }
+        // hub
+        var hub = g.createRadialGradient(HUB[0] - 8, HUB[1] - 10, 3, HUB[0], HUB[1], 30);
+        hub.addColorStop(0, "#ffad74"); hub.addColorStop(0.7, "#f07a3e"); hub.addColorStop(1, "#c8521f");
+        g.fillStyle = hub;
+        g.beginPath(); g.ellipse(HUB[0], HUB[1], 28, 31, 0, 0, TAU); g.fill();
+        g.fillStyle = "#d9612a";
+        g.beginPath(); g.arc(HUB[0], HUB[1], 4, 0, TAU); g.fill();
+        g.restore();
+        g.drawImage(img, 0, 0, MW, MH);
+        g.restore();
+      }
+    };
+  }
+
   /* =====================================================================
      Activity 2: Bubble Float
      ===================================================================== */
   function BubbleFloat(activity) {
     var bubbles = [], pops = [], idle = 0, pictures = picturesFor(activity);
+    var machine = cfg.bubbleMachine ? BubbleMachine() : null, puffs = [];
+    function hasMachine() { return machine && machine.ready(); }
+    // The machine spins up and blows a little stream of bubbles out to the right.
+    function puff(n) {
+      machine.kick();
+      for (var i = 0; i < n; i++) puffs.push(i * (calm() ? 0.45 : 0.28));
+    }
+    function fromMachine() {
+      var m = machine.mouth();
+      blow(m.x, m.y, 1, { vx: rand(140, 260) * unit() * (calm() ? 0.6 : 1), small: true });
+    }
     var sprites = {};
     function sprite(hue) {
       var key = Math.round(hue / 20) * 20;
@@ -494,13 +613,14 @@
       sprites[key] = c;
       return c;
     }
-    function blow(x, y, n) {
+    function blow(x, y, n, opt) {
       var max = calm() ? 14 : 26;
       for (var i = 0; i < n; i++) {
         if (bubbles.length >= max) bubbles.shift();
         var r = rand(28, 62) * unit();
         bubbles.push({
-          x: x + rand(-20, 20) * unit(), y: y + rand(-10, 10) * unit(), r: r, grow: 0,
+          x: x + (opt ? 0 : rand(-20, 20) * unit()), y: y + (opt ? 0 : rand(-10, 10) * unit()), r: r, grow: 0,
+          vx: opt ? opt.vx : 0, slow: opt ? 0.001 : 0,
           vy: rand(32, 60) * (calm() ? 0.6 : 1) * (80 / (r / unit() + 20)) + 10,
           wob: rand(0.6, 1.3), ph: rand(0, TAU), hue: rand(0, 360), look: 0,
           pic: pictures().length ? pick(pictures()) : null
@@ -526,10 +646,16 @@
       announceSometimes("Pop!");
     }
     return {
-      start: function () { bubbleArtFor(1); blow(W / 2, H * 0.8, 3); },
+      start: function () {
+        bubbleArtFor(1);
+        if (machine) machine.layout();
+        if (hasMachine()) puff(3); else blow(W / 2, H * 0.8, 3);
+      },
+      resize: function () { if (machine) machine.layout(); },
       down: function (id, x, y) {
         var i = hit(x, y);
         if (i >= 0) pop(i);
+        else if (hasMachine() && machine.hit(x, y)) { puff(calm() ? 2 : 4); chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
         else { blow(x, y, 2); chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
       },
       move: function () {},
@@ -541,22 +667,39 @@
         if (bubbles[i].look > 0.3) pop(i);
         return true;
       },
-      dwell: function (x, y) { if (hit(x, y) < 0) blow(x, y, 2); },
-      press: function () {
-        var x = rand(0.2, 0.8) * W;
-        blow(x, H + 40 * unit(), 3);
+      dwell: function (x, y) {
+        if (hit(x, y) >= 0) return;
+        if (hasMachine() && machine.hit(x, y)) puff(calm() ? 2 : 4); else blow(x, y, 2);
+      },
+      press: function () { // a switch press: the bubble machine blows a stream
+        if (hasMachine()) puff(calm() ? 3 : 5);
+        else blow(rand(0.2, 0.8) * W, H + 40 * unit(), 3);
         chime(noteFreq(rand(3, 8)), { gain: 0.1, attack: 0.05, decay: 0.8 });
       },
       update: function (dt) {
         idle += dt;
-        if (!bubbles.length && idle > 3) { idle = 0; blow(rand(0.2, 0.8) * W, H + 50 * unit(), 1); }
+        if (!bubbles.length && idle > 3) {
+          idle = 0;
+          if (hasMachine()) puff(1); else blow(rand(0.2, 0.8) * W, H + 50 * unit(), 1);
+        }
         if (bubbles.length) idle = 0;
+        if (machine) {
+          machine.layout();
+          machine.update(dt);
+          for (var q = puffs.length - 1; q >= 0; q--) {
+            puffs[q] -= dt;
+            if (puffs[q] <= 0) { puffs.splice(q, 1); fromMachine(); }
+          }
+        }
         for (var i = bubbles.length - 1; i >= 0; i--) {
           var b = bubbles[i];
           b.grow = Math.min(1, b.grow + dt * 2.5);
           b.ph += dt * b.wob;
-          b.y -= b.vy * dt;
-          b.x += Math.sin(b.ph) * 18 * unit() * dt;
+          // bubbles from the machine grow slowly as they leave the wand
+          if (b.slow) b.grow = Math.min(b.grow, 1 - Math.exp(-(b.slow += dt) * 1.1));
+          b.y -= b.vy * dt * (b.vx ? 0.6 : 1);
+          b.x += Math.sin(b.ph) * 18 * unit() * dt + b.vx * dt;
+          b.vx *= Math.exp(-dt * 0.7);
           if (b.y < -b.r * 1.5) bubbles.splice(i, 1);
         }
         for (i = pops.length - 1; i >= 0; i--) { pops[i].age += dt; if (pops[i].age > 0.9) pops.splice(i, 1); }
@@ -578,6 +721,7 @@
           g.closePath(); g.fill();
         }
         g.globalCompositeOperation = "source-over";
+        if (machine) machine.draw(g);
         bubbles.forEach(function (b) {
           var r = b.r * easeOut(b.grow) * (1 + Math.sin(b.ph * 2) * 0.03);
           var inside = b.pic && ready(b.pic);
