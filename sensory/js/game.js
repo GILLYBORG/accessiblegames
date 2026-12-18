@@ -316,12 +316,38 @@
     bubbleLight = c;
     return c;
   }
+  // SG's own bubble picture (config bubblePicture). Shrunk once into a big and a
+  // small copy so tiny Fish Tank bubbles stay smooth. The drawn bubble is the fallback.
+  var bubbleArt = null, bubbleArtSizes = null;
+  function bubbleArtFor(r) {
+    if (!bubbleArt && cfg.bubblePicture) { bubbleArt = new Image(); bubbleArt.src = cfg.bubblePicture; }
+    if (!ready(bubbleArt)) return null;
+    if (!bubbleArtSizes) {
+      bubbleArtSizes = [256, 64].map(function (n) {
+        var c = document.createElement("canvas");
+        c.width = c.height = n;
+        var cg = c.getContext("2d");
+        cg.imageSmoothingQuality = "high";
+        cg.drawImage(bubbleArt, 0, 0, n, n);
+        return c;
+      });
+    }
+    return r * (window.devicePixelRatio || 1) > 40 ? bubbleArtSizes[0] : bubbleArtSizes[1];
+  }
   // phase makes the shimmer swirl and the bubble wobble a little as it floats.
-  function drawBubble(g, x, y, r, tint, phase) {
+  // alpha (optional) lets the picture bubble show a little of what is behind it.
+  function drawBubble(g, x, y, r, tint, phase, alpha) {
     var sx = 1 + Math.sin(phase * 1.7) * 0.035, sy = 1 - Math.sin(phase * 1.7) * 0.035;
+    var art = bubbleArtFor(r);
     g.save();
     g.translate(x, y);
     g.scale(sx, sy);
+    if (art) {
+      g.globalAlpha *= alpha == null ? 1 : alpha;
+      g.drawImage(art, -r, -r, r * 2, r * 2);
+      g.restore();
+      return;
+    }
     g.save();
     g.rotate(phase * 0.35);
     g.drawImage(filmLayer(tint), -r, -r, r * 2, r * 2);
@@ -438,11 +464,130 @@
     };
   }
 
+  /* ---------- SG's bubble machine (config bubbleMachine) ----------
+     The picture has a see-through hole where the wand wheel is. Behind the hole
+     we draw the dark inside and a wheel of 8 wands that turns, so the wands
+     really spin. Numbers below are in the picture's own pixels (528 x 599). */
+  function BubbleMachine() {
+    var img = new Image(), MW = 528, MH = 599, HUB = [364, 273];
+    img.src = cfg.bubbleMachine;
+    // The hole's outline (traced from SG's picture)
+    var HOLE = [[252,154],[282,129],[336,119],[396,122],[432,136],[464,167],[480,218],[483,278],
+      [484,318],[442,328],[342,330],[252,328],[242,291],[238,231],[242,184]];
+    // The wheel is tilted in the photo: a wand at angle a sits at
+    // HUB + (ux * X[0] + uy * X[1], ux * Y[0] + uy * Y[1]) with ux = sin a, uy = -cos a.
+    var X = [83, 27], Y = [-7, 99.5];
+    var angle = 0.05, spin = 0, ringSprite = null, place = { x: 0, y: 0, s: 1 };
+    function ring() { // one ridged plastic wand ring, drawn once
+      if (ringSprite) return ringSprite;
+      var c = document.createElement("canvas"), n = 96, m = n / 2;
+      c.width = c.height = n;
+      var g = c.getContext("2d");
+      var body = g.createRadialGradient(m - 10, m - 12, 4, m, m, m);
+      body.addColorStop(0, "#ffb27a"); body.addColorStop(0.6, "#f2773a"); body.addColorStop(1, "#c94f1c");
+      g.fillStyle = body;
+      g.beginPath(); g.arc(m, m, m - 2, 0, TAU); g.fill();
+      g.strokeStyle = "rgba(150,50,10,0.55)"; g.lineWidth = 2;
+      for (var i = 0; i < 28; i++) { // the little ridges
+        var a = i / 28 * TAU;
+        g.beginPath();
+        g.moveTo(m + Math.cos(a) * m * 0.5, m + Math.sin(a) * m * 0.5);
+        g.lineTo(m + Math.cos(a) * (m - 3), m + Math.sin(a) * (m - 3));
+        g.stroke();
+      }
+      g.globalCompositeOperation = "destination-out";
+      g.beginPath(); g.arc(m, m, m * 0.5, 0, TAU); g.fill();
+      g.globalCompositeOperation = "source-over";
+      // a soapy film in the ring
+      g.fillStyle = "rgba(220,240,255,0.18)";
+      g.beginPath(); g.arc(m, m, m * 0.5, 0, TAU); g.fill();
+      ringSprite = c;
+      return c;
+    }
+    function wand(a, R) { // where a wand ring sits, in picture pixels
+      var ux = Math.sin(a), uy = -Math.cos(a);
+      return [HUB[0] + (ux * X[0] + uy * X[1]) * R, HUB[1] + (ux * Y[0] + uy * Y[1]) * R];
+    }
+    return {
+      ready: function () { return ready(img); },
+      layout: function () { // bottom left, about 40% of the height
+        var h = Math.min(H * 0.42, W * 0.5), s = h / MH;
+        place = { x: Math.max(48, W * 0.04), y: H - h + 6 * s, s: s }; // clear of the corner lock button
+      },
+      kick: function () { spin = Math.min(spin + (calm() ? 1.6 : 3), calm() ? 2.4 : 5); },
+      hit: function (x, y) {
+        var p = place;
+        return x > p.x + 40 * p.s && x < p.x + (MW - 20) * p.s && y > p.y + 90 * p.s && y < p.y + MH * p.s;
+      },
+      // where a new bubble comes out: the top wand on the front of the wheel
+      mouth: function () {
+        var w = wand(0.55, 1), p = place;
+        return { x: p.x + w[0] * p.s, y: p.y + w[1] * p.s, s: p.s };
+      },
+      update: function (dt) {
+        spin *= Math.exp(-dt * 0.9);
+        angle += ((calm() ? 0.25 : 0.4) + spin) * dt;
+      },
+      draw: function (g) {
+        if (!ready(img)) return;
+        var p = place, i;
+        g.save();
+        g.translate(p.x, p.y);
+        g.scale(p.s, p.s);
+        g.save();
+        g.beginPath();
+        HOLE.forEach(function (q, k) { if (k) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); });
+        g.closePath();
+        g.clip();
+        var inside = g.createRadialGradient(HUB[0] - 20, HUB[1] - 40, 10, HUB[0], HUB[1], 150);
+        inside.addColorStop(0, "#a8481c"); inside.addColorStop(0.6, "#7a2a0c"); inside.addColorStop(1, "#4a1505");
+        g.fillStyle = inside;
+        g.fillRect(200, 100, 300, 250);
+        // spokes
+        g.lineCap = "round";
+        for (i = 0; i < 8; i++) {
+          var w = wand(angle + i / 8 * TAU, 0.72);
+          g.strokeStyle = "#e9682c"; g.lineWidth = 13;
+          g.beginPath(); g.moveTo(HUB[0], HUB[1]); g.lineTo(w[0], w[1]); g.stroke();
+          g.strokeStyle = "rgba(255,190,140,0.5)"; g.lineWidth = 3;
+          g.beginPath(); g.moveTo(HUB[0], HUB[1] - 2); g.lineTo(w[0], w[1] - 2); g.stroke();
+        }
+        // wand rings (squashed a little sideways, like the photo)
+        var rs = ring();
+        for (i = 0; i < 8; i++) {
+          var r = wand(angle + i / 8 * TAU, 1);
+          g.drawImage(rs, r[0] - 29, r[1] - 33, 58, 66);
+        }
+        // hub
+        var hub = g.createRadialGradient(HUB[0] - 8, HUB[1] - 10, 3, HUB[0], HUB[1], 30);
+        hub.addColorStop(0, "#ffad74"); hub.addColorStop(0.7, "#f07a3e"); hub.addColorStop(1, "#c8521f");
+        g.fillStyle = hub;
+        g.beginPath(); g.ellipse(HUB[0], HUB[1], 28, 31, 0, 0, TAU); g.fill();
+        g.fillStyle = "#d9612a";
+        g.beginPath(); g.arc(HUB[0], HUB[1], 4, 0, TAU); g.fill();
+        g.restore();
+        g.drawImage(img, 0, 0, MW, MH);
+        g.restore();
+      }
+    };
+  }
+
   /* =====================================================================
      Activity 2: Bubble Float
      ===================================================================== */
   function BubbleFloat(activity) {
     var bubbles = [], pops = [], idle = 0, pictures = picturesFor(activity);
+    var machine = cfg.bubbleMachine ? BubbleMachine() : null, puffs = [];
+    function hasMachine() { return machine && machine.ready(); }
+    // The machine spins up and blows a little stream of bubbles out to the right.
+    function puff(n) {
+      machine.kick();
+      for (var i = 0; i < n; i++) puffs.push(i * (calm() ? 0.45 : 0.28));
+    }
+    function fromMachine() {
+      var m = machine.mouth();
+      blow(m.x, m.y, 1, { vx: rand(140, 260) * unit() * (calm() ? 0.6 : 1), small: true });
+    }
     var sprites = {};
     function sprite(hue) {
       var key = Math.round(hue / 20) * 20;
@@ -468,13 +613,14 @@
       sprites[key] = c;
       return c;
     }
-    function blow(x, y, n) {
+    function blow(x, y, n, opt) {
       var max = calm() ? 14 : 26;
       for (var i = 0; i < n; i++) {
         if (bubbles.length >= max) bubbles.shift();
         var r = rand(28, 62) * unit();
         bubbles.push({
-          x: x + rand(-20, 20) * unit(), y: y + rand(-10, 10) * unit(), r: r, grow: 0,
+          x: x + (opt ? 0 : rand(-20, 20) * unit()), y: y + (opt ? 0 : rand(-10, 10) * unit()), r: r, grow: 0,
+          vx: opt ? opt.vx : 0, slow: opt ? 0.001 : 0,
           vy: rand(32, 60) * (calm() ? 0.6 : 1) * (80 / (r / unit() + 20)) + 10,
           wob: rand(0.6, 1.3), ph: rand(0, TAU), hue: rand(0, 360), look: 0,
           pic: pictures().length ? pick(pictures()) : null
@@ -500,10 +646,16 @@
       announceSometimes("Pop!");
     }
     return {
-      start: function () { blow(W / 2, H * 0.8, 3); },
+      start: function () {
+        bubbleArtFor(1);
+        if (machine) machine.layout();
+        if (hasMachine()) puff(3); else blow(W / 2, H * 0.8, 3);
+      },
+      resize: function () { if (machine) machine.layout(); },
       down: function (id, x, y) {
         var i = hit(x, y);
         if (i >= 0) pop(i);
+        else if (hasMachine() && machine.hit(x, y)) { puff(calm() ? 2 : 4); chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
         else { blow(x, y, 2); chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
       },
       move: function () {},
@@ -515,22 +667,39 @@
         if (bubbles[i].look > 0.3) pop(i);
         return true;
       },
-      dwell: function (x, y) { if (hit(x, y) < 0) blow(x, y, 2); },
-      press: function () {
-        var x = rand(0.2, 0.8) * W;
-        blow(x, H + 40 * unit(), 3);
+      dwell: function (x, y) {
+        if (hit(x, y) >= 0) return;
+        if (hasMachine() && machine.hit(x, y)) puff(calm() ? 2 : 4); else blow(x, y, 2);
+      },
+      press: function () { // a switch press: the bubble machine blows a stream
+        if (hasMachine()) puff(calm() ? 3 : 5);
+        else blow(rand(0.2, 0.8) * W, H + 40 * unit(), 3);
         chime(noteFreq(rand(3, 8)), { gain: 0.1, attack: 0.05, decay: 0.8 });
       },
       update: function (dt) {
         idle += dt;
-        if (!bubbles.length && idle > 3) { idle = 0; blow(rand(0.2, 0.8) * W, H + 50 * unit(), 1); }
+        if (!bubbles.length && idle > 3) {
+          idle = 0;
+          if (hasMachine()) puff(1); else blow(rand(0.2, 0.8) * W, H + 50 * unit(), 1);
+        }
         if (bubbles.length) idle = 0;
+        if (machine) {
+          machine.layout();
+          machine.update(dt);
+          for (var q = puffs.length - 1; q >= 0; q--) {
+            puffs[q] -= dt;
+            if (puffs[q] <= 0) { puffs.splice(q, 1); fromMachine(); }
+          }
+        }
         for (var i = bubbles.length - 1; i >= 0; i--) {
           var b = bubbles[i];
           b.grow = Math.min(1, b.grow + dt * 2.5);
           b.ph += dt * b.wob;
-          b.y -= b.vy * dt;
-          b.x += Math.sin(b.ph) * 18 * unit() * dt;
+          // bubbles from the machine grow slowly as they leave the wand
+          if (b.slow) b.grow = Math.min(b.grow, 1 - Math.exp(-(b.slow += dt) * 1.1));
+          b.y -= b.vy * dt * (b.vx ? 0.6 : 1);
+          b.x += Math.sin(b.ph) * 18 * unit() * dt + b.vx * dt;
+          b.vx *= Math.exp(-dt * 0.7);
           if (b.y < -b.r * 1.5) bubbles.splice(i, 1);
         }
         for (i = pops.length - 1; i >= 0; i--) { pops[i].age += dt; if (pops[i].age > 0.9) pops.splice(i, 1); }
@@ -552,18 +721,26 @@
           g.closePath(); g.fill();
         }
         g.globalCompositeOperation = "source-over";
+        if (machine) machine.draw(g);
         bubbles.forEach(function (b) {
           var r = b.r * easeOut(b.grow) * (1 + Math.sin(b.ph * 2) * 0.03);
-          if (b.pic && ready(b.pic)) {
+          var inside = b.pic && ready(b.pic);
+          if (inside && !bubbleArtFor(r)) {
             g.globalAlpha = 0.95;
             g.drawImage(b.pic, b.x - r * 0.68, b.y - r * 0.68, r * 1.36, r * 1.36);
             g.globalAlpha = 1;
           }
           drawBubble(g, b.x, b.y, r, b.hue, b.ph);
+          if (inside && bubbleArtFor(r)) {
+            // SG's bubble is solid, so the picture goes on top with a thin
+            // sheen of the bubble over it to look like it is inside.
+            g.drawImage(b.pic, b.x - r * 0.62, b.y - r * 0.62, r * 1.24, r * 1.24);
+            drawBubble(g, b.x, b.y, r, b.hue, b.ph, 0.28);
+          }
         });
         pops.forEach(function (p) {
           var f = p.age / 0.9;
-          g.strokeStyle = "hsla(" + Math.round(p.hue) + ",90%,85%," + (0.6 * (1 - f)) + ")";
+          g.strokeStyle = "hsla(" + (bubbleArt && ready(bubbleArt) ? 200 : Math.round(p.hue)) + ",90%,85%," + (0.6 * (1 - f)) + ")";
           g.lineWidth = 3;
           g.beginPath(); g.arc(p.x, p.y, p.r * (1 + f * 0.6), 0, TAU); g.stroke();
           g.fillStyle = "rgba(220,245,255," + (0.8 * (1 - f)) + ")";
@@ -1099,7 +1276,7 @@
         fish.forEach(function (f) { drawFish(g, f, time); });
 
         g.lineWidth = 1.5;
-        bubbles.forEach(function (b) { drawBubble(g, b.x, b.y, b.r * 1.3, 190, b.ph); });
+        bubbles.forEach(function (b) { drawBubble(g, b.x, b.y, b.r * 1.3, 190, b.ph, 0.8); });
       }
     };
   }
@@ -4316,7 +4493,7 @@
     // SG's reef background and fish (made from images/fish-background.jpg and images/fish/).
     fish: '<img src="images/thumb-fish.jpg" alt="" style="width:100%;height:100%;object-fit:cover;display:block">',
     trails: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><filter id="a1" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="2.5"/></filter><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#ff5fae"/><stop offset=".5" stop-color="#ffd65c"/><stop offset="1" stop-color="#3fd0ff"/></linearGradient></defs><rect width="160" height="90" fill="#080c22"/><path d="M15 62C40 10 70 85 92 42S135 20 148 34" fill="none" stroke="url(#g1)" stroke-width="9" stroke-linecap="round" filter="url(#a1)"/><path d="M15 62C40 10 70 85 92 42S135 20 148 34" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2.5" stroke-linecap="round"/><circle cx="118" cy="66" r="12" fill="none" stroke="#9fe8ff" stroke-opacity=".5" stroke-width="2"/><circle cx="118" cy="66" r="20" fill="none" stroke="#9fe8ff" stroke-opacity=".25" stroke-width="2"/></svg>',
-    bubbles: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d3b58"/><stop offset="1" stop-color="#04101f"/></linearGradient><radialGradient id="b2" cx=".5" cy=".5" r=".5"><stop offset=".7" stop-color="#bfe9ff" stop-opacity=".05"/><stop offset="1" stop-color="#d9f3ff" stop-opacity=".6"/></radialGradient></defs><rect width="160" height="90" fill="url(#g2)"/><g stroke="#e8c8ff" stroke-opacity=".8" stroke-width="1.5" fill="url(#b2)"><circle cx="50" cy="52" r="20"/><circle cx="96" cy="32" r="14"/><circle cx="122" cy="62" r="10"/><circle cx="78" cy="72" r="7"/></g><g fill="#fff" fill-opacity=".85"><ellipse cx="42" cy="44" rx="6" ry="3.5" transform="rotate(-35 42 44)"/><ellipse cx="91" cy="27" rx="4" ry="2.5" transform="rotate(-35 91 27)"/><ellipse cx="119" cy="58" rx="3" ry="2" transform="rotate(-35 119 58)"/></g></svg>',
+    bubbles: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d3b58"/><stop offset="1" stop-color="#04101f"/></linearGradient></defs><rect width="160" height="90" fill="url(#g2)"/><image href="images/bubble.webp" x="30" y="32" width="40" height="40"/><image href="images/bubble.webp" x="82" y="18" width="28" height="28"/><image href="images/bubble.webp" x="112" y="52" width="20" height="20"/><image href="images/bubble.webp" x="71" y="65" width="14" height="14"/></svg>',
     lamp: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><filter id="a3" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter></defs><rect width="160" height="90" fill="#14072b"/><g filter="url(#a3)"><circle cx="55" cy="40" r="26" fill="#9b4dff"/><circle cx="100" cy="52" r="24" fill="#ff7ad9"/><circle cx="80" cy="25" r="16" fill="#4b5cff"/><circle cx="125" cy="30" r="12" fill="#2ee6c8"/></g></svg>',
     bloom: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><radialGradient id="g4"><stop offset="0" stop-color="#ff7ab8" stop-opacity=".55"/><stop offset="1" stop-color="#ff7ab8" stop-opacity="0"/></radialGradient></defs><rect width="160" height="90" fill="#071226"/><path d="M0 90V78Q40 70 80 77T160 74V90Z" fill="#08231a"/><circle cx="72" cy="44" r="34" fill="url(#g4)"/><g transform="translate(72 44)" fill="#ff7ab8">' +
       [0, 60, 120, 180, 240, 300].map(function (a) { return '<ellipse cx="0" cy="-12" rx="6" ry="12" transform="rotate(' + a + ')"/>'; }).join("") +
