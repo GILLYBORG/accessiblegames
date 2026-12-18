@@ -530,9 +530,9 @@
         var w = wand(0.55, 1), p = place;
         return { x: p.x + w[0] * p.s, y: p.y + w[1] * p.s, s: p.s };
       },
-      update: function (dt) {
+      update: function (dt, base) {
         spin *= Math.exp(-dt * 0.9);
-        angle += ((calm() ? 0.25 : 0.4) + spin) * dt;
+        angle += ((calm() ? 0.25 : 0.4) * (base || 1) + spin) * dt;
       },
       draw: function (g) {
         if (!ready(img)) return;
@@ -594,14 +594,23 @@
     var bubbles = [], pops = [], idle = 0, pictures = picturesFor(activity);
     var machine = cfg.bubbleMachine ? BubbleMachine() : null, puffs = [];
     function hasMachine() { return machine && machine.ready(); }
+    // Machine speed (Settings): how often it blows on its own, how fast the wheel turns
+    // and how hard it blows. "press" = only when pressed.
+    var SPEEDS = { press: { every: 0, spin: 1, blow: 1 }, slow: { every: 2.2, spin: 1, blow: 0.9 },
+      medium: { every: 1.1, spin: 2.2, blow: 1.1 }, fast: { every: 0.5, spin: 4, blow: 1.3 } };
+    function speed() { return SPEEDS[settings.bubbleSpeed] || SPEEDS.press; }
+    var autoT = 0;
     // The machine spins up and blows a little stream of bubbles out to the right.
     function puff(n) {
       machine.kick();
-      for (var i = 0; i < n; i++) puffs.push(i * (calm() ? 0.45 : 0.28));
+      var last = puffs.length ? Math.max.apply(null, puffs) : 0;
+      for (var i = 0; i < n; i++) puffs.push(last + (i + (puffs.length ? 1 : 0)) * rand(0.35, 0.6) * (calm() ? 1.5 : 1));
     }
     function fromMachine() {
       var m = machine.mouth();
-      blow(m.x, m.y, 1, { vx: rand(140, 260) * unit() * (calm() ? 0.6 : 1), small: true });
+      // each bubble leaves at its own angle (some flat, some steep) so they spread out
+      var a = rand(-0.15, 0.75), v = rand(260, 520) * unit() * speed().blow * (calm() ? 0.6 : 1);
+      blow(m.x, m.y + rand(-12, 12) * m.s, 1, { vx: v * Math.cos(a), vy: v * Math.sin(a), small: true });
     }
     var sprites = {};
     function sprite(hue) {
@@ -635,7 +644,7 @@
         var r = rand(28, 62) * unit();
         bubbles.push({
           x: x + (opt ? 0 : rand(-20, 20) * unit()), y: y + (opt ? 0 : rand(-10, 10) * unit()), r: r, grow: 0,
-          vx: opt ? opt.vx : 0, slow: opt ? 0.001 : 0,
+          vx: opt ? opt.vx : 0, kick: opt ? opt.vy : 0, slow: opt ? 0.001 : 0,
           vy: rand(32, 60) * (calm() ? 0.6 : 1) * (80 / (r / unit() + 20)) + 10,
           wob: rand(0.6, 1.3), ph: rand(0, TAU), hue: rand(0, 360), look: 0,
           pic: pictures().length ? pick(pictures()) : null
@@ -700,7 +709,12 @@
         if (bubbles.length) idle = 0;
         if (machine) {
           machine.layout();
-          machine.update(dt);
+          machine.update(dt, calm() ? 1 + (speed().spin - 1) * 0.5 : speed().spin);
+          if (hasMachine() && speed().every) {
+            autoT += dt;
+            // (never so many that old bubbles have to vanish)
+            if (autoT > speed().every * (calm() ? 1.6 : 1) && bubbles.length < (calm() ? 10 : 20)) { autoT = 0; puffs.push(0); }
+          }
           for (var q = puffs.length - 1; q >= 0; q--) {
             puffs[q] -= dt;
             if (puffs[q] <= 0) { puffs.splice(q, 1); fromMachine(); }
@@ -714,8 +728,9 @@
           if (b.slow) b.grow = Math.min(b.grow, 1 - Math.exp(-(b.slow += dt) * 1.1));
           b.y -= b.vy * dt * (b.vx ? 0.6 : 1);
           b.x += Math.sin(b.ph) * 18 * unit() * dt + b.vx * dt;
-          b.vx *= Math.exp(-dt * 0.7);
-          if (b.y < -b.r * 1.5) bubbles.splice(i, 1);
+          if (b.kick) { b.y -= b.kick * dt; b.kick *= Math.exp(-dt * 0.6); }
+          b.vx *= Math.exp(-dt * 0.45);
+          if (b.y < -b.r * 1.5 || b.x > W + b.r * 1.5) bubbles.splice(i, 1);
         }
         for (i = pops.length - 1; i >= 0; i--) { pops[i].age += dt; if (pops[i].age > 0.9) pops.splice(i, 1); }
       },
@@ -4741,6 +4756,11 @@
     if (singMeter) {
       singMeter.checked = !!settings.singMeter;
       singMeter.addEventListener("change", function () { settings.singMeter = singMeter.checked; saveSettings(); });
+    }
+    var bubSpd = $("set-bubble-speed");
+    if (bubSpd) {
+      bubSpd.value = settings.bubbleSpeed || "press";
+      bubSpd.addEventListener("change", function () { settings.bubbleSpeed = bubSpd.value; saveSettings(); });
     }
     var snowSnd = $("set-snow-sound");
     if (snowSnd) {
