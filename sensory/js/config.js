@@ -162,6 +162,8 @@ window.SENSORY_CONFIG = {
   // touched, hovered or switch-pressed, faster and bigger the longer. Leave empty to hide it.
   bubbleMachine: "images/bubble-machine.webp",
   // SG's recording of the machine running; it loops while the machine blows.
+  // SG's pool picture behind Bubble Float (it shimmers). Leave empty for the drawn water.
+  bubbleBackground: "images/bubble-background.webp",
   bubbleMachineSound: "sounds/bubble-machine.m4a",
   // SG's recording of a bubble popping (Bubble Float). Leave empty for the chime.
   bubblePopSound: "sounds/bubble-pop.m4a",

@@ -590,7 +590,39 @@
     causticTile = c;
     return c;
   }
+  // SG's own pool picture (config bubbleBackground), made to shimmer: it is drawn in
+  // thin bands that sway gently from side to side at different times, like light
+  // through moving water, with soft drifting glints on top. Falls back to the drawn water.
+  var poolImg = null;
+  function drawPool(g, time) {
+    if (!poolImg && cfg.bubbleBackground) { poolImg = new Image(); poolImg.src = cfg.bubbleBackground; }
+    if (!ready(poolImg)) return false;
+    var iw = poolImg.naturalWidth, ih = poolImg.naturalHeight, t = (time || 0) * (calm() ? 0.5 : 1);
+    var amp = Math.max(W, H) / 700 * (calm() ? 3 : 5);
+    // cover the canvas, a little bigger so the swaying edges never show
+    var k = Math.max((W + amp * 4) / iw, (H + amp * 4) / ih), dw = iw * k, dh = ih * k;
+    var x0 = (W - dw) / 2, y0 = (H - dh) / 2, bands = 48, bh = dh / bands;
+    for (var i = 0; i < bands; i++) {
+      var y = y0 + i * bh, dx = Math.sin(t * 0.9 + i * 0.45) * amp + Math.sin(t * 0.37 + i * 0.13) * amp * 0.6;
+      g.drawImage(poolImg, 0, i * ih / bands, iw, ih / bands + 1, x0 + dx, y, dw, bh + 1);
+    }
+    // drifting glints
+    var tile = caustics(), sc = Math.max(W, H) / 700 * 2.6, sz = 256 * sc;
+    if (!causticPat) causticPat = g.createPattern(tile, "repeat");
+    [[10, 6, 0.22], [-7, 9, 0.16]].forEach(function (L, j) {
+      var ox = ((t * L[0] + j * 97) % sz + sz) % sz, oy = ((t * L[1] + j * 53) % sz + sz) % sz;
+      g.globalAlpha = L[2] * (calm() ? 0.7 : 1) * (0.7 + 0.3 * Math.sin(t * 0.5 + j * 2));
+      g.save();
+      g.translate(-ox, -oy); g.scale(sc, sc);
+      g.fillStyle = causticPat;
+      g.fillRect(0, 0, (W + sz) / sc, (H + sz) / sc);
+      g.restore();
+    });
+    g.globalAlpha = 1;
+    return true;
+  }
   function drawWater(g, time) {
+    if (drawPool(g, time)) return;
     var sea = g.createLinearGradient(0, 0, 0, H);
     sea.addColorStop(0, calm() ? "#8fd6ea" : "#7fd3ee");
     sea.addColorStop(1, calm() ? "#3fa8c9" : "#2fa0cc");
