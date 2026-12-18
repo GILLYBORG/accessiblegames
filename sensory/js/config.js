@@ -161,6 +161,8 @@ window.SENSORY_CONFIG = {
   // SG's bubble machine in the bottom corner of Bubble Float. Its wands spin
   // and blow bubbles on a switch press or a tap on the machine. Leave empty to hide it.
   bubbleMachine: "images/bubble-machine.webp",
+  // SG's recording of the machine running; it loops while the machine blows.
+  bubbleMachineSound: "sounds/bubble-machine.m4a",
 
   fishPictures: [
     { src: "images/fish/clownfish.webp" },

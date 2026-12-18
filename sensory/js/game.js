@@ -600,9 +600,43 @@
       medium: { every: 1.1, spin: 2.2, blow: 1.1 }, fast: { every: 0.5, spin: 4, blow: 1.3 } };
     function speed() { return SPEEDS[settings.bubbleSpeed] || SPEEDS.press; }
     var autoT = 0;
+    // SG's machine sound: loops softly while the machine is blowing, then fades out.
+    var hum = { buf: null, loading: false, src: null, gain: null, hold: 0, off: 0 };
+    function humUpdate(dt) {
+      if (!actx || !cfg.bubbleMachineSound || !hasMachine()) return;
+      if (!hum.buf && !hum.loading && window.fetch) {
+        hum.loading = true;
+        fetch(cfg.bubbleMachineSound).then(function (r) { return r.arrayBuffer(); }).then(function (data) {
+          return new Promise(function (ok, bad) { var p = actx.decodeAudioData(data, ok, bad); if (p && p.then) p.then(ok, bad); });
+        }).then(function (b) { hum.buf = b; }).catch(function () { /* no machine sound */ });
+      }
+      hum.hold = Math.max(0, hum.hold - dt);
+      var want = !!(speed().every || puffs.length || hum.hold > 0);
+      if (want && !hum.src && hum.buf && actx.state === "running") {
+        hum.src = actx.createBufferSource(); hum.gain = actx.createGain();
+        hum.src.buffer = hum.buf; hum.src.loop = true;
+        hum.gain.gain.value = 0.0001;
+        hum.src.connect(hum.gain); hum.gain.connect(master);
+        hum.src.start(0, Math.random() * hum.buf.duration);
+        hum.off = 0;
+      }
+      if (!hum.src) return;
+      var level = want ? (calm() ? 0.35 : 0.6) : 0.0001;
+      hum.gain.gain.setTargetAtTime(level, actx.currentTime, want ? 0.12 : 0.35);
+      hum.src.playbackRate.setTargetAtTime(settings.bubbleSpeed === "fast" ? 1.08 : 1, actx.currentTime, 0.3);
+      hum.off = want ? 0 : hum.off + dt;
+      if (hum.off > 2) humStop();
+    }
+    function humStop() {
+      if (!hum.src) return;
+      try { hum.src.stop(); } catch (e) { /* already stopped */ }
+      hum.src.disconnect(); hum.gain.disconnect();
+      hum.src = hum.gain = null;
+    }
     // The machine spins up and blows a little stream of bubbles out to the right.
     function puff(n) {
       machine.kick();
+      hum.hold = Math.max(hum.hold, 1.2);
       var last = puffs.length ? Math.max.apply(null, puffs) : 0;
       for (var i = 0; i < n; i++) puffs.push(last + (i + (puffs.length ? 1 : 0)) * rand(0.35, 0.6) * (calm() ? 1.5 : 1));
     }
@@ -676,10 +710,11 @@
         if (hasMachine()) puff(3); else blow(W / 2, H * 0.8, 3);
       },
       resize: function () { if (machine) machine.layout(); },
+      stop: function () { humStop(); },
       down: function (id, x, y) {
         var i = hit(x, y);
         if (i >= 0) pop(i);
-        else if (hasMachine() && machine.hit(x, y)) { puff(calm() ? 2 : 4); chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
+        else if (hasMachine() && machine.hit(x, y)) { puff(calm() ? 2 : 4); if (!hum.buf) chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
         else { blow(x, y, 2); chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
       },
       move: function () {},
@@ -698,7 +733,7 @@
       press: function () { // a switch press: the bubble machine blows a stream
         if (hasMachine()) puff(calm() ? 3 : 5);
         else blow(rand(0.2, 0.8) * W, H + 40 * unit(), 3);
-        chime(noteFreq(rand(3, 8)), { gain: 0.1, attack: 0.05, decay: 0.8 });
+        if (!(hasMachine() && hum.buf)) chime(noteFreq(rand(3, 8)), { gain: 0.1, attack: 0.05, decay: 0.8 });
       },
       update: function (dt) {
         idle += dt;
@@ -707,6 +742,7 @@
           if (hasMachine()) puff(1); else blow(rand(0.2, 0.8) * W, H + 50 * unit(), 1);
         }
         if (bubbles.length) idle = 0;
+        humUpdate(dt);
         if (machine) {
           machine.layout();
           machine.update(dt, calm() ? 1 + (speed().spin - 1) * 0.5 : speed().spin);
