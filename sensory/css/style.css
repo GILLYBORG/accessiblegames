@@ -170,12 +170,14 @@ h1 {
 /* ---------- Menu of activities ---------- */
 .menu { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
 .menu-intro { margin: 0 0 12px; color: var(--muted); max-width: 60ch; }
+.card-group + .card-group { margin-top: clamp(18px, 3vmin, 30px); }
+.group-title { margin: 0 4px 8px; font-size: 1.4rem; font-weight: 700; }
 .cards {
   list-style: none;
   margin: 0;
   padding: 4px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: clamp(12px, 2.2vmin, 22px);
 }
 .card {

@@ -32,6 +32,12 @@ sauce, cheese, frosting, sprinkles and toppings. There is no wrong answer in fre
 - Bake: when a pizza is finished it slides into the oven, glows, counts 3-2-1, dings and
   comes out baked (Teacher setup can turn it off; `&bake=0`). Oven picture: `images/pizza/oven.png`,
   1000 x 1000, with the opening where the pizza goes set in `js/config.js` (`oven.opening`).
+- Comes alive (testing, link `?base=gingerbread&alive=1`, on the testing page): after All done the
+  gingerbread person blinks, stretches, hops off the tray, runs off the screen over all the buttons,
+  peeks back in from the side and the bottom, then runs home. Tap or press a switch while it is away
+  to catch it; Escape stops it. "Run, run!" on the finish message plays it again. The cookie picture
+  is cut into moving parts set in `js/config.js` (`alive`). Off when Movement effects are off.
+  Printing is unchanged (the cookie standing still).
 - Undo takes off the last thing (or puts a moved topping back). All done describes what is on it ("3 mushrooms and 2 olives").
 - Follow a recipe (Teacher setup): a recipe card asks for things like "3 mushrooms", with
   dots that fill in as you count. Things not on the recipe, or more than it needs, kindly

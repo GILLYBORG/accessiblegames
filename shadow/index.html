@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shadow Puppets</title>
+<meta name="description" content="Make a hand shadow puppet in front of the camera. When the shape is right, the shadow comes to life: the bird flies away, the dog walks off.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
+<!-- When you change css or js files, change the ?v= number below so iPads load the new version. -->
+<link rel="stylesheet" href="css/style.css?v=20261216b">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#16100b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shadow Puppets">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<link rel="icon" href="images/icon-192.png" type="image/png">
+<script src="../shared/steady-touch.js?v=20261217a" data-lock></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Shadow Puppets</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="wall-col">
+    <div class="prompt" id="prompt">
+      <img class="prompt-pic" id="prompt-pic" alt="" hidden>
+      <div class="prompt-words">
+        <p class="prompt-title" id="prompt-title">Make a bunny</p>
+        <p class="prompt-tip" id="prompt-tip"></p>
+      </div>
+      <div class="meter" id="meter" role="progressbar" aria-label="How close" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+        <div class="meter-fill" id="meter-fill"></div>
+        <span class="meter-text" id="meter-text"></span>
+      </div>
+    </div>
+    <div class="wall-wrap" id="wall-wrap">
+      <!-- The camera picture goes only to the hand finder in this browser. It is never shown big, recorded, saved or sent. -->
+      <video id="cam" playsinline muted aria-hidden="true"></video>
+      <canvas id="wall" role="img" aria-label="The shadow wall" aria-describedby="prompt-tip"></canvas>
+      <button type="button" class="btn btn-start" id="btn-start-cam">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7.5h3.5L8 5.5h8l1.5 2H21v11H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <span>Turn on the camera</span>
+      </button>
+      <p class="cam-status" id="cam-status" aria-live="polite"></p>
+    </div>
+    </div>
+    <p class="scan-hint" id="scan-hint" hidden>Switch scanning is on. Press your switch, Space, or tap the wall to choose the lit button.</p>
+
+    <div class="controls" id="controls">
+      <div class="puppets" id="puppets" role="group" aria-label="Choose a puppet">
+        <!-- Built by js/shadow.js from js/puppets.js -->
+      </div>
+      <div class="big-row">
+        <button type="button" class="btn btn-big btn-life" id="btn-life" aria-describedby="life-desc">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.5l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="currentColor"/></svg>
+          <span>Bring it to life</span>
+        </button>
+        <span hidden id="life-desc">The puppet's shadow comes to life without the camera. A switch press, Space or Enter does the same.</span>
+        <button type="button" class="btn btn-big btn-cam" id="btn-cam" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7.5h3.5L8 5.5h8l1.5 2H21v11H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span id="cam-label">Camera on</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="set-play-title">
+        <h3 id="set-play-title">Making the shape</h3>
+        <div class="field">
+          <label for="set-level">How close the shape must be</label>
+          <select id="set-level" aria-describedby="level-desc">
+            <option value="easy">Easy (nearly right is fine)</option>
+            <option value="medium">Just right</option>
+            <option value="tricky">Tricky (very close)</option>
+          </select>
+        </div>
+        <p class="help" id="level-desc">Link for one visit: ?level=easy</p>
+        <div class="field">
+          <label for="set-hold">Hold the shape for</label>
+          <select id="set-hold">
+            <option value="0.4">A moment (less than half a second)</option>
+            <option value="1">1 second</option>
+            <option value="2">2 seconds</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-after">After the puppet comes to life</label>
+          <select id="set-after">
+            <option value="same">Make the same puppet again</option>
+            <option value="next">Go on to the next puppet</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-ghost">
+          <input type="checkbox" id="set-ghost">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show the guide hand (the dotted outline to match)</span>
+        </label>
+        <div class="field">
+          <label for="set-wall">The wall</label>
+          <select id="set-wall">
+            <option value="white">White</option>
+            <option value="lamp">Lamp light (warm)</option>
+            <option value="contrast">High contrast (white wall, black shadow)</option>
+            <option value="night">Night (dark wall, glowing shadow)</option>
+          </select>
+        </div>
+      </section>
+
+      <section aria-labelledby="set-fun-title">
+        <h3 id="set-fun-title">Fun extras</h3>
+        <label class="toggle" for="set-theatre">
+          <input type="checkbox" id="set-theatre">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Paper theatre: paper wall, red curtain, and a spotlight that follows the hands</span>
+        </label>
+        <label class="toggle" for="set-ink">
+          <input type="checkbox" id="set-ink">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Ink shadows: soft blue watercolour, like a picture book</span>
+        </label>
+        <label class="toggle" for="set-confetti">
+          <input type="checkbox" id="set-confetti">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Confetti and a happy pop when a shape comes to life</span>
+        </label>
+        <label class="toggle" for="set-worlds">
+          <input type="checkbox" id="set-worlds">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Little worlds: doodled grass, flowers, a pond, trees or clouds appear</span>
+        </label>
+        <label class="toggle" for="set-parade">
+          <input type="checkbox" id="set-parade">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Animal parade: every shadow that comes to life waits along the bottom (up to 8)</span>
+        </label>
+        <label class="toggle" for="set-surprises">
+          <input type="checkbox" id="set-surprises">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Surprises: now and then a shape does something unexpected (a dragon!)</span>
+        </label>
+      </section>
+
+      <section aria-labelledby="set-sound-title">
+        <h3 id="set-sound-title">Sound</h3>
+        <label class="toggle" for="set-sounds">
+          <input type="checkbox" id="set-sounds">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Animal voices: barks, quacks, tweets, hisses and boings</span>
+        </label>
+        <label class="toggle" for="set-talk">
+          <input type="checkbox" id="set-talk">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Talk: say the animal's name out loud, and the tips</span>
+        </label>
+        <label class="toggle" for="set-hum">
+          <input type="checkbox" id="set-hum" aria-describedby="hum-desc">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Getting-close sound</span>
+        </label>
+        <p class="help" id="hum-desc">A soft hum that goes higher as the hand gets closer to the shape. Helps when the wall is hard to see.</p>
+      </section>
+
+      <section aria-labelledby="set-switch-title">
+        <h3 id="set-switch-title">Switch</h3>
+        <div class="field">
+          <label for="set-press">A switch press (or Space)</label>
+          <select id="set-press" aria-describedby="press-desc">
+            <option value="life">Brings the puppet to life</option>
+            <option value="scan">Picks the lit button (switch scanning)</option>
+          </select>
+        </div>
+        <p class="help" id="press-desc">With switch scanning, the puppets and buttons light up one at a time. Link for one visit: ?scan=1</p>
+        <div class="field">
+          <label for="set-scan-speed">Scanning speed</label>
+          <select id="set-scan-speed">
+            <option value="1">Fast (1 second)</option>
+            <option value="1.5">1.5 seconds</option>
+            <option value="2">Medium (2 seconds)</option>
+            <option value="3">Slow (3 seconds)</option>
+            <option value="4">Very slow (4 seconds)</option>
+          </select>
+        </div>
+      </section>
+
+      <section aria-labelledby="set-cam-title">
+        <h3 id="set-cam-title">Camera</h3>
+        <div class="field">
+          <label for="set-camera">Camera</label>
+          <select id="set-camera"></select>
+        </div>
+        <div class="field">
+          <label for="set-turn">Which way up is the camera?</label>
+          <select id="set-turn">
+            <option value="auto">Find out by itself (looks for a face)</option>
+            <option value="0">The right way up</option>
+            <option value="180">Upside down (turn the picture over)</option>
+          </select>
+        </div>
+        <label class="toggle" for="set-peek">
+          <input type="checkbox" id="set-peek">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Show a small camera picture in the corner</span>
+        </label>
+        <p class="help">The camera picture is looked at inside this browser to find the hands. It is never recorded, saved or sent anywhere, and the camera turns off when you leave the page.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add the page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../draw-tune/js/hands.js?v=20261215a"></script>
+<script src="js/puppets.js?v=20261216b"></script>
+<script src="js/shadow.js?v=20261216b"></script>
+</body>
+</html>

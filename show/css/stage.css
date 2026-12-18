@@ -1,0 +1,18 @@
+/* The stage: what the audience sees. Used full size in the projector window
+   and small in the presenter's preview, so sizes use container units. */
+.stage { position: relative; overflow: hidden; background: #000; color: #fff; container-type: size; }
+.stage > div { position: absolute; inset: 0; }
+.st-gap { display: flex; align-items: center; justify-content: center; background: #000; }
+.st-media { opacity: 1; background: transparent; }
+.st-media.has-picture { background: #000; }
+.st-media video, .st-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.st-media audio { display: none; }
+.st-words, .st-title {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 6cqh 8cqw; white-space: pre-line; overflow-wrap: anywhere;
+  font: 800 clamp(12px, 7cqw, 160px)/1.15 Nunito, "Atkinson Hyperlegible", system-ui, sans-serif; letter-spacing: .01em;
+}
+.st-title { background: #000; }
+.st-words.small, .st-title.small { font-size: clamp(10px, 5cqw, 120px); }
+.st-black { background: #000; opacity: 0; pointer-events: none; transition: opacity .35s linear; }
+.st-black.on { opacity: 1; }

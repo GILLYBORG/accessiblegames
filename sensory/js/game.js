@@ -4303,6 +4303,8 @@
         if (!c) return card + '<g transform="translate(' + (x + 12.5) + ' ' + (y + 18) + ')"><circle cx="-6" cy="-8" r="3.2" fill="#fff" stroke="#7c8ea3"/><circle cx="6" cy="-8" r="3.2" fill="#fff" stroke="#7c8ea3"/><ellipse cy="-1" rx="9" ry="8" fill="#fff" stroke="#7c8ea3"/><circle cx="-3" cy="-3" r="1.2" fill="#1b2330"/><circle cx="3" cy="-3" r="1.2" fill="#1b2330"/><ellipse cy="1" rx="2" ry="1.4" fill="#1b2330"/><ellipse cy="10" rx="10" ry="6" fill="#fff" stroke="#7c8ea3"/></g>';
         return card + '<circle cx="' + (x + 12.5) + '" cy="' + (y + 18) + '" r="10" fill="' + c + '"' + (c === "#ffffff" ? ' stroke="#9a9a9a"' : '') + '/>';
       }).join("") + '</svg>',
+    snowball: '<img src="../home/thumbs/snowball.jpg" alt="" style="width:100%;height:100%;aspect-ratio:16/9;object-fit:cover;display:block">',
+    drawtune: '<img src="../home/thumbs/draw-tune.jpg" alt="" style="width:100%;height:100%;object-fit:cover;display:block">',
     walk: '<img src="../home/thumbs/snow-walk.jpg" alt="" style="width:100%;height:100%;aspect-ratio:16/9;object-fit:cover;display:block">',
     peek: '<img src="../home/thumbs/peek-and-find.jpg" alt="" style="width:100%;height:100%;object-fit:cover;display:block">',
     fireworks: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><filter id="a6" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.2"/></filter></defs><rect width="160" height="90" fill="#070a22"/><g filter="url(#a6)" stroke-linecap="round" stroke-width="2.5">' +
@@ -4323,10 +4325,22 @@
       '<circle r="6" fill="#ffd65c"/></g><circle cx="30" cy="30" r="2" fill="#fff59e" opacity=".8"/><circle cx="140" cy="62" r="1.6" fill="#fff59e" opacity=".7"/></svg>'
   };
   function buildMenu() {
-    var list = $("cards");
+    // Cards are grouped under headings by each activity's "group" (config.js).
+    // Switch scanning still steps through every .card in order, across the headings.
+    var holder = $("cards"), lists = {};
+    function listFor(name) {
+      name = name || "More";
+      if (lists[name]) return lists[name];
+      var sec = document.createElement("section"); sec.className = "card-group";
+      var h = document.createElement("h3"); h.className = "group-title"; h.textContent = name;
+      var ul = document.createElement("ul"); ul.className = "cards";
+      sec.appendChild(h); sec.appendChild(ul); holder.appendChild(sec);
+      return (lists[name] = ul);
+    }
     cfg.activities.forEach(function (a) {
       if (!MAKERS[a.id] && !a.href) return;
       if (a.testing) return; // still being tested: reached by its link (see the testing page), not shown on the menu
+      var list = listFor(a.group);
       var li = document.createElement("li");
       var b = document.createElement("button");
       b.type = "button";
@@ -4673,6 +4687,19 @@
   /* ---------- Start ---------- */
   $("title").textContent = cfg.title;
   buildMenu();
+  // Balanced rows: tiles keep one size that follows the screen, a lone tile never
+  // stretches, and a group fills its rows evenly (4 tiles in 3 columns become 2 + 2,
+  // not 3 + 1) by starting each new row at the first column.
+  function balanceMenu() {
+    document.querySelectorAll("#cards .cards").forEach(function (ul) {
+      var items = ul.children, n = items.length;
+      var cols = getComputedStyle(ul).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+      var per = n > cols ? Math.ceil(n / Math.ceil(n / cols)) : n;
+      for (var i = 0; i < n; i++) items[i].style.gridColumnStart = (i > 0 && i % per === 0) ? "1" : "";
+    });
+  }
+  balanceMenu();
+  window.addEventListener("resize", balanceMenu);
   bindSettings();
   $("btn-menu").addEventListener("click", function () { showMenu(true); });
   $("btn-save-art").addEventListener("click", function () { if (current && current.save) current.save(); });

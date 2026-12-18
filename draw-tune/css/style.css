@@ -118,7 +118,14 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 
 
 /* ---------- The drawing ---------- */
-.stage { flex-direction: column; gap: 10px; }
+/* The buttons go in a slim row across the top (they can be hidden); the drawing gets the rest. */
+.stage {
+  display: grid; gap: 8px;
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "controls" "draw" "hint";
+}
+.stage > .canvas-wrap { grid-area: draw; }
+.stage > .scan-hint { grid-area: hint; }
 .canvas-wrap {
   position: relative; flex: 1 1 auto; min-height: 0; min-width: 0;
   border-radius: 18px; overflow: hidden; background: #050814;
@@ -144,14 +151,21 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 }
 .cam-status:empty { display: none; }
 
-/* ---------- Big buttons and instruments ---------- */
+/* ---------- Buttons and instruments (a row across the top) ---------- */
 .controls {
-  flex: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 10px;
-  padding: 4px; border-radius: 22px; border: 4px solid transparent;
+  grid-area: controls; display: flex; align-items: flex-start; gap: 6px;
+  padding: 6px; border-radius: 16px; border: 4px solid transparent; /* room for the switch scanning glow */
 }
-.btn-big { min-height: 64px; padding: 0 20px; font-size: 1.2rem; border-radius: 18px; }
-.btn-big svg { width: 30px; height: 30px; }
-.btn-play { background: #3ec97a; border-color: #3ec97a; color: #000; min-width: 140px; }
+.controls-list { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.controls.collapsed .controls-list { display: none; }
+.btn-menu { flex: none; min-height: 42px; padding: 0 10px; gap: 6px; font-size: 0.85rem; border-width: 2px; border-radius: 12px; }
+.btn-menu svg { width: 20px; height: 20px; }
+.btn-menu .ic-down, .controls.collapsed .btn-menu .ic-up { display: none; }
+.controls.collapsed .btn-menu .ic-down { display: inline; }
+.is-fullscreen .controls.collapsed .btn-menu { background: rgba(14, 19, 36, 0.7); }
+.btn-big { min-height: 42px; padding: 0 12px; gap: 6px; font-size: 0.9rem; border-radius: 12px; border-width: 2px; line-height: 1.1; }
+.btn-big svg { width: 20px; height: 20px; }
+.btn-play { background: #3ec97a; border-color: #3ec97a; color: #000; }
 .btn-play .ic-stop, .btn-play.is-playing .ic-play { display: none; }
 .btn-play.is-playing .ic-stop { display: inline; }
 .btn-play.is-playing { background: #ff5d8f; border-color: #ff5d8f; }
@@ -161,16 +175,16 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .canvas-wrap.erasing canvas { cursor: cell; }
 .btn[aria-pressed="true"].btn-cam { background: var(--focus); border-color: var(--focus); color: #000; }
 
-.instruments { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.instruments { display: flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; }
 .inst {
-  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  min-width: 78px; min-height: 64px; padding: 4px 8px;
-  border: 3px solid var(--edge); border-radius: 16px; background: var(--surface); color: var(--fg);
-  font: 700 0.95rem/1.1 var(--font); cursor: pointer; touch-action: manipulation;
+  display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 5px;
+  min-height: 42px; padding: 0 10px 0 6px;
+  border: 2px solid var(--edge); border-radius: 21px; background: var(--surface); color: var(--fg);
+  font: 700 0.85rem/1.1 var(--font); cursor: pointer; touch-action: manipulation;
 }
-.inst .dot { width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #0b1020; display: grid; place-items: center; }
+.inst .dot { width: 26px; height: 26px; border-radius: 50%; background: var(--c); color: #0b1020; display: grid; place-items: center; }
 .inst .dot svg { width: 62%; height: 62%; }
-.inst[aria-pressed="true"] { border-color: var(--c); background: #000; box-shadow: 0 0 0 3px var(--c), 0 0 18px 2px var(--c); }
+.inst[aria-pressed="true"] { border-color: var(--c); background: #000; box-shadow: 0 0 0 3px var(--c), 0 0 12px 1px var(--c); }
 .inst[aria-pressed="true"] .nm { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 3px; }
 
 /* ---------- Switch scanning ---------- */
@@ -179,27 +193,24 @@ h1 { margin: 0; font: 800 clamp(1.4rem, 3vmin + 0.6rem, 2.1rem)/1.1 var(--round)
 .scanning .canvas-wrap canvas { cursor: default; }
 
 /* Full screen: the toolbar goes; the drawing gets the room. */
-.is-fullscreen .stage { padding: calc(64px + env(safe-area-inset-top, 0px)) 10px 10px; }
+.is-fullscreen .stage { padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 10px; }
+.is-fullscreen .controls { padding-right: 230px; }
+@media (max-width: 700px) { .is-fullscreen .controls { padding-right: 70px; } }
 
-/* Phones */
+/* Narrow screens (a phone): the button words go, the icons stay (each button keeps its name for
+   screen readers and switch users). */
 @media (max-width: 700px) {
-  .btn-big { min-height: 56px; padding: 0 12px; font-size: 1rem; }
-  .btn-big svg { width: 24px; height: 24px; }
-  .btn-play { min-width: 0; }
-  .inst { min-width: 60px; min-height: 54px; font-size: 0.8rem; }
-  .inst .dot { width: 24px; height: 24px; }
+  .controls-list .btn-big span, .inst .nm, .btn-menu span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .controls-list .btn-big, .btn-menu { min-width: 44px; padding: 0 10px; }
+  .inst { padding: 0 8px; }
+  .instruments { margin-left: 0; }
   .actions .btn span { display: none; }
   .actions .btn#btn-home span { display: inline; }
 }
-/* Short screens (a phone on its side): the buttons go down the right-hand side. */
-@media (max-height: 520px) and (min-width: 600px) {
-  .stage { flex-direction: row; }
-  .controls { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 8px; width: 300px; }
-  .controls .btn-big { min-height: 48px; padding: 0 8px; font-size: 0.9rem; gap: 6px; }
-  .controls .btn-big svg { width: 22px; height: 22px; }
-  .instruments { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-  .inst { min-width: 0; min-height: 50px; font-size: 0.75rem; }
-  .inst .dot { width: 22px; height: 22px; }
+/* Very short screens (a phone on its side): words go too, to keep the drawing big. */
+@media (max-height: 520px) {
+  .controls-list .btn-big span, .inst .nm, .btn-menu span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .btn-big, .inst, .btn-menu { min-height: 38px; }
 }
 @media (prefers-reduced-motion: reduce) { .toggle-track::after { transition: none; } }
 @media (forced-colors: active) { .inst[aria-pressed="true"] { outline: 4px solid Highlight; } }

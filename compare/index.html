@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Which Is Bigger?</title>
+<meta name="description" content="Bigger or smaller? Look at the answer, it gets covered, pick it yourself, then check and fix. For touch, keyboard, switch and face switch users.">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Which Is Bigger?">
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="css/style.css?v=20261215f">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="bar-text">
+      <h1>Which Is Bigger?</h1>
+      <p class="status" id="status" aria-hidden="true"></p>
+    </div>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-restart" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Start over</span>
+      </button>
+      <button type="button" class="btn" id="btn-pause" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
+        <span>Pause</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- Start screen -->
+    <section class="start" id="start">
+      <div class="start-cards" id="start-cards" aria-hidden="true"></div>
+      <p class="start-lead" id="start-lead">Look. Cover. Pick. Check.</p>
+      <button type="button" class="btn btn-go" id="btn-start">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        <span>Start</span>
+      </button>
+      <p class="start-about" id="start-about"></p>
+    </section>
+
+    <!-- Game -->
+    <section class="game" id="game" hidden>
+      <div class="prompt" id="prompt">
+        <span class="step-pill" id="step-pill"></span>
+        <span class="phase" id="phase" aria-hidden="true"></span>
+        <span class="prompt-text" id="prompt-text"></span>
+      </div>
+      <div class="cards-area" id="cards-area">
+        <div class="cards" id="cards" role="group" aria-label="Choices"></div>
+      </div>
+      <div class="under">
+        <button type="button" class="btn btn-unsure" id="btn-unsure">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.9V14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.5" fill="currentColor"/></svg>
+          <span>I'm not sure</span>
+        </button>
+        <div class="progress" id="progress" aria-hidden="true"></div>
+      </div>
+      <p class="scan-hint" id="scan-hint" hidden></p>
+    </section>
+
+    <!-- Summary -->
+    <section class="summary" id="summary" hidden tabindex="-1" aria-labelledby="sum-title">
+      <h2 id="sum-title">Great work!</h2>
+      <p class="sum-big" id="sum-big"></p>
+      <div class="sum-cols">
+        <div class="sum-box">
+          <h3>Pairs we fixed</h3>
+          <ul class="fixed-list" id="fixed-list"></ul>
+        </div>
+        <div class="sum-box">
+          <h3>Right the first time, each session</h3>
+          <div class="chart" id="chart"></div>
+          <p class="sum-note">Saved on this device only (scores, no names). Take a screenshot for your data.</p>
+        </div>
+      </div>
+      <p class="sum-note credit" id="sum-credit"></p>
+      <div class="sum-actions">
+        <button type="button" class="btn btn-go" id="btn-again">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Play again</span>
+        </button>
+        <button type="button" class="btn" id="btn-practise" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Practise the pairs we fixed</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="paused" id="paused" hidden>
+      <div class="paused-box">
+        <p>Paused</p>
+        <button type="button" class="btn btn-go" id="btn-resume">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+          <span>Go on</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher settings</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <h3>What to compare</h3>
+      <div class="field">
+        <label for="set-kind">Cards show</label>
+        <select id="set-kind">
+          <option value="ladder">Climb the ladder (objects, dots, dots and numbers, numbers)</option>
+          <option value="objects">Objects (big and small)</option>
+          <option value="dots">Groups of dots</option>
+          <option value="dotsnum">Dots with numbers</option>
+          <option value="numbers">Numbers only</option>
+          <option value="dice">Dice</option>
+          <option value="tally">Tally marks</option>
+          <option value="tenframe">Ten frames (which has more?)</option>
+          <option value="mix">A mix of everything</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-pictures">Pictures for objects</label>
+        <select id="set-pictures" aria-describedby="pic-help">
+          <option value="sg">Our pictures</option>
+          <option value="mulberry">Mulberry picture symbols (always work)</option>
+          <option value="arasaac">ARASAAC picture symbols (needs internet)</option>
+        </select>
+      </div>
+      <p class="help" id="pic-help">Picture symbols look like the ones on communication boards. Free, open sets; never Boardmaker or PCS.</p>
+      <p class="help" id="pic-note" aria-live="polite"></p>
+      <p class="help credit" id="pic-credit"></p>
+      <div class="field" data-for="ladder">
+        <label for="set-start">Ladder starts at</label>
+        <select id="set-start">
+          <option value="1">Step 1: Objects</option>
+          <option value="2">Step 2: Groups of dots</option>
+          <option value="3">Step 3: Dots with numbers</option>
+          <option value="4">Step 4: Numbers only</option>
+        </select>
+      </div>
+      <div class="field" data-for="ladder">
+        <label for="set-up">Move up a step after</label>
+        <select id="set-up">
+          <option value="3">3 right the first time in a row</option>
+          <option value="5">5 right the first time in a row</option>
+          <option value="8">8 right the first time in a row</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-ask">Ask for</label>
+        <select id="set-ask">
+          <option value="bigger">The bigger one</option>
+          <option value="smaller">The smaller one</option>
+          <option value="both">Both (mixed up)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-max">Numbers from 1 to</label>
+        <select id="set-max">
+          <option value="5">5</option>
+          <option value="10">10</option>
+          <option value="20">20</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-gap">How far apart</label>
+        <select id="set-gap">
+          <option value="far">Far apart (easier)</option>
+          <option value="any">Any</option>
+          <option value="close">Close together (harder)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-choices">Choices</label>
+        <select id="set-choices">
+          <option value="2">2 cards</option>
+          <option value="3">3 cards</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-words">Words</label>
+        <select id="set-words" aria-describedby="words-help">
+          <option value="bigger">Bigger or smaller</option>
+          <option value="moreless">More or less</option>
+          <option value="more">More or fewer</option>
+          <option value="most">Most or least</option>
+        </select>
+      </div>
+      <p class="help" id="words-help">Objects always use bigger or smaller. With 3 cards, bigger becomes biggest and more becomes most.</p>
+
+      <h3>Session</h3>
+      <div class="field">
+        <label for="set-pairs">Session length</label>
+        <select id="set-pairs">
+          <option value="5">5 pairs</option>
+          <option value="10">10 pairs</option>
+          <option value="15">15 pairs</option>
+          <option value="20">20 pairs</option>
+          <option value="0">1 minute (fluency)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-look">Look at the answer for</label>
+        <select id="set-look">
+          <option value="2">2 seconds</option>
+          <option value="3">3 seconds</option>
+          <option value="5">5 seconds</option>
+          <option value="8">8 seconds</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-cover">Covered for</label>
+        <select id="set-cover">
+          <option value="0">No wait</option>
+          <option value="1">1 second</option>
+          <option value="2">2 seconds</option>
+          <option value="4">4 seconds</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-swap">
+        <input type="checkbox" id="set-swap" aria-describedby="swap-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Mix up the places while covered</span>
+      </label>
+      <p class="help" id="swap-desc">On: the cards may change places, so the student compares again instead of remembering the spot.</p>
+
+      <h3>Sound and look</h3>
+      <label class="toggle" for="set-voice">
+        <input type="checkbox" id="set-voice">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Voice</span>
+      </label>
+      <label class="toggle" for="set-sounds">
+        <input type="checkbox" id="set-sounds">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Sounds</span>
+      </label>
+      <div class="field">
+        <label for="set-volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" step="10">
+      </div>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+      <label class="toggle" for="set-calm">
+        <input type="checkbox" id="set-calm">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Calm motion (no flips or bounces)</span>
+      </label>
+
+      <h3>Touch</h3>
+      <div class="field">
+        <label for="set-hold">Hold to choose</label>
+        <select id="set-hold" aria-describedby="hold-desc">
+          <option value="0">Off (pick when the finger lifts)</option>
+          <option value="0.3">Hold 0.3 seconds</option>
+          <option value="0.5">Hold 0.5 seconds</option>
+          <option value="1">Hold 1 second</option>
+          <option value="1.5">Hold 1.5 seconds</option>
+        </select>
+      </div>
+      <p class="help" id="hold-desc">Always on: extra fingers and the side of the hand are ignored, there is no right-click or zoom, and a card is picked when the finger lifts. Hold to choose: a ring fills and the card is picked when it is full, so a quick brush does nothing. For cards and I'm not sure.</p>
+
+      <h3>Switch access</h3>
+      <label class="toggle" for="set-scanning">
+        <input type="checkbox" id="set-scanning" aria-describedby="scan-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Switch scanning</span>
+      </label>
+      <p class="help" id="scan-desc">The light moves across the cards and I'm not sure. Press a switch, Space or Enter to pick the lit one. Tapping a card picks it.</p>
+      <div class="field">
+        <label for="set-scan-speed">Scanning speed</label>
+        <select id="set-scan-speed">
+          <option value="1">1 second per step</option>
+          <option value="1.5">1.5 seconds per step</option>
+          <option value="2">2 seconds per step</option>
+          <option value="3">3 seconds per step</option>
+          <option value="4">4 seconds per step</option>
+          <option value="6">6 seconds per step</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-say">
+        <input type="checkbox" id="set-say">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Say each number as the light moves</span>
+      </label>
+
+      <h3>This session</h3>
+      <p class="help">Changes to what the game asks start it over when you press Done.</p>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-new">Start over now</button>
+        <button type="button" class="btn" id="btn-link">Copy a link with these settings</button>
+      </div>
+      <p class="help" id="link-status" aria-live="polite"></p>
+      <div class="row">
+        <button type="button" class="btn" id="btn-clear-history">Clear the session chart</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="../shared/steady-touch.js?v=20261217a"></script>
+<script src="js/game.js?v=20261215j"></script>
+</body>
+</html>

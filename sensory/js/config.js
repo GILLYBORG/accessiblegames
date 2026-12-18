@@ -15,6 +15,9 @@ window.SENSORY_CONFIG = {
 
   // The activities, in the order they appear on the menu. Change the names
   // and hints freely; keep the "id" words as they are.
+  // "group" is the heading the card sits under on the menu. Cards with the same
+  // group are shown together, and groups appear in the order they are first used.
+  // Rename a group by changing its words on every card in it.
   activities: [
     /* Peek and Find is hidden for now (its page still works at peek-and-find/).
        To show it on the menu again, delete this line and the "end hidden" line below.
@@ -26,8 +29,32 @@ window.SENSORY_CONFIG = {
     },
     end hidden */
     // Peek and Find Colours moved to the home page Math section (peek-colours/).
+    // ---------- Hold to make it go ----------
+    {
+      id: "snow",
+      group: "Hold to make it go",
+      name: "Snow Globe",
+      hint: "You are inside a snow globe. Hold down for more and more snow!",
+      label: "Snow globe. You are inside the snow globe. Tap or press a switch to shake the globe. Hold it down and the snow gets heavier and heavier; let go and it calms down. Every few shakes the sky changes or an animal comes to visit. Drag to stir the snow."
+    },
+    {
+      id: "walk",
+      group: "Hold to make it go",
+      name: "A Walk in the Snow",
+      hint: "Hold the screen, mouse or space bar to walk. Crunch, crunch, crunch.",
+      href: "../snow-walk/?from=sensory" // opens its own page; its main button comes back here
+    },
+    {
+      id: "snowball",
+      group: "Hold to make it go",
+      name: "Snowball Throw",
+      hint: "Hold the screen, mouse or space bar to pack a snowball and throw it.",
+      href: "../snowball/?from=sensory" // opens its own page; its main button comes back here
+    },
+    // ---------- Every press does something ----------
     {
       id: "fish",
+      group: "Every press does something",
       name: "Fish Tank",
       hint: "Touch the water and a new fish swims in.",
       label: "Fish tank. Each touch or switch press brings a new fish that swims around for a while and then swims away. The other fish wiggle and swim over to look.",
@@ -39,38 +66,38 @@ window.SENSORY_CONFIG = {
     },
     {
       id: "fireworks",
+      group: "Every press does something",
       name: "Fireworks",
       hint: "Touch the sky to send up fireworks.",
       label: "Fireworks. Touch the sky to send a firework there. A switch press sends one up. The fireworks glow softly and never flash."
     },
     {
-      id: "snow",
-      name: "Snow Globe",
-      hint: "You are inside a snow globe. Hold down for more and more snow!",
-      label: "Snow globe. You are inside the snow globe. Tap or press a switch to shake the globe. Hold it down and the snow gets heavier and heavier; let go and it calms down. Every few shakes the sky changes or an animal comes to visit. Drag to stir the snow."
-    },
-    {
-      id: "walk",
-      name: "A Walk in the Snow",
-      hint: "Hold the screen, mouse or space bar to walk. Crunch, crunch, crunch.",
-      href: "../snow-walk/?from=sensory" // opens its own page; its main button comes back here
+      id: "lamp",
+      group: "Every press does something",
+      name: "Colour Lamp",
+      hint: "Touch to make glowing blobs rise and mix.",
+      label: "Colour lamp. Touch to make a glowing blob that rises and mixes with the others. A switch press slowly changes the colour of the lamp."
     },
     {
       id: "bongo",
+      group: "Every press does something",
       name: "Bongo Drums",
       hint: "Play the bongos! Pick the game in Settings.",
       label: "Bongo drums. Tap a drum or press a switch to play it."
       // The game (Bongo Jam, Play-along band, Drumroll, Dancing animals or
       // Echo game) is picked in Settings, or with a link: ?activity=bongo&bongo=echo
     },
+    // ---------- Move and explore ----------
     {
       id: "trails",
+      group: "Move and explore",
       name: "Light Painting",
       hint: "Move to paint with glowing light.",
       label: "Light painting. Touch and move to paint with glowing light. A switch press sends a ribbon of light across the screen."
     },
     {
       id: "bubbles",
+      group: "Move and explore",
       name: "Bubble Float",
       hint: "Make bubbles and pop them.",
       label: "Bubble float. Tap to blow bubbles. Tap or look at a bubble to pop it. A switch press blows more bubbles.",
@@ -81,13 +108,8 @@ window.SENSORY_CONFIG = {
       ownPictures: "Your pictures float inside the bubbles. Square pictures with a see-through background look best."
     },
     {
-      id: "lamp",
-      name: "Colour Lamp",
-      hint: "Touch to make glowing blobs rise and mix.",
-      label: "Colour lamp. Touch to make a glowing blob that rises and mixes with the others. A switch press slowly changes the colour of the lamp."
-    },
-    {
       id: "bloom",
+      group: "Move and explore",
       name: "Look and Bloom",
       hint: "Flowers open where you tap or look.",
       label: "Look and bloom. Tap, or look and wait, to grow a glowing flower. A switch press grows a flower somewhere new.",
@@ -96,7 +118,15 @@ window.SENSORY_CONFIG = {
       ownPictures: "Your pictures grow as flowers where you tap or look."
     },
     {
+      id: "drawtune",
+      group: "Move and explore",
+      name: "Drawn To Sound",
+      hint: "Draw lines that play as music. Also on the home page.",
+      href: "../draw-tune/?from=sensory" // opens its own page; its main button comes back here
+    },
+    {
       id: "sing",
+      group: "Move and explore",
       name: "Sing and See",
       hint: "Sing, hum, clap or play. The picture listens and answers.",
       label: "Sing and see. The picture listens through the microphone and answers any voice, hum, clap or instrument with light and colour.",

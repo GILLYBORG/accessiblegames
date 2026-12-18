@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Keep the Music Going</title>
+<meta name="claude:search" content="A calm sensory cause-and-effect activity: every press of the screen, a key or a switch keeps a gentle song playing. Stop pressing and the music softly fades. Every few presses a new song with a new beat and a new colour begins.">
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<style>
+  :root { --ink: #ffffff; --soft: rgba(255,255,255,.85); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2d4e;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+
+  /* The picture: two gradient layers. A new song fades the other layer in over its own colours. */
+  .sky { position: fixed; inset: -10%; background-size: 220% 220%; opacity: 0;
+    transition: opacity 4s ease; animation: drift 40s ease-in-out infinite alternate; }
+  .sky.on { opacity: 1; }
+  @keyframes drift { from { background-position: 0% 30%; } to { background-position: 100% 70%; } }
+  /* A soft light in the middle that breathes with the beat while music plays. */
+  #glow { position: fixed; left: 50%; top: 50%; width: 70vmin; height: 70vmin; margin: -35vmin 0 0 -35vmin;
+    border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(.9);
+    background: radial-gradient(circle, rgba(255,255,255,.55) 0%, rgba(255,255,255,.18) 40%, rgba(255,255,255,0) 70%);
+    transition: opacity 1.5s ease, transform .5s ease; }
+  /* Quiet: the screen dims a little, so the student sees that the music has stopped. */
+  #dim { position: fixed; inset: 0; pointer-events: none; background: #2b2d4e; opacity: .25; transition: opacity 1.5s ease; }
+  body.playing #dim { opacity: 0; }
+  body.playing #glow { opacity: .55; }
+
+  /* "Press" reminder, the same look as Switch Video: shown whenever the music is stopped. */
+  #hint { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
+    pointer-events: none; transition: opacity .6s ease, transform .6s ease; }
+  .press-badge { display: inline-flex; align-items: center; gap: 16px; padding: 22px 40px; border-radius: 999px;
+    background: #ffd84d; color: #000; font: 800 clamp(2rem, 7vmin, 4.5rem)/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    box-shadow: 0 0 0 6px #000, 0 10px 40px rgba(0,0,0,.35); }
+  .press-badge svg { width: 1.1em; height: 1.1em; }
+  #hint small { display: block; margin-top: 22px; font-size: clamp(16px, 2.4vw, 22px); font-weight: 600; color: var(--ink);
+    text-shadow: 0 2px 12px rgba(20,20,50,.45); transition: opacity .6s ease; }
+  #hint small.gone { display: none; }
+  body.playing #hint, body.no-badge #hint { opacity: 0; transform: translateY(-50%) scale(.9); }
+  /* Time left: a bar along the bottom that empties while the music plays. */
+  #time-left { position: fixed; left: 0; right: 0; bottom: 0; height: 14px; background: rgba(0,0,0,.35);
+    opacity: 0; transition: opacity .3s; pointer-events: none; }
+  body.playing #time-left { opacity: 1; }
+  body.no-bar #time-left { display: none; }
+  #time-fill { display: block; height: 100%; background: #ffd84d; transform-origin: left center; transition: transform 100ms linear; }
+  #panel .row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  #panel .row label { margin: 0; }
+
+  #home { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 14px; z-index: 6;
+    display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px; border-radius: 999px;
+    background: rgba(20,20,50,.28); color: var(--ink); text-decoration: none; font-size: 17px; }
+  #home svg { width: 20px; height: 20px; }
+  .round { position: fixed; top: max(14px, env(safe-area-inset-top)); z-index: 6; width: 44px; height: 44px;
+    border-radius: 50%; border: 0; padding: 0; background: rgba(20,20,50,.28); color: var(--ink); cursor: pointer;
+    display: grid; place-items: center; font-size: 22px; }
+  .round svg { width: 22px; height: 22px; }
+  #gear { right: 14px; }
+  #fs { right: 68px; }
+  #exitfs { right: 14px; display: none; background: transparent; filter: drop-shadow(0 1px 4px rgba(0,0,0,.5)); }
+  body.is-fullscreen #home, body.is-fullscreen #gear, body.is-fullscreen #fs, body.is-fullscreen #panel { display: none !important; }
+  body.is-fullscreen #exitfs { display: grid; }
+  #home:focus-visible, .round:focus-visible { outline: 3px solid #ffd84d; outline-offset: 2px; }
+
+  #panel { position: fixed; top: calc(max(14px, env(safe-area-inset-top)) + 54px); right: 14px; z-index: 6;
+    width: 270px; max-height: calc(100vh - 100px); overflow: auto; padding: 14px 16px; border-radius: 14px;
+    background: rgba(20,20,50,.82); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    font-size: 15px; display: none; }
+  #panel.open { display: block; }
+  #panel label { display: block; margin: 12px 0 4px; color: var(--soft); }
+  #panel label:first-child { margin-top: 0; }
+  #panel select, #panel input[type=range] { width: 100%; font: inherit; }
+  #panel select { padding: 6px; border-radius: 8px; }
+  #panel .now { margin-top: 14px; color: var(--soft); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sky { animation: none; }
+    #glow { transition: opacity 1.5s ease; transform: none !important; }
+  }
+</style>
+<script src="../shared/steady-touch.js?v=20261217a" data-lock></script>
+</head>
+<body>
+<div class="sky" id="skyA"></div>
+<div class="sky" id="skyB"></div>
+<div id="glow"></div>
+<div id="dim"></div>
+<div id="hint" aria-hidden="true"><span class="press-badge"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>Press</span><small id="hint-more">Keep pressing to keep the music going</small></div>
+<div id="time-left" aria-hidden="true"><span id="time-fill"></span></div>
+<p id="say" class="sr-only" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></p>
+
+<a id="home" href="../"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span></a>
+<button id="fs" class="round" aria-label="Full screen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button id="exitfs" class="round" aria-label="Exit full screen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button id="gear" class="round" aria-label="Settings">⚙︎</button>
+<div id="panel" role="dialog" aria-label="Settings">
+  <label for="keep">Each press plays for</label>
+  <select id="keep">
+    <option value="3">3 seconds</option><option value="5">5 seconds</option>
+    <option value="8">8 seconds</option><option value="12">12 seconds</option>
+  </select>
+  <label for="every">New song every</label>
+  <select id="every">
+    <option value="3">3 presses</option><option value="5">5 presses</option>
+    <option value="8">8 presses</option><option value="12">12 presses</option>
+    <option value="0">Never (stay on one song)</option>
+  </select>
+  <label for="song">Song</label>
+  <select id="song"></select>
+  <div class="row"><input id="badge" type="checkbox"><label for="badge">Show "Press" when the music stops</label></div>
+  <div class="row"><input id="bar" type="checkbox"><label for="bar">Show time left (bar at the bottom)</label></div>
+  <div class="row"><input id="speak" type="checkbox"><label for="speak">Say "Press again" when it stops</label></div>
+  <label for="vol">Volume (on iPad, use its buttons too)</label>
+  <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script>
+/* Keep the Music Going: every press keeps a song playing for a few seconds.
+   No presses: the music fades away softly. Every few presses, the next song begins.
+   All music is written for this page and played by code: no music files.
+
+   Songs: chords = one chord per bar. melody = one string per bar, one token per eighth note:
+   a note (E5, F#4, Bb4), - (hold the last note), . (rest). bass and pad: one pattern for every bar
+   (bass: R root, 5 fifth, O octave; pad: x plays the chord). Drums: one token per sixteenth note, x = hit.
+   beats: beats per bar (3 for a waltz). */
+const SONGS = [
+  { id: 'sunny', name: 'Sunny Walk', bpm: 96, beats: 4, swing: 0, lead: 'bell',
+    colors: ['#ffd6a5', '#ffadc6', '#bdb2ff'],
+    chords: ['C', 'G', 'Am', 'F', 'C', 'G', 'F', 'C'],
+    melody: ['E5 - G5 - C6 - G5 -', 'D5 - B4 - G4 - D5 -', 'C5 - E5 - A5 - G5 E5', 'F5 - E5 - D5 - - -',
+             'E5 - G5 - C6 - D6 -', 'B5 - G5 - D5 - G5 -', 'A5 - G5 - F5 - A5 -', 'G5 - E5 D5 C5 - - -'],
+    bass: 'R . . . 5 . . .', pad: 'x - - - - - - -',
+    kick: 'x.......x.......', clap: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' },
+  { id: 'bouncy', name: 'Bouncy Shuffle', bpm: 104, beats: 4, swing: 0.18, lead: 'marimba',
+    colors: ['#b9fbc0', '#98f5e1', '#a3c4f3'],
+    chords: ['F', 'Bb', 'C', 'F', 'Dm', 'Bb', 'C', 'F'],
+    melody: ['C5 . F5 . A5 . F5 .', 'D5 . F5 . Bb5 - A5 .', 'G5 . E5 . C5 . E5 G5', 'F5 - - . . . . .',
+             'A5 . F5 . D5 . F5 .', 'Bb5 . A5 . F5 . D5 .', 'C5 . E5 . G5 . Bb5 .', 'A5 - F5 - . . . .'],
+    bass: 'R . . R 5 . O .', pad: null,
+    kick: 'x.....x.x.......', snare: '....x.......x...', shaker: 'xxxxxxxxxxxxxxxx' },
+  { id: 'island', name: 'Island Breeze', bpm: 84, beats: 4, swing: 0.1, lead: 'flute',
+    colors: ['#90dbf4', '#8eecf5', '#cfe8a9'],
+    chords: ['G', 'C', 'D', 'G', 'Em', 'C', 'D', 'G'],
+    melody: ['B4 - - - D5 - - -', 'E5 - - - G5 - E5 -', 'F#5 - - - A5 - F#5 -', 'G5 - - - - - - -',
+             'B5 - - - A5 - G5 -', 'E5 - - - G5 - - -', 'A5 - - - F#5 - D5 -', 'G5 - - - - - . .'],
+    bass: 'R . . . . . 5 .', pad: '. x . x . x . x', padSound: 'stab',
+    kick: '........x.......', rim: '....x.......x...', hat: '..x...x...x...x.' },
+  { id: 'boat', name: 'Rocking Boat', bpm: 126, beats: 3, swing: 0, lead: 'musicbox',
+    colors: ['#cfbaf0', '#f1c0e8', '#ffcfd2'],
+    chords: ['D', 'A', 'G', 'D', 'D', 'G', 'A', 'D'],
+    melody: ['F#5 - - - A5 -', 'E5 - - - C#5 -', 'D5 - B4 - G5 -', 'F#5 - - - - -',
+             'A5 - - - D6 -', 'B5 - - - G5 -', 'A5 - G5 - E5 -', 'D5 - - - - -'],
+    bass: 'R - - - 5 -', pad: 'x - - - - -',
+    kick: 'x...........', hat: '....x...x...' },
+  { id: 'starry', name: 'Starry Night', bpm: 76, beats: 4, swing: 0, lead: 'pluck',
+    colors: ['#3d3f8f', '#6b5ba8', '#2f6a8f'],
+    chords: ['Am', 'F', 'C', 'G', 'Am', 'F', 'G', 'Am'],
+    melody: ['A4 C5 E5 - A5 - E5 -', 'F5 - E5 - C5 - - -', 'E5 G5 C6 - G5 - E5 -', 'D5 - - - B4 - - -',
+             'A4 C5 E5 - A5 - C6 -', 'A5 - F5 - C5 - A4 -', 'B4 - D5 - G5 - B4 -', 'A4 - - - - - - -'],
+    bass: 'R - - - - - - -', pad: 'x - - - - - - -',
+    kick: 'x.........x.....', shaker: '..x...x...x...x.' }
+];
+
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+if (params.get('from') === 'sensory') { $('home').href = '../sensory/'; document.querySelector('#home span').textContent = 'Sensory Room'; }
+
+/* ---------------- settings (remembered on this device; a link can set them for one visit) ---------------- */
+const KEY = 'keep-music-settings';
+let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) {}
+const settings = Object.assign({ keep: 5, every: 5, vol: 0.8, badge: true, bar: true, speak: false }, saved);
+const fromLink = {};
+if (params.has('keep')) fromLink.keep = +params.get('keep');
+if (params.has('every')) fromLink.every = +params.get('every');
+Object.assign(settings, fromLink);
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ keep: settings.keep, every: settings.every, vol: settings.vol, badge: settings.badge, bar: settings.bar, speak: settings.speak })); } catch (_) {} }
+
+/* ---------------- notes ---------------- */
+const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function midi(name) { const m = /^([A-G])([#b]?)(-?\d)$/.exec(name); if (!m) return null;
+  return 12 * (+m[3] + 1) + NOTE[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); }
+const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+function chord(name) { const m = /^([A-G][#b]?)(m?)$/.exec(name); const root = midi(m[1] + '3');
+  return { root, notes: [root, root + (m[2] ? 3 : 4), root + 7] }; }
+const toks = s => s.trim().split(/\s+/);
+
+/* ---------------- sound engine (made on the first press, as iPad needs) ---------------- */
+let ctx = null, bus, master, noise;
+function makeEngine() {
+  if (ctx) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  master = ctx.createGain(); master.gain.value = settings.vol;
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+  const soften = ctx.createBiquadFilter(); soften.type = 'lowpass'; soften.frequency.value = 7000;
+  bus = ctx.createGain(); bus.gain.value = 0;
+  bus.connect(soften); soften.connect(comp); comp.connect(master); master.connect(ctx.destination);
+  noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function env(g, t, peak, attack, dur, release) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + attack);
+  if (dur > attack) g.gain.setValueAtTime(peak, t + dur);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, attack) + release);
+}
+function osc(type, f, t, end, out, detune) {
+  const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; if (detune) o.detune.value = detune;
+  o.connect(out); o.start(t); o.stop(end + 0.05); return o;
+}
+function play(kind, n, t, dur) {
+  const f = hz(n), g = ctx.createGain(); g.connect(bus);
+  if (kind === 'bell') {
+    env(g, t, 0.16, 0.005, 0, dur + 0.9);
+    osc('sine', f, t, t + dur + 1, g); const g2 = ctx.createGain(); g2.gain.value = 0.25; g2.connect(g); osc('sine', f * 2.01, t, t + dur + 1, g2);
+  } else if (kind === 'marimba') {
+    env(g, t, 0.2, 0.004, 0, 0.45);
+    osc('sine', f, t, t + 0.6, g); const g2 = ctx.createGain(); g2.gain.value = 0.12; g2.connect(g); osc('sine', f * 3.98, t, t + 0.2, g2);
+  } else if (kind === 'flute') {
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; lp.connect(g);
+    env(g, t, 0.12, 0.08, dur, 0.25);
+    const o = osc('triangle', f, t, t + dur + 0.35, lp);
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5; lg.gain.value = f * 0.006;
+    lfo.connect(lg); lg.connect(o.frequency); lfo.start(t + 0.15); lfo.stop(t + dur + 0.4);
+  } else if (kind === 'musicbox') {
+    env(g, t, 0.15, 0.003, 0, 1.3);
+    osc('sine', f, t, t + 1.4, g); const g2 = ctx.createGain(); g2.gain.value = 0.08; g2.connect(g); osc('sine', f * 3, t, t + 0.5, g2);
+  } else if (kind === 'pluck') {
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2;
+    lp.frequency.setValueAtTime(2600, t); lp.frequency.exponentialRampToValueAtTime(500, t + 0.6); lp.connect(g);
+    env(g, t, 0.2, 0.004, 0, Math.min(1.2, dur + 0.6));
+    osc('triangle', f, t, t + 1.3, lp);
+  } else if (kind === 'bass') {
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.connect(g);
+    env(g, t, 0.3, 0.01, Math.max(0.05, dur - 0.1), 0.15);
+    osc('triangle', f, t, t + dur + 0.2, lp);
+  } else if (kind === 'pad' || kind === 'stab') {
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = kind === 'pad' ? 1100 : 1600; lp.connect(g);
+    if (kind === 'pad') env(g, t, 0.035, 0.35, Math.max(0.1, dur - 0.35), 0.8);
+    else env(g, t, 0.05, 0.008, 0.06, 0.12);
+    osc('sine', f, t, t + dur + 1, lp, -6); osc('triangle', f, t, t + dur + 1, lp, 6);
+  }
+}
+function drum(kind, t) {
+  const g = ctx.createGain(); g.connect(bus);
+  if (kind === 'kick') {
+    const o = ctx.createOscillator(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    env(g, t, 0.5, 0.004, 0, 0.3); o.connect(g); o.start(t); o.stop(t + 0.4); return;
+  }
+  const s = ctx.createBufferSource(); s.buffer = noise;
+  const fl = ctx.createBiquadFilter(); s.connect(fl); fl.connect(g);
+  const off = Math.random() * 0.5;
+  if (kind === 'hat') { fl.type = 'highpass'; fl.frequency.value = 7500; env(g, t, 0.05, 0.002, 0, 0.04); }
+  else if (kind === 'shaker') { fl.type = 'bandpass'; fl.frequency.value = 6000; env(g, t, 0.05, 0.01, 0, 0.06); }
+  else if (kind === 'rim') { fl.type = 'bandpass'; fl.frequency.value = 2200; fl.Q.value = 4; env(g, t, 0.18, 0.002, 0, 0.06); }
+  else { fl.type = 'bandpass'; fl.frequency.value = kind === 'clap' ? 1400 : 1800; fl.Q.value = 0.8; env(g, t, 0.14, 0.003, 0, 0.16); }
+  s.start(t, off, 0.4);
+}
+
+/* ---------------- the player: a look-ahead clock that plays sixteenth notes ---------------- */
+let songIx = Math.max(0, SONGS.findIndex(s => s.id === params.get('song')));
+let song = SONGS[songIx], nextSong = null;
+let step = 0, nextTime = 0, timer = null, playingUntil = 0, presses = 0, playing = false, lastPress = -1;
+
+function scheduleStep(t) {
+  const s = song, perBar = s.beats * 4, bar = Math.floor(step / perBar) % s.chords.length, i = step % perBar;
+  const sixteenth = 60 / s.bpm / 4;
+  const swingT = (i % 4 === 2) ? s.swing * sixteenth * 2 : 0;
+  const at = t + swingT;
+  for (const k of ['kick', 'snare', 'clap', 'rim', 'hat', 'shaker']) if (s[k] && s[k][i] === 'x') drum(k, at);
+  if (i % 2 === 0) {
+    const e = i / 2, c = chord(s.chords[bar]);
+    const holdLen = (line, from) => { let n = 1; while (line[from + n] === '-') n++; return n * sixteenth * 2; };
+    const mel = toks(s.melody[bar % s.melody.length]);
+    const m = midi(mel[e] || '.'); if (m != null) play(s.lead, m, at, holdLen(mel, e));
+    const bass = toks(s.bass), b = bass[e];
+    if (b && 'R5O'.includes(b)) play('bass', c.root - 12 + (b === '5' ? 7 : b === 'O' ? 12 : 0), at, holdLen(bass, e));
+    if (s.pad) { const pad = toks(s.pad); if (pad[e] === 'x') c.notes.forEach(n => play(s.padSound || 'pad', n + 12, at, holdLen(pad, e))); }
+  }
+  if (i % 4 === 0) pulseAt(at);
+}
+function tick() {
+  while (nextTime < ctx.currentTime + 0.15) {
+    // A new song waits for the end of the bar, so the change sounds smooth.
+    if (nextSong && step % (song.beats * 4) === 0) { setSong(nextSong, nextTime); nextSong = null; }
+    scheduleStep(nextTime);
+    nextTime += 60 / song.bpm / 4; step++;
+  }
+  if (playing && ctx.currentTime >= playingUntil) stopSoftly();
+}
+function start() {
+  if (playing) return;
+  playing = true; document.body.classList.add('playing');
+  const t = ctx.currentTime;
+  bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(Math.max(bus.gain.value, 0.0001), t);
+  bus.gain.linearRampToValueAtTime(1, t + 0.12);
+  if (!timer) { nextTime = t + 0.05; timer = setInterval(tick, 25); }
+}
+function stopSoftly() {
+  playing = false; document.body.classList.remove('playing');
+  $('say').textContent = 'Stopped. Press again.';
+  if (settings.speak && window.speechSynthesis) {
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Press again!'); u.rate = 0.9; u.lang = 'en'; speechSynthesis.speak(u); } catch (_) {}
+  }
+  const t = ctx.currentTime;
+  bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(bus.gain.value, t); bus.gain.linearRampToValueAtTime(0, t + 1.6);
+  // Stop the clock once it is quiet; the song carries on from the same place next time.
+  const stopAt = t + 1.7;
+  const wait = setInterval(() => {
+    if (playing) return clearInterval(wait);
+    if (ctx.currentTime >= stopAt) { clearInterval(wait); clearInterval(timer); timer = null; }
+  }, 100);
+}
+
+/* ---------------- colours ---------------- */
+let skyOn = 'skyA';
+function paint(s, instant) {
+  const next = skyOn === 'skyA' ? 'skyB' : 'skyA';
+  const el = $(instant ? skyOn : next);
+  el.style.background = `linear-gradient(135deg, ${s.colors[0]}, ${s.colors[1]}, ${s.colors[2]}, ${s.colors[0]})`;
+  el.style.backgroundSize = '220% 220%';
+  if (instant) { el.classList.add('on'); return; }
+  el.classList.add('on'); $(skyOn).classList.remove('on'); skyOn = next;
+}
+function setSong(s, when) {
+  song = s; songIx = SONGS.indexOf(s); step = 0; $('song').value = s.id;
+  const delay = ctx ? Math.max(0, (when - ctx.currentTime) * 1000) : 0;
+  setTimeout(() => paint(s), delay);
+}
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function pulseAt(t) {
+  if (reduceMotion) return;
+  setTimeout(() => { if (!playing) return; const g = $('glow'); g.style.transform = 'scale(1.04)';
+    setTimeout(() => g.style.transform = 'scale(.92)', 160); }, Math.max(0, (t - ctx.currentTime) * 1000));
+}
+
+/* ---------------- presses ---------------- */
+function press() {
+  const now = performance.now();
+  if (now - lastPress < 250) return;          // a shaky double press counts once
+  lastPress = now;
+  makeEngine(); if (ctx.state !== 'running') ctx.resume();
+  $('hint-more').classList.add('gone');
+  presses++;
+  if (settings.every > 0 && presses % settings.every === 0 && presses > 0) nextSong = SONGS[(songIx + 1) % SONGS.length];
+  playingUntil = ctx.currentTime + settings.keep;
+  start();
+}
+
+// The time-left bar.
+setInterval(() => {
+  if (!ctx || !playing) return;
+  const frac = Math.max(0, Math.min(1, (playingUntil - ctx.currentTime) / settings.keep));
+  $('time-fill').style.transform = 'scaleX(' + frac.toFixed(3) + ')';
+}, 100);
+
+const isUI = e => e.target.closest && e.target.closest('#panel, #gear, #home, #fs, #exitfs');
+window.addEventListener('pointerdown', e => { if (isUI(e)) return; press(); });
+// Space, Enter and most other keys: switch interfaces send one of these.
+window.addEventListener('keydown', e => {
+  if (e.repeat || ['Tab', 'Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+  if (isUI(e) && (e.key === 'Enter' || e.code === 'Space' || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+  e.preventDefault(); press();
+});
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------------- settings panel ---------------- */
+SONGS.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; $('song').append(o); });
+$('keep').value = String(settings.keep); $('every').value = String(settings.every); $('vol').value = settings.vol; $('song').value = song.id;
+function applyShow() {
+  document.body.classList.toggle('no-badge', !settings.badge);
+  document.body.classList.toggle('no-bar', !settings.bar);
+}
+for (const k of ['badge', 'bar', 'speak']) {
+  $(k).checked = settings[k];
+  $(k).onchange = e => { settings[k] = e.target.checked; save(); applyShow(); };
+}
+applyShow();
+$('gear').onclick = () => { $('panel').classList.toggle('open'); };
+$('keep').onchange = e => { settings.keep = +e.target.value; save(); };
+$('every').onchange = e => { settings.every = +e.target.value; presses = 0; save(); };
+$('vol').oninput = e => { settings.vol = +e.target.value; if (master) master.gain.value = settings.vol; save(); };
+$('song').onchange = e => {
+  const s = SONGS.find(x => x.id === e.target.value); presses = 0;
+  if (timer) nextSong = s; else { song = s; songIx = SONGS.indexOf(s); step = 0; paint(s); }
+};
+document.addEventListener('pointerdown', e => { if (!isUI(e)) $('panel').classList.remove('open'); });
+
+/* ---------------- full screen (hides everything but the exit button) ---------------- */
+let pseudoFs = false;
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+function updateFs() {
+  const on = !!fsEl() || pseudoFs;
+  document.body.classList.toggle('is-fullscreen', on);
+  if (on && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+function enterFs() {
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const fallback = () => { pseudoFs = true; updateFs(); };
+  if (!req) return fallback();
+  try { const p = req.call(el); if (p && p.catch) p.catch(fallback); } catch (_) { fallback(); }
+}
+function exitFs() {
+  if (pseudoFs) { pseudoFs = false; updateFs(); return; }
+  const ex = document.exitFullscreen || document.webkitExitFullscreen;
+  if (fsEl() && ex) { const p = ex.call(document); if (p && p.catch) p.catch(() => {}); }
+}
+$('fs').onclick = () => { enterFs(); $('fs').blur(); };
+$('exitfs').onclick = exitFs;
+document.addEventListener('fullscreenchange', updateFs);
+document.addEventListener('webkitfullscreenchange', updateFs);
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && pseudoFs) exitFs(); });
+
+paint(song, true);
+
+// For testing: window.__keepMusic
+window.__keepMusic = { press, get state() { return { song: song.id, playing, presses, step, ctx: ctx && ctx.state }; } };
+</script>
+</body>
+</html>

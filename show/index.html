@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Assembly Show</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="A show player for school assemblies: a cue list of MP3 and MP4 files that play in order on a projector, with fades, auto-advance and a presenter view with the controls on the laptop.">
+<script src="../shared/steady-touch.js?v=20261217a" data-lock></script>
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="css/stage.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<header class="top">
+  <a class="btn ghost" id="home" href="../"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span></a>
+  <h1>Assembly Show</h1>
+  <div class="top-tools">
+    <button class="btn primary" id="projBtn" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM8 20h8M12 16v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><span id="projLabel">Open projector window</span></button>
+    <button class="btn" id="saveOrder" type="button" title="Saves the list and settings, not the files"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Save running order</button>
+    <label class="btn" for="openOrder"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6.5h6l2 2h10V19H3z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>Open running order</label>
+    <input id="openOrder" type="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+<p id="projStatus" class="proj-status" aria-live="polite"></p>
+
+<main class="layout">
+  <!-- ---------- Left: what's live, the controls and next up ---------- -->
+  <section class="live" aria-labelledby="h-live">
+    <h2 id="h-live" class="sr-only">Now showing</h2>
+    <div class="preview-wrap">
+      <div id="preview" class="preview" aria-label="Preview of the projector"></div>
+      <span class="badge" id="liveBadge">Ready</span>
+    </div>
+
+    <div class="now">
+      <div class="now-name" id="nowName">Nothing playing</div>
+      <div class="times"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the cue" disabled><span class="left" id="left">&nbsp;</span></div>
+      <div class="countdown" id="countdown" hidden></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn go" id="goBtn" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg><span><b>Go</b><small id="goNext">Add files to start</small></span></button>
+      <button class="btn" id="pauseBtn" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg><span id="pauseLabel">Pause</span> <kbd>P</kbd></button>
+      <button class="btn" id="fadeBtn" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18 20 6v12z" fill="currentColor" opacity=".85"/></svg>Fade out <kbd>F</kbd></button>
+      <button class="btn" id="stopBtn" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" fill="currentColor"/></svg>Stop <kbd>Esc</kbd></button>
+      <button class="btn" id="blackBtn" type="button" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="1.5" fill="currentColor"/></svg>Black screen <kbd>B</kbd></button>
+    </div>
+    <p class="keys">Space = Go &middot; Up and Down arrows choose what's next &middot; P pause &middot; F fade out &middot; Esc stop &middot; B black screen</p>
+
+    <div class="next-up">
+      <h3>Next up</h3>
+      <div id="nextCard" class="next-card">Nothing yet</div>
+    </div>
+  </section>
+
+  <!-- ---------- Right: the cue list ---------- -->
+  <section class="cues" aria-labelledby="h-cues">
+    <div class="cues-head">
+      <h2 id="h-cues">Running order</h2>
+      <div class="row">
+        <label class="btn primary" for="pick"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Add files</label>
+        <input id="pick" type="file" multiple hidden accept="audio/*,video/*,image/*,.mp3,.mp4,.m4a,.m4v,.mov,.wav,.aac,.webm,.ogg,.mkv,.avi,.wmv">
+        <button class="btn" id="addTitle" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6h14M12 6v13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Add a words screen</button>
+        <button class="btn ghost" id="clearAll" type="button">Clear list</button>
+      </div>
+    </div>
+    <p class="privacy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 10V7a6 6 0 0 1 12 0v3M5 10h14v10H5z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Files play from this computer and are never uploaded. They are gone when you close or refresh this page, but the running order is kept, so you only add the files again.</span></p>
+    <div id="missing" class="missing" hidden></div>
+    <p id="status" class="status" aria-live="polite"></p>
+    <ol id="list" class="list"></ol>
+    <div id="drop" class="drop">Drop MP3, MP4 or picture files here</div>
+
+    <div class="gap-settings">
+      <h3>Between items, the projector shows</h3>
+      <div class="gap-row">
+        <label class="check"><input type="radio" name="gap" value="black" checked> A black screen</label>
+        <label class="check"><input type="radio" name="gap" value="words"> These words:</label>
+        <input id="gapText" type="text" maxlength="80" placeholder="Welcome to our Winter Assembly" aria-label="Words between items">
+      </div>
+    </div>
+  </section>
+</main>
+
+<template id="cueTpl">
+  <li class="cue">
+    <div class="cue-row">
+      <span class="grip" draggable="true" title="Drag to move" aria-hidden="true">&#8942;&#8942;</span>
+      <span class="num"></span>
+      <span class="thumb"></span>
+      <span class="info">
+        <span class="name"></span>
+        <span class="meta"></span>
+      </span>
+      <span class="pill"></span>
+      <button class="mini open" type="button" aria-expanded="false">Settings</button>
+    </div>
+    <div class="cue-set" hidden>
+      <label>Name<input data-k="name" type="text" maxlength="80"></label>
+      <label>Starts
+        <select data-k="start">
+          <option value="go">When I press Go</option>
+          <option value="auto">Right after the one before ends</option>
+          <option value="wait">A few seconds after the one before</option>
+        </select></label>
+      <label class="for-wait">Wait
+        <select data-k="wait"><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></label>
+      <label>Fade in
+        <select data-k="fadeIn"><option value="0">No fade</option><option value="0.5">Half a second</option><option value="1">1 second</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></label>
+      <label>Fade out
+        <select data-k="fadeOut"><option value="0">No fade</option><option value="0.5">Half a second</option><option value="1">1 second</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></label>
+      <label class="for-hold">Show for
+        <select data-k="hold"><option value="0">Until I press Go</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></label>
+      <label class="for-video">When it ends
+        <select data-k="after"><option value="gap">Go to the between screen</option><option value="hold">Keep the last picture up</option></select></label>
+      <label class="for-media">Volume <span class="vol-num"></span><input data-k="volume" type="range" min="0" max="100" step="5"></label>
+      <label class="check for-media"><input data-k="loop" type="checkbox"> Repeat until I press Go</label>
+      <label class="wide for-words">Words on the screen<textarea data-k="words" rows="2" maxlength="160"></textarea></label>
+      <div class="wide cue-acts">
+        <button class="mini" type="button" data-act="next">Make this next</button>
+        <button class="mini" type="button" data-act="up">Move up</button>
+        <button class="mini" type="button" data-act="down">Move down</button>
+        <button class="mini" type="button" data-act="copy">Use these fades for all</button>
+        <button class="mini danger" type="button" data-act="remove">Remove</button>
+      </div>
+    </div>
+  </li>
+</template>
+
+<script src="../shared/audio-wake.js"></script>
+<script src="js/stage.js?v=1"></script>
+<script src="js/show.js?v=1"></script>
+</body>
+</html>

@@ -142,6 +142,20 @@ window.GAME_CONFIG = {
       writing: { x: 50, y: 47.5, w: 66, h: 8, color: "white" },
       // The icing cards show the icing on a cookie, so the thin lines are easy to see.
       spreadCardsOnBase: true,
+      // Comes alive (testing, link &alive=1): when the cookie is done it wakes up,
+      // runs off the screen and peeks back in. The picture is cut into parts that
+      // move. Each part: "clip" = its shape (x,y points in percent of the picture),
+      // "joint" = where it turns, "r" = the radius of a round piece at the joint
+      // that turns with it (it hides the cut, so no gaps). Where a shape's edge
+      // crosses the cookie it must be inside that circle. Change these if the
+      // cookie picture changes shape.
+      alive: {
+        head: { clip: [[15, -5], [85, -5], [85, 28], [61, 33], [57, 36], [43, 36], [39, 33], [15, 28]], joint: [50, 35], r: 9 },
+        armL: { clip: [[-5, 30], [28, 33], [33, 36], [41, 38], [43, 48], [33.5, 54], [20, 64], [-5, 64]], joint: [34, 45], r: 10 },
+        armR: { clip: [[105, 64], [80, 64], [66.5, 54], [57, 48], [59, 38], [67, 36], [72, 33], [105, 30]], joint: [66, 45], r: 10 },
+        legL: { clip: [[14, 86], [27, 69], [35, 69], [43, 65.5], [50, 71], [50, 79], [50, 105], [14, 105]], joint: [41, 75], r: 10 },
+        legR: { clip: [[86, 105], [50, 105], [50, 79], [50, 71], [57, 65.5], [65, 69], [73, 69], [86, 86]], joint: [59, 75], r: 10 }
+      },
       groups: ["icing", "sprinkles"],
       spreads: [
         { id: "white-icing", name: "white icing", group: "icing", picture: "images/gingerbread/white-icing.png" },
