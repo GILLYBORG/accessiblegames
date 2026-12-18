@@ -483,17 +483,56 @@
     // The wheel is tilted in the photo: a wand at angle a sits at
     // HUB + (ux * X[0] + uy * X[1], ux * Y[0] + uy * Y[1]) with ux = sin a, uy = -cos a.
     var X = [83, 27], Y = [-7, 99.5];
-    var angle = 0.05, spin = 0, ringSprite = null, place = { x: 0, y: 0, s: 1 };
-    function ring() { // one ridged plastic wand ring, drawn once
-      if (ringSprite) return ringSprite;
+    var angle = 0.05, spin = 0, ringSprites = {}, place = { x: 0, y: 0, s: 1 };
+    // Psychedelic look: the whole machine slowly drifts through rainbow colours
+    // (one trip round the rainbow takes about 40 s, 70 s in calm mode, so it never flashes).
+    // 12 recoloured copies of the picture are made once, one per frame, then cross-faded.
+    var STEPS = 12, looks = [], hueT = 0;
+    function makeLook(k) {
+      var c = document.createElement("canvas");
+      c.width = MW; c.height = MH;
+      var g = c.getContext("2d");
+      g.drawImage(img, 0, 0, MW, MH);
+      var d;
+      try { d = g.getImageData(0, 0, MW, MH); } catch (e) { return c; }
+      var px = d.data, shift = k / STEPS;
+      for (var i = 0; i < px.length; i += 4) {
+        if (!px[i + 3]) continue;
+        var r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255;
+        var mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, h = 0, sat = 0, dd = mx - mn;
+        if (dd > 0) {
+          sat = l > 0.5 ? dd / (2 - mx - mn) : dd / (mx + mn);
+          h = mx === r ? (gg - b) / dd + (gg < b ? 6 : 0) : mx === gg ? (b - r) / dd + 2 : (r - gg) / dd + 4;
+          h /= 6;
+        }
+        var pi = i / 4, x = pi % MW, y = (pi - x) / MW;
+        h = (h + shift + (x + y) / (MW + MH) * 0.9) % 1; // a rainbow runs across the machine
+        sat = Math.min(1, sat * 1.7 + 0.25); // much more colourful
+        var q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat, pp = 2 * l - q;
+        px[i] = 255 * hue2(pp, q, h + 1 / 3); px[i + 1] = 255 * hue2(pp, q, h); px[i + 2] = 255 * hue2(pp, q, h - 1 / 3);
+      }
+      g.putImageData(d, 0, 0);
+      return c;
+    }
+    function hue2(p, q, t) {
+      if (t < 0) t += 1; if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    }
+    function hueNow() { return (hueT % 1) * 360; } // degrees added to the wheel's orange
+    function ring(shift) { // one ridged plastic wand ring, drawn once per colour step
+      var key = Math.round(shift / 15) * 15 % 360, h = 20 + key;
+      if (ringSprites[key]) return ringSprites[key];
       var c = document.createElement("canvas"), n = 96, m = n / 2;
       c.width = c.height = n;
       var g = c.getContext("2d");
       var body = g.createRadialGradient(m - 10, m - 12, 4, m, m, m);
-      body.addColorStop(0, "#ffb27a"); body.addColorStop(0.6, "#f2773a"); body.addColorStop(1, "#c94f1c");
+      body.addColorStop(0, "hsl(" + (h + 5) + ",100%,76%)"); body.addColorStop(0.6, "hsl(" + h + ",95%,60%)"); body.addColorStop(1, "hsl(" + (h - 3) + ",80%,45%)");
       g.fillStyle = body;
       g.beginPath(); g.arc(m, m, m - 2, 0, TAU); g.fill();
-      g.strokeStyle = "rgba(150,50,10,0.55)"; g.lineWidth = 2;
+      g.strokeStyle = "hsla(" + h + ",85%,30%,0.55)"; g.lineWidth = 2;
       for (var i = 0; i < 28; i++) { // the little ridges
         var a = i / 28 * TAU;
         g.beginPath();
@@ -507,7 +546,7 @@
       // a soapy film in the ring
       g.fillStyle = "rgba(220,240,255,0.18)";
       g.beginPath(); g.arc(m, m, m * 0.5, 0, TAU); g.fill();
-      ringSprite = c;
+      ringSprites[key] = c;
       return c;
     }
     function wand(a, R) { // where a wand ring sits, in picture pixels
@@ -533,6 +572,8 @@
       update: function (dt, base) {
         spin *= Math.exp(-dt * 0.9);
         angle += ((calm() ? 0.25 : 0.4) * (base || 1) + spin) * dt;
+        hueT += dt / (calm() ? 70 : 40);
+        if (ready(img) && looks.length < STEPS) looks.push(makeLook(looks.length)); // one per frame
       },
       draw: function (g) {
         if (!ready(img)) return;
@@ -546,33 +587,40 @@
         g.closePath();
         g.clip();
         var inside = g.createRadialGradient(HUB[0] - 20, HUB[1] - 40, 10, HUB[0], HUB[1], 150);
-        inside.addColorStop(0, "#a8481c"); inside.addColorStop(0.6, "#7a2a0c"); inside.addColorStop(1, "#4a1505");
+        var hs = hueNow(), hh = function (dh) { return Math.round(20 + hs + dh); };
+        inside.addColorStop(0, "hsl(" + hh(-2) + ",80%,40%)"); inside.addColorStop(0.6, "hsl(" + hh(-4) + ",82%,26%)"); inside.addColorStop(1, "hsl(" + hh(-6) + ",85%,15%)");
         g.fillStyle = inside;
         g.fillRect(200, 100, 300, 250);
         // spokes
         g.lineCap = "round";
         for (i = 0; i < 8; i++) {
           var w = wand(angle + i / 8 * TAU, 0.72);
-          g.strokeStyle = "#e9682c"; g.lineWidth = 13;
+          g.strokeStyle = "hsl(" + hh(i * 45) + ",90%,55%)"; g.lineWidth = 13;
           g.beginPath(); g.moveTo(HUB[0], HUB[1]); g.lineTo(w[0], w[1]); g.stroke();
-          g.strokeStyle = "rgba(255,190,140,0.5)"; g.lineWidth = 3;
+          g.strokeStyle = "hsla(" + hh(5) + ",100%,80%,0.5)"; g.lineWidth = 3;
           g.beginPath(); g.moveTo(HUB[0], HUB[1] - 2); g.lineTo(w[0], w[1] - 2); g.stroke();
         }
         // wand rings (squashed a little sideways, like the photo)
-        var rs = ring();
-        for (i = 0; i < 8; i++) {
+        for (i = 0; i < 8; i++) { // every wand ring its own rainbow colour
           var r = wand(angle + i / 8 * TAU, 1);
-          g.drawImage(rs, r[0] - 29, r[1] - 33, 58, 66);
+          g.drawImage(ring(hs + i * 45), r[0] - 29, r[1] - 33, 58, 66);
         }
         // hub
         var hub = g.createRadialGradient(HUB[0] - 8, HUB[1] - 10, 3, HUB[0], HUB[1], 30);
-        hub.addColorStop(0, "#ffad74"); hub.addColorStop(0.7, "#f07a3e"); hub.addColorStop(1, "#c8521f");
+        hub.addColorStop(0, "hsl(" + hh(5) + ",100%,74%)"); hub.addColorStop(0.7, "hsl(" + hh(0) + ",90%,59%)"); hub.addColorStop(1, "hsl(" + hh(-3) + ",80%,45%)");
         g.fillStyle = hub;
         g.beginPath(); g.ellipse(HUB[0], HUB[1], 28, 31, 0, 0, TAU); g.fill();
-        g.fillStyle = "#d9612a";
+        g.fillStyle = "hsl(" + hh(-2) + ",80%,50%)";
         g.beginPath(); g.arc(HUB[0], HUB[1], 4, 0, TAU); g.fill();
         g.restore();
-        g.drawImage(img, 0, 0, MW, MH);
+        if (looks.length < STEPS) g.drawImage(img, 0, 0, MW, MH);
+        else { // cross-fade between the two nearest colour copies
+          var f = (hueT % 1) * STEPS, k0 = Math.floor(f) % STEPS;
+          g.drawImage(looks[k0], 0, 0, MW, MH);
+          g.globalAlpha = f - Math.floor(f);
+          g.drawImage(looks[(k0 + 1) % STEPS], 0, 0, MW, MH);
+          g.globalAlpha = 1;
+        }
         g.restore();
       }
     };
