@@ -163,6 +163,8 @@ window.SENSORY_CONFIG = {
   bubbleMachine: "images/bubble-machine.webp",
   // SG's recording of the machine running; it loops while the machine blows.
   bubbleMachineSound: "sounds/bubble-machine.m4a",
+  // SG's recording of a bubble popping (Bubble Float). Leave empty for the chime.
+  bubblePopSound: "sounds/bubble-pop.m4a",
 
   fishPictures: [
     { src: "images/fish/clownfish.webp" },

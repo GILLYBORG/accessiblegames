@@ -604,12 +604,7 @@
     var hum = { buf: null, loading: false, src: null, gain: null, hold: 0, off: 0 };
     function humUpdate(dt) {
       if (!actx || !cfg.bubbleMachineSound || !hasMachine()) return;
-      if (!hum.buf && !hum.loading && window.fetch) {
-        hum.loading = true;
-        fetch(cfg.bubbleMachineSound).then(function (r) { return r.arrayBuffer(); }).then(function (data) {
-          return new Promise(function (ok, bad) { var p = actx.decodeAudioData(data, ok, bad); if (p && p.then) p.then(ok, bad); });
-        }).then(function (b) { hum.buf = b; }).catch(function () { /* no machine sound */ });
-      }
+      if (!hum.loading) { hum.loading = true; loadSound(cfg.bubbleMachineSound, function (b) { hum.buf = b; }); }
       hum.hold = Math.max(0, hum.hold - dt);
       var want = !!(speed().every || puffs.length || hum.hold > 0);
       if (want && !hum.src && hum.buf && actx.state === "running") {
@@ -626,6 +621,24 @@
       hum.src.playbackRate.setTargetAtTime(settings.bubbleSpeed === "fast" ? 1.08 : 1, actx.currentTime, 0.3);
       hum.off = want ? 0 : hum.off + dt;
       if (hum.off > 2) humStop();
+    }
+    // SG's pop recording (config bubblePopSound); the chime is the fallback.
+    var popBuf = null, popLoading = false;
+    function loadSound(url, done) {
+      if (!url || !window.fetch) return;
+      fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (data) {
+        return new Promise(function (ok, bad) { var p = actx.decodeAudioData(data, ok, bad); if (p && p.then) p.then(ok, bad); });
+      }).then(done).catch(function () { /* keep the built-in sound */ });
+    }
+    function popSound(size) { // size 0 (small) to 1 (big): big bubbles pop a little lower
+      if (!actx || !popBuf) return false;
+      var s = actx.createBufferSource(), g = actx.createGain();
+      s.buffer = popBuf;
+      s.playbackRate.value = 1.25 - clamp(size, 0, 1) * 0.4 + rand(-0.05, 0.05);
+      g.gain.value = calm() ? 0.5 : 0.85;
+      s.connect(g); g.connect(master);
+      s.start();
+      return true;
     }
     function humStop() {
       if (!hum.src) return;
@@ -700,7 +713,7 @@
       pops.push({ x: b.x, y: b.y, r: b.r, hue: b.hue, age: 0, drops: drops });
       // Big bubbles sound low, small bubbles sound high.
       var note = 13 - (b.r / unit() - 28) / 34 * 9;
-      chime(noteFreq(note), { gain: 0.24, bend: 0.6, decay: 1.2 });
+      if (!popSound((b.r / unit() - 28) / 34)) chime(noteFreq(note), { gain: 0.24, bend: 0.6, decay: 1.2 });
       announceSometimes("Pop!");
     }
     return {
@@ -743,6 +756,7 @@
         }
         if (bubbles.length) idle = 0;
         humUpdate(dt);
+        if (actx && !popLoading) { popLoading = true; loadSound(cfg.bubblePopSound, function (b) { popBuf = b; }); }
         if (machine) {
           machine.layout();
           machine.update(dt, calm() ? 1 + (speed().spin - 1) * 0.5 : speed().spin);
