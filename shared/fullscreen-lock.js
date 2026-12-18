@@ -1,7 +1,8 @@
 /* Full-screen lock: a teacher lock that keeps a game in full screen, a stand-in
    for iPad Guided Access on Chromebooks (which have nothing like it built in).
 
-   Turn it on with ?fslock=1 on a game's link (or FullscreenLock.init({ auto: true })).
+   Turn it on with ?fslock=1 on a game's link, or a button with data-fslock-start
+   (Monster Sort has one at the bottom of Settings).
    1. A "Lock full screen" start screen appears. The teacher taps it once
       (browsers only allow full screen after a tap or key press).
    2. While locked:
@@ -281,6 +282,21 @@
   }
 
   /* ---------- Start ---------- */
+  // A button with data-fslock-start (for example in a game's Settings) locks
+  // straight away, without ?fslock=1. Its panel's Done button is pressed first.
+  function wireStartButtons() {
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-fslock-start]");
+      if (!b || locked) return;
+      e.preventDefault();
+      var panel = b.closest(".overlay, [role='dialog']");
+      var done = panel && panel.querySelector("[data-close]");
+      if (done) done.click();
+      if (!ui.start) { build(); guard(); }
+      lock();
+    });
+  }
+
   function init(o) {
     if (started || ui.start) return;
     if (o) for (var k in o) if (o.hasOwnProperty(k)) opts[k] = o[k];
@@ -315,6 +331,7 @@
     }
   };
 
+  wireStartButtons();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { init(); });
   else setTimeout(function () { init(); }, 0);
 })();
