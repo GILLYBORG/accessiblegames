@@ -559,7 +559,7 @@
         var h = Math.min(H * 0.42, W * 0.5), s = h / MH;
         place = { x: Math.max(48, W * 0.04), y: H - h + 6 * s, s: s }; // clear of the corner lock button
       },
-      kick: function () { spin = Math.min(spin + (calm() ? 1.6 : 3), calm() ? 2.4 : 5); },
+      kick: function (amt) { spin = Math.min(spin + (amt == null ? (calm() ? 1.6 : 3) : amt), calm() ? 2.4 : 5); },
       hit: function (x, y) {
         var p = place;
         return x > p.x + 40 * p.s && x < p.x + (MW - 20) * p.s && y > p.y + 90 * p.s && y < p.y + MH * p.s;
@@ -648,6 +648,10 @@
       medium: { every: 1.1, spin: 2.2, blow: 1.1 }, fast: { every: 0.5, spin: 4, blow: 1.3 } };
     function speed() { return SPEEDS[settings.bubbleSpeed] || SPEEDS.press; }
     var autoT = 0;
+    // Touching (and holding) or hovering on the machine speeds it up: the wheel
+    // spins fast and a steady stream of bubbles comes out until the finger or pointer leaves.
+    var onMachine = {}, boost = 0, boostT = 0;
+    function boosting() { if (boost > 0) return true; for (var k in onMachine) if (onMachine[k]) return true; return false; }
     // SG's machine sound: loops softly while the machine is blowing, then fades out.
     var hum = { buf: null, loading: false, src: null, gain: null, hold: 0, off: 0 };
     function humUpdate(dt) {
@@ -664,8 +668,10 @@
         hum.off = 0;
       }
       if (!hum.src) return;
-      var level = want ? (calm() ? 0.35 : 0.6) : 0.0001;
-      hum.gain.gain.setTargetAtTime(level, actx.currentTime, want ? 0.12 : 0.35);
+      // kept low so the pops stand out; it dips a little more for a moment after each pop
+      hum.duck = Math.max(0, (hum.duck || 0) - dt);
+      var level = want ? (calm() ? 0.12 : 0.2) * (hum.duck > 0 ? 0.45 : 1) : 0.0001;
+      hum.gain.gain.setTargetAtTime(level, actx.currentTime, hum.duck > 0 ? 0.03 : want ? 0.12 : 0.35);
       hum.src.playbackRate.setTargetAtTime(settings.bubbleSpeed === "fast" ? 1.08 : 1, actx.currentTime, 0.3);
       hum.off = want ? 0 : hum.off + dt;
       if (hum.off > 2) humStop();
@@ -683,7 +689,8 @@
       var s = actx.createBufferSource(), g = actx.createGain();
       s.buffer = popBuf;
       s.playbackRate.value = 1.25 - clamp(size, 0, 1) * 0.4 + rand(-0.05, 0.05);
-      g.gain.value = calm() ? 0.5 : 0.85;
+      g.gain.value = calm() ? 0.7 : 1;
+      hum.duck = 0.35;
       s.connect(g); g.connect(master);
       s.start();
       return true;
@@ -775,14 +782,17 @@
       down: function (id, x, y) {
         var i = hit(x, y);
         if (i >= 0) pop(i);
-        else if (hasMachine() && machine.hit(x, y)) { puff(calm() ? 2 : 4); if (!hum.buf) chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
+        else if (hasMachine() && machine.hit(x, y)) { onMachine[id] = true; puff(calm() ? 1 : 2); if (!hum.buf) chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
         else { blow(x, y, 2); chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
       },
-      move: function () {},
-      up: function () {},
+      move: function (id, x, y) { if (id in onMachine) onMachine[id] = hasMachine() && machine.hit(x, y); },
+      up: function (id) { delete onMachine[id]; },
       look: function (x, y, dt) { // resting the pointer on a bubble pops it
         var i = hit(x, y);
-        if (i < 0) return false;
+        if (i < 0) {
+          if (hasMachine() && machine.hit(x, y)) boost = 0.25; // hovering on the machine
+          return false;
+        }
         bubbles[i].look += dt;
         if (bubbles[i].look > 0.3) pop(i);
         return true;
@@ -803,6 +813,13 @@
           if (hasMachine()) puff(1); else blow(rand(0.2, 0.8) * W, H + 50 * unit(), 1);
         }
         if (bubbles.length) idle = 0;
+        boost = Math.max(0, boost - dt);
+        if (hasMachine() && boosting()) {
+          machine.kick(dt * (calm() ? 3 : 6)); // keeps the wheel spinning fast
+          hum.hold = Math.max(hum.hold, 0.6);
+          boostT += dt;
+          if (boostT > (calm() ? 0.55 : 0.3) && bubbles.length < (calm() ? 14 : 24)) { boostT = 0; fromMachine(); }
+        } else boostT = 0.2; // the first bubble comes quickly
         humUpdate(dt);
         if (actx && !popLoading) { popLoading = true; loadSound(cfg.bubblePopSound, function (b) { popBuf = b; }); }
         if (machine) {
@@ -4347,26 +4364,6 @@
     $("btn-new-art").hidden = !paint;
     showPicturesButton(currentInfo);
   }
-  // Bubble Float's top-bar button: each tap changes the bubble machine speed
-  // (when pressed, slow, medium, fast). Same choice as Settings > Bubble machine.
-  var BUBBLE_SPEEDS = ["press", "slow", "medium", "fast"];
-  var BUBBLE_SPEED_WORDS = { press: "when pressed", slow: "slow", medium: "medium", fast: "fast" };
-  function bubbleSpeedButton() {
-    var b = $("btn-bubble-speed");
-    b.hidden = !(currentInfo && currentInfo.id === "bubbles" && cfg.bubbleMachine);
-    var v = BUBBLE_SPEEDS.indexOf(settings.bubbleSpeed) >= 0 ? settings.bubbleSpeed : "press";
-    $("bubble-speed-text").textContent = "Machine: " + BUBBLE_SPEED_WORDS[v];
-    b.setAttribute("aria-label", "Bubble machine speed: " + BUBBLE_SPEED_WORDS[v] + ". Tap to change.");
-    if ($("set-bubble-speed")) $("set-bubble-speed").value = v;
-  }
-  $("btn-bubble-speed").addEventListener("click", function () {
-    var i = BUBBLE_SPEEDS.indexOf(settings.bubbleSpeed);
-    settings.bubbleSpeed = BUBBLE_SPEEDS[(i + 1) % BUBBLE_SPEEDS.length];
-    saveSettings();
-    bubbleSpeedButton();
-    announce("Bubble machine " + BUBBLE_SPEED_WORDS[settings.bubbleSpeed]);
-    if (play && !play.hidden) play.focus();
-  });
   var MAKERS = { sing: SingAndSee, bongo: Bongos, snow: SnowGlobe, fish: FishTank, trails: LightPainting, bubbles: BubbleFloat, lamp: ColourLamp, bloom: LookAndBloom, fireworks: Fireworks };
 
   /* ---------- Running an activity ---------- */
@@ -4697,7 +4694,6 @@
     if (current && current.stop) current.stop();
     $("btn-save-art").hidden = $("btn-new-art").hidden = true;
     current = MAKERS[id](info);
-    bubbleSpeedButton();
     current.start();
     if (current.hint) $("status").textContent = info.name + ": " + current.hint; // e.g. the bongo game chosen in Settings
     if (current.label) play.setAttribute("aria-label", current.label);
@@ -4715,7 +4711,6 @@
     $("btn-menu").hidden = true;
     showPicturesButton(null);
     $("btn-save-art").hidden = $("btn-new-art").hidden = true;
-    $("btn-bubble-speed").hidden = true;
     root.classList.remove("in-activity");
     $("status").textContent = "Choose an activity";
     document.title = cfg.title;
@@ -4880,7 +4875,7 @@
     var bubSpd = $("set-bubble-speed");
     if (bubSpd) {
       bubSpd.value = settings.bubbleSpeed || "press";
-      bubSpd.addEventListener("change", function () { settings.bubbleSpeed = bubSpd.value; saveSettings(); bubbleSpeedButton(); });
+      bubSpd.addEventListener("change", function () { settings.bubbleSpeed = bubSpd.value; saveSettings(); });
     }
     var snowSnd = $("set-snow-sound");
     if (snowSnd) {
