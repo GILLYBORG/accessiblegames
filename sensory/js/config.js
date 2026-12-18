@@ -99,7 +99,7 @@ window.SENSORY_CONFIG = {
       id: "bubbles",
       group: "Move and explore",
       name: "Bubble Float",
-      hint: "Make bubbles and pop them.",
+      hint: "Hold the bubble machine, then pop the bubbles.",
       label: "Bubble float. Tap to blow bubbles. Tap or look at a bubble to pop it. Touch and hold, or rest the pointer on, the bubble machine and it blows bubbles, faster and faster. A switch press runs the machine for a moment.",
       // Optional: your own pictures to float inside the bubbles (square PNGs
       // with see-through backgrounds look best). Example:
