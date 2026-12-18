@@ -4249,6 +4249,26 @@
     $("btn-new-art").hidden = !paint;
     showPicturesButton(currentInfo);
   }
+  // Bubble Float's top-bar button: each tap changes the bubble machine speed
+  // (when pressed, slow, medium, fast). Same choice as Settings > Bubble machine.
+  var BUBBLE_SPEEDS = ["press", "slow", "medium", "fast"];
+  var BUBBLE_SPEED_WORDS = { press: "when pressed", slow: "slow", medium: "medium", fast: "fast" };
+  function bubbleSpeedButton() {
+    var b = $("btn-bubble-speed");
+    b.hidden = !(currentInfo && currentInfo.id === "bubbles" && cfg.bubbleMachine);
+    var v = BUBBLE_SPEEDS.indexOf(settings.bubbleSpeed) >= 0 ? settings.bubbleSpeed : "press";
+    $("bubble-speed-text").textContent = "Machine: " + BUBBLE_SPEED_WORDS[v];
+    b.setAttribute("aria-label", "Bubble machine speed: " + BUBBLE_SPEED_WORDS[v] + ". Tap to change.");
+    if ($("set-bubble-speed")) $("set-bubble-speed").value = v;
+  }
+  $("btn-bubble-speed").addEventListener("click", function () {
+    var i = BUBBLE_SPEEDS.indexOf(settings.bubbleSpeed);
+    settings.bubbleSpeed = BUBBLE_SPEEDS[(i + 1) % BUBBLE_SPEEDS.length];
+    saveSettings();
+    bubbleSpeedButton();
+    announce("Bubble machine " + BUBBLE_SPEED_WORDS[settings.bubbleSpeed]);
+    if (play && !play.hidden) play.focus();
+  });
   var MAKERS = { sing: SingAndSee, bongo: Bongos, snow: SnowGlobe, fish: FishTank, trails: LightPainting, bubbles: BubbleFloat, lamp: ColourLamp, bloom: LookAndBloom, fireworks: Fireworks };
 
   /* ---------- Running an activity ---------- */
@@ -4579,6 +4599,7 @@
     if (current && current.stop) current.stop();
     $("btn-save-art").hidden = $("btn-new-art").hidden = true;
     current = MAKERS[id](info);
+    bubbleSpeedButton();
     current.start();
     if (current.hint) $("status").textContent = info.name + ": " + current.hint; // e.g. the bongo game chosen in Settings
     if (current.label) play.setAttribute("aria-label", current.label);
@@ -4596,6 +4617,7 @@
     $("btn-menu").hidden = true;
     showPicturesButton(null);
     $("btn-save-art").hidden = $("btn-new-art").hidden = true;
+    $("btn-bubble-speed").hidden = true;
     root.classList.remove("in-activity");
     $("status").textContent = "Choose an activity";
     document.title = cfg.title;
@@ -4760,7 +4782,7 @@
     var bubSpd = $("set-bubble-speed");
     if (bubSpd) {
       bubSpd.value = settings.bubbleSpeed || "press";
-      bubSpd.addEventListener("change", function () { settings.bubbleSpeed = bubSpd.value; saveSettings(); });
+      bubSpd.addEventListener("change", function () { settings.bubbleSpeed = bubSpd.value; saveSettings(); bubbleSpeedButton(); });
     }
     var snowSnd = $("set-snow-sound");
     if (snowSnd) {
