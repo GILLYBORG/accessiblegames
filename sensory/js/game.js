@@ -664,8 +664,10 @@
         hum.off = 0;
       }
       if (!hum.src) return;
-      var level = want ? (calm() ? 0.35 : 0.6) : 0.0001;
-      hum.gain.gain.setTargetAtTime(level, actx.currentTime, want ? 0.12 : 0.35);
+      // kept low so the pops stand out; it dips a little more for a moment after each pop
+      hum.duck = Math.max(0, (hum.duck || 0) - dt);
+      var level = want ? (calm() ? 0.12 : 0.2) * (hum.duck > 0 ? 0.45 : 1) : 0.0001;
+      hum.gain.gain.setTargetAtTime(level, actx.currentTime, hum.duck > 0 ? 0.03 : want ? 0.12 : 0.35);
       hum.src.playbackRate.setTargetAtTime(settings.bubbleSpeed === "fast" ? 1.08 : 1, actx.currentTime, 0.3);
       hum.off = want ? 0 : hum.off + dt;
       if (hum.off > 2) humStop();
@@ -683,7 +685,8 @@
       var s = actx.createBufferSource(), g = actx.createGain();
       s.buffer = popBuf;
       s.playbackRate.value = 1.25 - clamp(size, 0, 1) * 0.4 + rand(-0.05, 0.05);
-      g.gain.value = calm() ? 0.5 : 0.85;
+      g.gain.value = calm() ? 0.7 : 1;
+      hum.duck = 0.35;
       s.connect(g); g.connect(master);
       s.start();
       return true;
