@@ -135,6 +135,10 @@ let CW = 1280, CH = 720, k = CW / IW;              // main canvas size and photo
 let view = { s: 1, left: 0, top: 0 };               // photo->screen
 const AW = 384, AH = 216, ka = AW / IW;            // small buffer for the soft lights
 const aur = document.createElement('canvas'); aur.width = AW; aur.height = AH;
+// two smaller copies of the lights, stretched back up, give the soft glow and blur of a real sky
+const blur1 = document.createElement('canvas'); blur1.width = AW / 2; blur1.height = AH / 2;
+const blur2 = document.createElement('canvas'); blur2.width = AW / 4; blur2.height = AH / 4;
+const b1 = blur1.getContext('2d'), b2 = blur2.getContext('2d');
 const actx = aur.getContext('2d');
 
 function strip(stops, soft) {                        // vertical colour strip (soft sides for painting)
@@ -351,7 +355,7 @@ const wave = (x, t, p) => Math.sin(x * 7.3 + t * 0.37 + p) * 0.5 + Math.sin(x * 
 
 const rayAt = (u, ph) => {
   const rr = 0.5 + 0.5 * Math.sin(u * 0.06 + T * 0.9 + ph) * Math.sin(u * 0.021 - T * 0.35 + ph);
-  return 0.6 + 0.4 * rr * rr + 0.15 * Math.sin(u * 0.13 - T * 0.6) * Math.sin(u * 0.037 + T * 0.2);
+  return 0.75 + 0.25 * rr * rr + 0.08 * Math.sin(u * 0.13 - T * 0.6) * Math.sin(u * 0.037 + T * 0.2);
 };
 let paintEnergy = 0;
 function drawPaint(now, I) {
@@ -373,11 +377,15 @@ function drawPaint(now, I) {
     const a = clamp(s * 0.48 * rayAt(p.x, p.seed) / (1 + paintEnergy * 1.2) * (1 - 0.55 * I), 0, 1);
     // about a third of the curtains are violet-blue rather than green
     const violet = p.seed < 0.35, g = violet ? 0.35 : 1;
+    // curtains lean and sway gently instead of standing straight up
+    const sk = 0.35 * Math.sin(T * 0.35 + p.x * 0.0025) + 0.12 * Math.sin(T * 0.8 + p.seed * 6.3);
+    actx.setTransform(1, 0, sk, 1, -sk * yb * ka, 0);
     actx.globalAlpha = a * g; actx.drawImage(SOFT_GREEN, x - w / 2, top, w, hh);
     actx.globalAlpha = a * (violet ? 1.3 : 0.8); actx.drawImage(SOFT_BLUE, x - w / 2, top, w, hh);
     actx.globalAlpha = Math.min(1, a * (calm ? 0.6 : 1) * (violet ? 1.4 : 1)); actx.drawImage(SOFT_PURPLE, x - w / 2, top, w, hh);
     if (!calm && p.seed > 0.55) { actx.globalAlpha = a * (p.seed - 0.45) * 1.4; actx.drawImage(SOFT_PINK, x - w / 2, top, w, hh); }
   }
+  actx.setTransform(1, 0, 0, 1, 0, 0);
   paint.length = keep;
   paintEnergy = Math.min(1, energy / 70);
 }
@@ -401,19 +409,22 @@ function drawAurora(I, purpleAmt, now) {
       const lump = clamp(0.3 + 0.7 * (0.5 + 0.5 * wave(x * 0.6, T * 0.8, R.ph)), 0, 1);
       // fine vertical rays that drift slowly sideways
       const rr = 0.5 + 0.5 * Math.sin(u * 0.06 + T * 0.9 + R.ph) * Math.sin(u * 0.021 - T * 0.35 + R.ph);
-      const rays = 0.62 + 0.38 * rr * rr + 0.12 * Math.sin(u * 0.13 - T * 0.6) * Math.sin(u * 0.037 + T * 0.2);
+      const rays = 0.75 + 0.25 * rr * rr + 0.08 * Math.sin(u * 0.13 - T * 0.6) * Math.sin(u * 0.037 + T * 0.2);
       const near = 0.6 + 0.4 * Math.exp(-Math.pow((u - focusX) / 650, 2));
-      const a = clamp(I * R.a * e * e * lump * lump * rays * near * 0.75 * (1 - 0.45 * paintEnergy), 0, 1);
+      const a = clamp(I * R.a * e * e * lump * lump * rays * near * 0.65 * (1 - 0.5 * paintEnergy), 0, 1);
       if (a < 0.004) continue;
       const yb = R.base + R.amp * Math.sin(x * R.f1 + T * R.s1 + R.ph) + R.amp * 0.4 * Math.sin(x * R.f2 - T * R.s2);
       const h = R.h * (0.75 + 0.25 * wave(x, T * 0.5, R.ph + 1)) * (0.85 + 0.2 * rr) * (0.7 + 0.3 * I);
       const top = (yb - h * (1 - TAIL)) * ka, hh = h * ka;
+      const sk = 0.3 * Math.sin(T * 0.3 + x * 4 + R.ph);
+      actx.setTransform(1, 0, sk, 1, -sk * yb * ka, 0);
       actx.globalAlpha = a;
       actx.drawImage(GREEN, c * step - colW / 2, top, colW, hh);
       actx.globalAlpha = a * 0.6; actx.drawImage(BLUE, c * step - colW / 2, top, colW, hh);
       if (purpleAmt > 0.01) { actx.globalAlpha = a * purpleAmt; actx.drawImage(PURPLE, c * step - colW / 2, top, colW, hh); }
     }
   }
+  actx.setTransform(1, 0, 0, 1, 0, 0);
   drawPaint(now, I);
   // keep the lights behind the hills
   actx.globalAlpha = 1; actx.globalCompositeOperation = 'destination-out';
@@ -437,10 +448,13 @@ function frame(now) {
   ctx.clearRect(0, 0, CW, CH);
   if (started && (keyHeld || $('auto').checked || ($('toggle').checked && toggledOn))) autoBrush(dt);
   if (drawAurora(I, purpleAmt, now)) {
-    // drawn twice, added together, for rich vivid colour
+    // the lights plus two blurred copies, added together: rich colour with a soft, hazy glow
+    b1.globalCompositeOperation = 'copy'; b1.drawImage(aur, 0, 0, blur1.width, blur1.height);
+    b2.globalCompositeOperation = 'copy'; b2.drawImage(blur1, 0, 0, blur2.width, blur2.height);
     ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
-    ctx.globalAlpha = 1; ctx.drawImage(aur, 0, 0, CW, CH);
-    ctx.globalAlpha = calm ? 0.25 : 0.5; ctx.drawImage(aur, 0, 0, CW, CH);
+    ctx.globalAlpha = 0.6; ctx.drawImage(aur, 0, 0, CW, CH);
+    ctx.globalAlpha = calm ? 0.3 : 0.4; ctx.drawImage(blur1, 0, 0, CW, CH);
+    ctx.globalAlpha = calm ? 0.35 : 0.5; ctx.drawImage(blur2, 0, 0, CW, CH);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = Math.max(I, paintEnergy) * 0.4; ctx.drawImage(groundGlow, 0, 0);
   }
