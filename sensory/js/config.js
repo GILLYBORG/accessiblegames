@@ -100,7 +100,7 @@ window.SENSORY_CONFIG = {
       group: "Move and explore",
       name: "Bubble Float",
       hint: "Make bubbles and pop them.",
-      label: "Bubble float. Tap to blow bubbles. Tap or look at a bubble to pop it. A switch press, or a tap on the bubble machine, makes the machine blow more bubbles.",
+      label: "Bubble float. Tap to blow bubbles. Tap or look at a bubble to pop it. Touch and hold, or rest the pointer on, the bubble machine and it blows bubbles, faster and faster. A switch press runs the machine for a moment.",
       // Optional: your own pictures to float inside the bubbles (square PNGs
       // with see-through backgrounds look best). Example:
       // pictures: ["images/star.png", "images/fish.png"]
@@ -158,8 +158,8 @@ window.SENSORY_CONFIG = {
   // SG's Canva bubble (see-through background), used for every bubble in
   // Bubble Float and Fish Tank. Leave empty to go back to the drawn bubbles.
   bubblePicture: "images/bubble.webp",
-  // SG's bubble machine in the bottom corner of Bubble Float. Its wands spin
-  // and blow bubbles on a switch press or a tap on the machine. Leave empty to hide it.
+  // SG's bubble machine in the bottom corner of Bubble Float. It blows bubbles while it is
+  // touched, hovered or switch-pressed, faster and bigger the longer. Leave empty to hide it.
   bubbleMachine: "images/bubble-machine.webp",
   // SG's recording of the machine running; it loops while the machine blows.
   bubbleMachineSound: "sounds/bubble-machine.m4a",
@@ -211,7 +211,6 @@ window.SENSORY_CONFIG = {
     scanSeconds: 2,  // how long each activity stays lit
     holdSeconds: 3,  // hold a switch this long inside an activity to go back to the menu (0 = off)
     teacherLock: false, // true hides the Home button so students stay in the Sensory Room (hold 3 s in Settings to turn off)
-    bubbleSpeed: "press", // Bubble Float machine: "press" (blows only on a press), or always on "slow", "medium", "fast"
     snowSound: "wind", // Snow Globe sound: "wind", "music" (wind and music box) or "bells" (wind and sleigh bells)
     bongoMode: "jam",  // Bongo Drums game: "jam", "band", "roll" (drumroll), "animals" or "echo"
     singStyle: "ripples", // Sing and See picture: "ripples", "garden", "sun", "paint", "fireworks", "creatures", "photo" or "galaxy"

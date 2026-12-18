@@ -555,11 +555,12 @@
     }
     return {
       ready: function () { return ready(img); },
-      layout: function () { // bottom left, about 40% of the height
-        var h = Math.min(H * 0.42, W * 0.5), s = h / MH;
+      layout: function (scale) { // bottom left, about 40% of the height (up to twice that while in use)
+        var h = Math.min(H * 0.42, W * 0.5) * (scale || 1);
+        h = Math.min(h, H * 0.95, W * 0.8 * MH / MW);
+        var s = h / MH;
         place = { x: Math.max(48, W * 0.04), y: H - h + 6 * s, s: s }; // clear of the corner lock button
       },
-      kick: function (amt) { spin = Math.min(spin + (amt == null ? (calm() ? 1.6 : 3) : amt), calm() ? 2.4 : 5); },
       hit: function (x, y) {
         var p = place;
         return x > p.x + 40 * p.s && x < p.x + (MW - 20) * p.s && y > p.y + 90 * p.s && y < p.y + MH * p.s;
@@ -569,9 +570,9 @@
         var w = wand(0.55, 1), p = place;
         return { x: p.x + w[0] * p.s, y: p.y + w[1] * p.s, s: p.s };
       },
-      update: function (dt, base) {
-        spin *= Math.exp(-dt * 0.9);
-        angle += ((calm() ? 0.25 : 0.4) * (base || 1) + spin) * dt;
+      update: function (dt, extra) { // extra: how much faster than its slow idle turn
+        spin += ((extra || 0) - spin) * Math.min(1, dt * (extra ? 1.5 : 0.8));
+        angle += ((calm() ? 0.25 : 0.4) + spin) * dt;
         hueT += dt / (calm() ? 70 : 40);
         if (ready(img) && looks.length < STEPS) looks.push(makeLook(looks.length)); // one per frame
       },
@@ -627,10 +628,13 @@
   }
 
   /* ---------- Bubble Float's background: plain soft light blue, lighter at the bottom ---------- */
-  function drawSoftBlue(g) {
-    var sky = g.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, calm() ? "#b4dbf1" : "#a3d4f2");
-    sky.addColorStop(1, calm() ? "#eaf6fc" : "#e6f5fd");
+  // Light, soft colours that slowly drift round the rainbow (about 60 s a trip, 100 s in calm).
+  function drawSoftBlue(g, time) {
+    var h = (200 + (time || 0) / (calm() ? 100 : 60) * 360) % 360, sat = calm() ? 55 : 70;
+    var sky = g.createLinearGradient(0, 0, W * 0.3, H);
+    sky.addColorStop(0, "hsl(" + Math.round(h) + "," + sat + "%,80%)");
+    sky.addColorStop(0.55, "hsl(" + Math.round(h + 45) + "," + sat + "%,86%)");
+    sky.addColorStop(1, "hsl(" + Math.round(h + 90) + "," + sat + "%,92%)");
     g.fillStyle = sky;
     g.fillRect(0, 0, W, H);
   }
@@ -640,25 +644,26 @@
      ===================================================================== */
   function BubbleFloat(activity) {
     var bubbles = [], pops = [], idle = 0, pictures = picturesFor(activity);
-    var machine = cfg.bubbleMachine ? BubbleMachine() : null, puffs = [];
+    var machine = cfg.bubbleMachine ? BubbleMachine() : null;
     function hasMachine() { return machine && machine.ready(); }
-    // Machine speed (Settings): how often it blows on its own, how fast the wheel turns
-    // and how hard it blows. "press" = only when pressed.
-    var SPEEDS = { press: { every: 0, spin: 1, blow: 1 }, slow: { every: 2.2, spin: 1, blow: 0.9 },
-      medium: { every: 1.1, spin: 2.2, blow: 1.1 }, fast: { every: 0.5, spin: 4, blow: 1.3 } };
-    function speed() { return SPEEDS[settings.bubbleSpeed] || SPEEDS.press; }
-    var autoT = 0;
-    // Touching (and holding) or hovering on the machine speeds it up: the wheel
-    // spins fast and a steady stream of bubbles comes out until the finger or pointer leaves.
-    var onMachine = {}, boost = 0, boostT = 0;
-    function boosting() { if (boost > 0) return true; for (var k in onMachine) if (onMachine[k]) return true; return false; }
-    // SG's machine sound: loops softly while the machine is blowing, then fades out.
-    var hum = { buf: null, loading: false, src: null, gain: null, hold: 0, off: 0 };
+    // The machine only works while it is being used: a finger touching (and holding)
+    // it, a mouse or eye-gaze pointer resting on it, or a switch press (a short run).
+    // The longer it is used, the faster it spins, the more bubbles pour out and the
+    // bigger it grows (up to twice its size). Let go and it stops, then slowly shrinks back.
+    var onMachine = {}, hoverT = 0, switchT = 0, holdT = 0, growV = 0, emitT = 0;
+    function machineOn() {
+      if (hoverT > 0 || switchT > 0) return true;
+      for (var k in onMachine) if (onMachine[k]) return true;
+      return false;
+    }
+    function ramp() { var f = Math.min(1, holdT / 7); return f * f * (3 - 2 * f); } // 0 at first, 1 after 7 s
+    function emitEvery() { return (0.42 - 0.34 * ramp()) * (calm() ? 1.6 : 1); }
+    // SG's machine sound: plays only while the machine is on, faster as it speeds up.
+    var hum = { buf: null, loading: false, src: null, gain: null, off: 0 };
     function humUpdate(dt) {
       if (!actx || !cfg.bubbleMachineSound || !hasMachine()) return;
       if (!hum.loading) { hum.loading = true; loadSound(cfg.bubbleMachineSound, function (b) { hum.buf = b; }); }
-      hum.hold = Math.max(0, hum.hold - dt);
-      var want = !!(speed().every || puffs.length || hum.hold > 0);
+      var want = machineOn();
       if (want && !hum.src && hum.buf && actx.state === "running") {
         hum.src = actx.createBufferSource(); hum.gain = actx.createGain();
         hum.src.buffer = hum.buf; hum.src.loop = true;
@@ -670,11 +675,11 @@
       if (!hum.src) return;
       // kept low so the pops stand out; it dips a little more for a moment after each pop
       hum.duck = Math.max(0, (hum.duck || 0) - dt);
-      var level = want ? (calm() ? 0.12 : 0.2) * (hum.duck > 0 ? 0.45 : 1) : 0.0001;
-      hum.gain.gain.setTargetAtTime(level, actx.currentTime, hum.duck > 0 ? 0.03 : want ? 0.12 : 0.35);
-      hum.src.playbackRate.setTargetAtTime(settings.bubbleSpeed === "fast" ? 1.08 : 1, actx.currentTime, 0.3);
+      var level = want ? (calm() ? 0.12 : 0.2) * (1 + ramp() * 0.4) * (hum.duck > 0 ? 0.45 : 1) : 0.0001;
+      hum.gain.gain.setTargetAtTime(level, actx.currentTime, want ? (hum.duck > 0 ? 0.03 : 0.1) : 0.06);
+      hum.src.playbackRate.setTargetAtTime(1 + ramp() * (calm() ? 0.15 : 0.35), actx.currentTime, 0.3);
       hum.off = want ? 0 : hum.off + dt;
-      if (hum.off > 2) humStop();
+      if (hum.off > 0.6) humStop();
     }
     // SG's pop recording (config bubblePopSound); the chime is the fallback.
     var popBuf = null, popLoading = false;
@@ -701,17 +706,10 @@
       hum.src.disconnect(); hum.gain.disconnect();
       hum.src = hum.gain = null;
     }
-    // The machine spins up and blows a little stream of bubbles out to the right.
-    function puff(n) {
-      machine.kick();
-      hum.hold = Math.max(hum.hold, 1.2);
-      var last = puffs.length ? Math.max.apply(null, puffs) : 0;
-      for (var i = 0; i < n; i++) puffs.push(last + (i + (puffs.length ? 1 : 0)) * rand(0.35, 0.6) * (calm() ? 1.5 : 1));
-    }
     function fromMachine() {
       var m = machine.mouth();
       // each bubble leaves at its own angle (some flat, some steep) so they spread out
-      var a = rand(-0.15, 0.75), v = rand(260, 520) * unit() * speed().blow * (calm() ? 0.6 : 1);
+      var a = rand(-0.15, 0.75), v = rand(260, 520) * unit() * (1 + ramp() * 0.6) * (calm() ? 0.6 : 1);
       blow(m.x, m.y + rand(-12, 12) * m.s, 1, { vx: v * Math.cos(a), vy: v * Math.sin(a), small: true });
     }
     var sprites = {};
@@ -740,7 +738,7 @@
       return c;
     }
     function blow(x, y, n, opt) {
-      var max = calm() ? 14 : 26;
+      var max = calm() ? 18 : 40;
       for (var i = 0; i < n; i++) {
         if (bubbles.length >= max) bubbles.shift();
         var r = rand(28, 62) * unit();
@@ -771,18 +769,22 @@
       if (!popSound((b.r / unit() - 28) / 34)) chime(noteFreq(note), { gain: 0.24, bend: 0.6, decay: 1.2 });
       announceSometimes("Pop!");
     }
+    function sw() { switchT = calm() ? 2 : 1.5; } // a switch press runs the machine for a moment
     return {
       start: function () {
         bubbleArtFor(1);
-        if (machine) machine.layout();
-        if (hasMachine()) puff(3); else blow(W / 2, H * 0.8, 3);
+        if (machine) machine.layout(1);
+        blow(W / 2, H * 0.8, 3);
       },
-      resize: function () { if (machine) machine.layout(); },
+      resize: function () { if (machine) machine.layout(1 + growV); },
       stop: function () { humStop(); },
       down: function (id, x, y) {
         var i = hit(x, y);
         if (i >= 0) pop(i);
-        else if (hasMachine() && machine.hit(x, y)) { onMachine[id] = true; puff(calm() ? 1 : 2); if (!hum.buf) chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
+        else if (hasMachine() && machine.hit(x, y)) {
+          onMachine[id] = true;
+          if (!hum.buf) chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 });
+        }
         else { blow(x, y, 2); chime(noteFreq(rand(3, 8)), { gain: 0.08, attack: 0.05, decay: 0.8 }); }
       },
       move: function (id, x, y) { if (id in onMachine) onMachine[id] = hasMachine() && machine.hit(x, y); },
@@ -790,7 +792,7 @@
       look: function (x, y, dt) { // resting the pointer on a bubble pops it
         var i = hit(x, y);
         if (i < 0) {
-          if (hasMachine() && machine.hit(x, y)) boost = 0.25; // hovering on the machine
+          if (hasMachine() && machine.hit(x, y)) hoverT = 0.15; // hovering on the machine
           return false;
         }
         bubbles[i].look += dt;
@@ -799,41 +801,36 @@
       },
       dwell: function (x, y) {
         if (hit(x, y) >= 0) return;
-        if (hasMachine() && machine.hit(x, y)) puff(calm() ? 2 : 4); else blow(x, y, 2);
+        if (hasMachine() && machine.hit(x, y)) sw(); else blow(x, y, 2);
       },
-      press: function () { // a switch press: the bubble machine blows a stream
-        if (hasMachine()) puff(calm() ? 3 : 5);
+      press: function () { // a switch press runs the bubble machine for a moment
+        if (hasMachine()) sw();
         else blow(rand(0.2, 0.8) * W, H + 40 * unit(), 3);
         if (!(hasMachine() && hum.buf)) chime(noteFreq(rand(3, 8)), { gain: 0.1, attack: 0.05, decay: 0.8 });
       },
       update: function (dt) {
         idle += dt;
-        if (!bubbles.length && idle > 3) {
-          idle = 0;
-          if (hasMachine()) puff(1); else blow(rand(0.2, 0.8) * W, H + 50 * unit(), 1);
-        }
+        if (!bubbles.length && idle > 3) { idle = 0; blow(rand(0.3, 0.9) * W, H + 50 * unit(), 1); }
         if (bubbles.length) idle = 0;
-        boost = Math.max(0, boost - dt);
-        if (hasMachine() && boosting()) {
-          machine.kick(dt * (calm() ? 3 : 6)); // keeps the wheel spinning fast
-          hum.hold = Math.max(hum.hold, 0.6);
-          boostT += dt;
-          if (boostT > (calm() ? 0.55 : 0.3) && bubbles.length < (calm() ? 14 : 24)) { boostT = 0; fromMachine(); }
-        } else boostT = 0.2; // the first bubble comes quickly
+        hoverT = Math.max(0, hoverT - dt);
+        switchT = Math.max(0, switchT - dt);
+        var on = hasMachine() && machineOn();
+        if (on) {
+          holdT += dt;
+          growV = Math.min(1, growV + dt / (calm() ? 12 : 8)); // slowly grows, up to twice as big
+          emitT += dt;
+          if (emitT > emitEvery() && bubbles.length < (calm() ? 16 : 36)) { emitT = 0; fromMachine(); }
+        } else {
+          holdT = 0;
+          growV = Math.max(0, growV - dt / 6); // slowly shrinks back
+          emitT = 1; // the first bubble comes straight away next time
+        }
         humUpdate(dt);
         if (actx && !popLoading) { popLoading = true; loadSound(cfg.bubblePopSound, function (b) { popBuf = b; }); }
         if (machine) {
-          machine.layout();
-          machine.update(dt, calm() ? 1 + (speed().spin - 1) * 0.5 : speed().spin);
-          if (hasMachine() && speed().every) {
-            autoT += dt;
-            // (never so many that old bubbles have to vanish)
-            if (autoT > speed().every * (calm() ? 1.6 : 1) && bubbles.length < (calm() ? 10 : 20)) { autoT = 0; puffs.push(0); }
-          }
-          for (var q = puffs.length - 1; q >= 0; q--) {
-            puffs[q] -= dt;
-            if (puffs[q] <= 0) { puffs.splice(q, 1); fromMachine(); }
-          }
+          var gEase = growV * growV * (3 - 2 * growV);
+          machine.layout(1 + gEase);
+          machine.update(dt, on ? (2 + ramp() * (calm() ? 6 : 16)) : 0);
         }
         for (var i = bubbles.length - 1; i >= 0; i--) {
           var b = bubbles[i];
@@ -850,7 +847,7 @@
         for (i = pops.length - 1; i >= 0; i--) { pops[i].age += dt; if (pops[i].age > 0.9) pops.splice(i, 1); }
       },
       draw: function (g, time) {
-        drawSoftBlue(g);
+        drawSoftBlue(g, time);
         if (machine) machine.draw(g);
         bubbles.forEach(function (b) {
           var r = b.r * easeOut(b.grow) * (1 + Math.sin(b.ph * 2) * 0.03);
@@ -4871,11 +4868,6 @@
     if (singMeter) {
       singMeter.checked = !!settings.singMeter;
       singMeter.addEventListener("change", function () { settings.singMeter = singMeter.checked; saveSettings(); });
-    }
-    var bubSpd = $("set-bubble-speed");
-    if (bubSpd) {
-      bubSpd.value = settings.bubbleSpeed || "press";
-      bubSpd.addEventListener("change", function () { settings.bubbleSpeed = bubSpd.value; saveSettings(); });
     }
     var snowSnd = $("set-snow-sound");
     if (snowSnd) {
