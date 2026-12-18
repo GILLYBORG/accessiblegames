@@ -4622,6 +4622,7 @@
       }).join("") + '</svg>',
     snowball: '<img src="../home/thumbs/snowball.jpg" alt="" style="width:100%;height:100%;aspect-ratio:16/9;object-fit:cover;display:block">',
     drawtune: '<img src="../home/thumbs/draw-tune.jpg" alt="" style="width:100%;height:100%;object-fit:cover;display:block">',
+    aurora: '<img src="../home/thumbs/northern-lights.jpg?v=20261218" alt="" style="width:100%;height:100%;object-fit:cover;display:block">',
     walk: '<img src="../home/thumbs/snow-walk.jpg" alt="" style="width:100%;height:100%;aspect-ratio:16/9;object-fit:cover;display:block">',
     peek: '<img src="../home/thumbs/peek-and-find.jpg" alt="" style="width:100%;height:100%;object-fit:cover;display:block">',
     fireworks: '<svg viewBox="0 0 160 90" aria-hidden="true"><defs><filter id="a6" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.2"/></filter></defs><rect width="160" height="90" fill="#070a22"/><g filter="url(#a6)" stroke-linecap="round" stroke-width="2.5">' +
