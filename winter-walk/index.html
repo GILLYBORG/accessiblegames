@@ -293,4 +293,5 @@ let pt=0;const loop=n=>{const raw=(n-pt)/1000,dt=cl(raw,.001,.05);pt=n;frame(dt)
 window.__walk={to(x,s=3){window.__hold=1;begin();walk=false;d=Math.max(0,x-.2);for(let i=0;i<s*20;i++){const r=R.render;R.render=()=>{};frame(.05);R.render=r}frame(.03)}};
 requestAnimationFrame(n=>{pt=n;loop(n)});
 }}
-</script></body></html>
+</script><script src="../shared/fullscreen-lock.js?v=20261218c"></script>
+</body></html>

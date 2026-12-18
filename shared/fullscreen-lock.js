@@ -1,8 +1,9 @@
 /* Full-screen lock: a teacher lock that keeps a game in full screen, a stand-in
    for iPad Guided Access on Chromebooks (which have nothing like it built in).
 
-   Turn it on with ?fslock=1 on a game's link, or a button with data-fslock-start
-   (Monster Sort has one at the bottom of Settings).
+   Every game shows a small lock button in the bottom-left corner. Tap it to lock.
+   ?fslock=1 on a game's link opens a big "Lock full screen" start screen instead,
+   and a button with data-fslock-start locks too (Monster Sort Settings has one).
    1. A "Lock full screen" start screen appears. The teacher taps it once
       (browsers only allow full screen after a tap or key press).
    2. While locked:
@@ -67,6 +68,7 @@
 
   /* ---------- Building the screens ---------- */
   var LOCK_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
+  var OPEN_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
   var FS_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function css() {
@@ -86,17 +88,22 @@
       ".fsl-start .fsl-skip{min-height:52px;padding:8px 22px;border:3px solid #4a5d86;border-radius:14px;background:#1f2f54;color:#f6f2e7;" +
       "font:700 18px/1.2 'Atkinson Hyperlegible',system-ui,sans-serif;cursor:pointer}" +
       ".fsl-start .fsl-skip:focus-visible{outline:5px solid #fff;outline-offset:3px}" +
-      ".fsl-badge{position:fixed;z-index:2147483646;bottom:max(10px,env(safe-area-inset-bottom));left:max(10px,env(safe-area-inset-left));" +
-      "width:48px;height:48px;padding:0;border:3px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(20,33,61,.55);color:#fff;" +
-      "cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;opacity:.6}" +
+      /* A quarter circle tucked into the bottom-left corner, so it covers as little of the game as possible. */
+      ".fsl-badge{position:fixed;z-index:2147483646;bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px);" +
+      "width:42px;height:42px;padding:0;margin:0;border:0;border-radius:0 42px 0 0;background:rgba(20,33,61,.5);color:#fff;" +
+      "cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;opacity:.75;" +
+      "transition:width .15s,height .15s,border-radius .15s}" +
       ".fsl-badge[hidden]{display:none}" +
       ".fsl-badge:hover,.fsl-badge.is-holding,.fsl-badge:focus-visible{opacity:1}" +
-      ".fsl-badge:focus-visible{outline:4px solid #ffd23f;outline-offset:3px}" +
-      ".fsl-badge>svg{position:absolute;inset:9px;width:24px;height:24px}" +
-      ".fsl-ring{position:absolute;inset:-3px;width:48px;height:48px;transform:rotate(-90deg);pointer-events:none}" +
-      ".fsl-ring circle{fill:none;stroke:#ffd23f;stroke-width:5;stroke-dasharray:132;stroke-dashoffset:132}" +
-      ".fsl-tip{position:fixed;z-index:2147483646;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 58px);left:max(10px,env(safe-area-inset-left));" +
-      "padding:8px 14px;border-radius:12px;background:#14213d;color:#fff;border:2px solid #ffd23f;font:700 17px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif;pointer-events:none}" +
+      ".fsl-badge:focus-visible{outline:4px solid #ffd23f;outline-offset:-4px}" +
+      ".fsl-badge .fsl-icon{position:absolute;left:5px;bottom:5px;width:20px;height:20px}.fsl-badge .fsl-icon svg{display:block;width:100%;height:100%}" +
+      ".fsl-badge.is-locked{background:rgba(20,33,61,.85);opacity:.85}" +
+      ".fsl-badge.is-holding{width:64px;height:64px;border-radius:0 64px 0 0;background:#14213d}" +
+      ".fsl-tip{position:fixed;z-index:2147483646;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);left:calc(env(safe-area-inset-left,0px) + 8px);" +
+      "padding:8px 14px 10px;border-radius:12px;background:#14213d;color:#fff;border:2px solid #ffd23f;font:700 17px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif;pointer-events:none}" +
+      ".fsl-bar{display:block;margin-top:6px;height:8px;border-radius:4px;background:#3c4a66;overflow:hidden}" +
+      ".fsl-bar i{display:block;height:100%;width:0;background:#ffd23f}" +
+      "@media (prefers-reduced-motion:reduce){.fsl-badge{transition:none}}" +
       ".fsl-tip[hidden]{display:none}" +
       "html.fsl-locked .fsl-hide{display:none!important}" +
       "html.fsl-locked,html.fsl-locked body{overscroll-behavior:none}" +
@@ -116,7 +123,7 @@
     ui.start.innerHTML =
       '<button type="button" class="fsl-go">' + LOCK_SVG + '<span>Lock full screen</span></button>' +
       '<p class="fsl-small">The game stays in full screen. If it leaves full screen, any tap brings it back. ' +
-      'To unlock, press and hold the lock button in the bottom corner for ' + opts.holdSeconds + ' seconds.</p>' +
+      'To unlock, press and hold the lock in the bottom-left corner for ' + opts.holdSeconds + ' seconds.</p>' +
       '<button type="button" class="fsl-skip">Play without the lock</button>';
     ui.start.querySelector(".fsl-go").addEventListener("click", function () { lock(); });
     ui.start.querySelector(".fsl-skip").addEventListener("click", function () { started = false; ui.start.hidden = true; update(); });
@@ -135,13 +142,14 @@
     ui.badge.className = "fsl-badge";
     ui.badge.setAttribute("aria-label", "Teacher: press and hold for " + opts.holdSeconds + " seconds to unlock");
     ui.badge.hidden = true;
-    ui.badge.innerHTML = LOCK_SVG + '<svg class="fsl-ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/></svg>';
-    ui.ring = ui.badge.querySelector(".fsl-ring circle");
+    ui.badge.innerHTML = '<span class="fsl-icon"></span>';
+    ui.badgeIcon = ui.badge.querySelector(".fsl-icon");
 
     ui.tip = document.createElement("div");
     ui.tip.className = "fsl-tip";
     ui.tip.hidden = true;
-    ui.tip.textContent = "Keep holding to unlock";
+    ui.tip.innerHTML = 'Keep holding to unlock<span class="fsl-bar"><i></i></span>';
+    ui.ring = ui.tip.querySelector(".fsl-bar i");
 
     document.body.appendChild(ui.cover);
     document.body.appendChild(ui.start);
@@ -162,7 +170,7 @@
       hold = { raf: 0 };
       (function step() {
         var f = Math.min(1, (performance.now() - t0) / ms);
-        ui.ring.style.strokeDashoffset = String(132 * (1 - f));
+        ui.ring.style.width = (f * 100) + "%";
         if (f >= 1) { cancel(); unlock(); return; }
         hold.raf = requestAnimationFrame(step);
       })();
@@ -172,7 +180,7 @@
       cancelAnimationFrame(hold.raf);
       hold = null;
       b.classList.remove("is-holding");
-      ui.ring.style.strokeDashoffset = "132";
+      ui.ring.style.width = "0";
       ui.tip.hidden = true;
     }
     b.addEventListener("pointerdown", function (e) {
@@ -181,9 +189,17 @@
     });
     ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) { b.addEventListener(t, cancel); });
     b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
-    b.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); });
+    // Unlocked: a tap or click locks. Locked: only a long hold unlocks.
+    b.addEventListener("click", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (!locked && performance.now() - lastUnlock > 800) lock();
+    });
     b.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (!e.repeat) begin(null); }
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault(); e.stopPropagation();
+        if (e.repeat) return;
+        if (locked) begin(null); else lock();
+      }
     });
     b.addEventListener("keyup", function (e) { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); cancel(); } });
     b.addEventListener("blur", cancel);
@@ -200,8 +216,10 @@
     enterFs();
     update();
   }
+  var lastUnlock = -1e9;
   function unlock() {
     locked = false;
+    lastUnlock = performance.now();
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     root.classList.remove("fsl-locked");
     exitFs();
@@ -217,7 +235,13 @@
   function update() {
     var inFs = !!fsElement();
     ui.cover.hidden = !(locked && !inFs && canFs());
-    ui.badge.hidden = !locked;
+    ui.badge.hidden = false;
+    ui.badge.classList.toggle("is-locked", locked);
+    ui.badgeIcon.innerHTML = locked ? LOCK_SVG : OPEN_SVG;
+    ui.badge.setAttribute("aria-label", locked ?
+      "Locked. Teacher: press and hold for " + opts.holdSeconds + " seconds to unlock" :
+      "Lock full screen");
+    ui.badge.title = locked ? "Hold " + opts.holdSeconds + " seconds to unlock" : "Lock full screen";
   }
 
   // Back gesture, Alt+Left and the Back key: stay on the page.
@@ -287,7 +311,7 @@
   function wireStartButtons() {
     document.addEventListener("click", function (e) {
       var b = e.target.closest && e.target.closest("[data-fslock-start]");
-      if (!b || locked) return;
+      if (!b || locked || (ui.badge && b === ui.badge)) return;
       e.preventDefault();
       var panel = b.closest(".overlay, [role='dialog']");
       var done = panel && panel.querySelector("[data-close]");
@@ -303,9 +327,10 @@
     var wanted = opts.auto || /[?&]fslock=1\b/.test(location.search);
     var resume = false;
     try { resume = sessionStorage.getItem(KEY) === "1"; } catch (e) {}
-    if (!wanted && !resume) return;
+    // The corner lock button is always there: tap to lock, hold to unlock.
     build();
     guard();
+    if (!wanted && !resume) { update(); return; }
     if (resume) {
       // After a refresh: still locked; full screen needs a tap, so the cover shows.
       locked = true; started = true;
