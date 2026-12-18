@@ -207,6 +207,7 @@ window.SENSORY_CONFIG = {
     scanSeconds: 2,  // how long each activity stays lit
     holdSeconds: 3,  // hold a switch this long inside an activity to go back to the menu (0 = off)
     teacherLock: false, // true hides the Home button so students stay in the Sensory Room (hold 3 s in Settings to turn off)
+    bubbleSpeed: "press", // Bubble Float machine: "press" (blows only on a press), or always on "slow", "medium", "fast"
     snowSound: "wind", // Snow Globe sound: "wind", "music" (wind and music box) or "bells" (wind and sleigh bells)
     bongoMode: "jam",  // Bongo Drums game: "jam", "band", "roll" (drumroll), "animals" or "echo"
     singStyle: "ripples", // Sing and See picture: "ripples", "garden", "sun", "paint", "fireworks", "creatures", "photo" or "galaxy"
