@@ -512,7 +512,7 @@
       ready: function () { return ready(img); },
       layout: function () { // bottom left, about 40% of the height
         var h = Math.min(H * 0.42, W * 0.5), s = h / MH;
-        place = { x: Math.max(8, W * 0.02), y: H - h + 6 * s, s: s };
+        place = { x: Math.max(48, W * 0.04), y: H - h + 6 * s, s: s }; // clear of the corner lock button
       },
       kick: function () { spin = Math.min(spin + (calm() ? 1.6 : 3), calm() ? 2.4 : 5); },
       hit: function (x, y) {
