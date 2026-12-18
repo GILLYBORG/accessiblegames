@@ -112,12 +112,8 @@ if (params.get('auto') === '1') $('auto').checked = true;
 const IW = 1920, IH = 1080;
 const HORIZON = [[0,683],[200,705],[400,735],[600,780],[800,815],[1000,850],[1030,845],[1100,815],[1160,785],
   [1245,768],[1280,775],[1310,792],[1400,800],[1490,795],[1540,770],[1600,728],[1700,705],[1800,688],[1920,670]];
-// Brightest stars in the photo: these twinkle gently.
-const STARS = [[1702,667],[1509,578],[1698,250],[327,243],[1195,181],[1091,333],[1028,167],[1572,454],[1318,437],
-  [1472,392],[1624,211],[990,401],[1076,228],[680,459],[663,53],[967,419],[1356,603],[148,29],[1123,520],
-  [815,652],[1527,146],[1531,101],[1067,667],[1453,182],[857,589],[1487,451],[1205,484],[1131,235],[712,567],
-  [894,308],[872,614],[743,424],[1096,173],[416,167],[738,355],[1417,190],[1427,58],[1580,318],[943,243],
-  [1143,320],[1912,349],[652,379],[1569,539],[1286,586],[599,424],[1436,274],[1384,63]];
+// Stars in the photo, brightest first: they shimmer very gently.
+const STARS = [[1776,330],[1195,181],[327,243],[1698,250],[1509,578],[1702,667],[1138,703],[338,591],[1118,75],[1090,333],[960,688],[1109,631],[629,124],[1265,163],[868,375],[1901,621],[811,373],[1472,392],[1028,167],[1624,211],[1086,239],[1087,239],[156,427],[1436,303],[1318,437],[663,53],[1276,602],[1376,424],[680,459],[1271,681],[148,29],[1111,363],[1531,101],[1356,180],[416,240],[1591,477],[863,678],[990,401],[1480,15],[848,707],[1076,228],[176,335],[1493,774],[872,672],[1173,678],[1356,603],[1131,234],[967,419],[1771,16],[1572,454],[1067,666],[1049,754],[551,48],[1868,126],[1529,303],[964,409],[872,614],[466,132],[1343,209],[1388,735],[885,738],[259,141],[1248,144],[416,167],[773,366],[743,424],[980,705],[906,787],[1487,451],[1287,763],[1203,11],[876,458],[712,567],[978,583],[794,791],[1205,484],[1123,520],[1623,637],[815,652],[681,749],[743,786],[100,241],[1063,263],[1140,382],[1533,472],[1295,751],[1527,146],[1453,182],[1162,214],[1512,263],[840,798],[947,199],[539,611],[1153,12],[1095,240],[767,316],[1445,605],[1709,17],[1096,173],[688,104],[1156,239],[1143,320],[1143,321],[1203,18],[1567,547],[857,589],[264,152],[1258,160],[1417,189],[455,499],[1170,704],[909,103],[1104,152],[826,336],[702,561],[550,595],[442,154],[894,308],[1199,443],[599,424],[1515,463],[788,619],[751,790],[623,271],[738,355],[435,380],[858,687],[975,280],[1155,315],[890,347],[652,379],[1285,600],[767,717],[1580,318],[1569,539],[934,722],[807,796],[1732,39],[1060,61],[598,254],[990,382],[730,630],[1427,58],[1912,349],[519,362],[245,518],[681,343],[729,371],[1073,386],[449,442],[1274,551],[1279,459],[1307,470],[1126,240],[943,243],[1695,402],[295,444],[1212,516],[1144,332],[536,531],[1051,771],[1103,47],[1128,544],[779,15],[1384,63],[1527,393],[483,430],[1104,477],[1379,611],[1586,638],[935,91],[429,322],[955,415],[1696,462],[1351,586],[760,790],[385,4],[565,259],[775,279],[943,327],[908,432],[1286,586],[1501,673],[832,768],[588,178],[1436,274],[1495,344],[1107,510],[1003,796],[651,334],[1134,365],[1744,516],[1662,578],[947,702],[1407,742],[1429,188],[996,280],[1356,609],[1084,9],[986,92],[880,271],[547,308],[1157,408],[1312,737],[951,780],[1026,25],[1371,112],[1456,159],[1339,505],[1149,542],[1293,139],[485,295],[1115,514],[975,528],[1159,551],[223,669],[882,63],[620,115],[1226,295],[839,313],[1473,368],[766,791],[767,791],[1667,573],[1174,632],[1056,671],[976,782],[802,36],[1034,75],[1329,75],[936,171],[399,195],[720,217],[993,730],[1314,106],[636,326],[1583,451],[1654,534],[1511,755],[1111,3],[388,41],[683,86],[387,162],[589,250],[1427,397],[1041,690],[1269,723],[635,3],[1233,286],[136,364],[1592,408],[1035,424],[1186,447],[1138,615],[495,623],[907,53],[1171,71],[298,317],[1055,498],[1170,670]];
 const horizonAt = x => {
   for (let i = 1; i < HORIZON.length; i++) {
     const [x1, y1] = HORIZON[i], [x0, y0] = HORIZON[i - 1];
@@ -156,15 +152,18 @@ function strip(stops, soft) {                        // vertical colour strip (s
 }
 const TAIL = 0.1;                                    // part of the strip that hangs below the bright edge
 const GREEN_STOPS = ([[0, 'rgba(30,255,170,0)'], [0.3, 'rgba(30,255,170,0.25)'], [0.62, 'rgba(40,255,130,0.75)'],
-  [0.86, 'rgba(190,255,210,1)'], [0.91, 'rgba(60,255,140,0.75)'], [1, 'rgba(40,255,130,0)']]);
+  [0.86, 'rgba(80,255,160,0.95)'], [0.91, 'rgba(40,235,140,0.7)'], [1, 'rgba(40,255,130,0)']]);
 // strong auroras get a pink-magenta lower edge
 const PINK_STOPS = ([[0, 'rgba(255,60,170,0)'], [0.7, 'rgba(255,60,170,0)'], [0.88, 'rgba(255,80,190,0.8)'],
   [0.95, 'rgba(255,60,160,0.5)'], [1, 'rgba(255,60,160,0)']]);
-const PURPLE_STOPS = ([[0, 'rgba(160,60,255,0)'], [0.16, 'rgba(185,80,255,0.6)'], [0.36, 'rgba(130,90,255,0.3)'],
-  [0.55, 'rgba(90,120,255,0)'], [1, 'rgba(0,0,0,0)']]);
+const PURPLE_STOPS = ([[0, 'rgba(150,50,255,0)'], [0.14, 'rgba(170,60,255,0.75)'], [0.34, 'rgba(130,70,255,0.45)'],
+  [0.55, 'rgba(90,90,255,0)'], [1, 'rgba(0,0,0,0)']]);
+// deep blue in the middle of the curtain, between the green and the purple
+const BLUE_STOPS = ([[0, 'rgba(40,80,255,0)'], [0.22, 'rgba(50,90,255,0.35)'], [0.45, 'rgba(40,110,255,0.6)'],
+  [0.7, 'rgba(30,140,255,0.25)'], [0.86, 'rgba(30,140,255,0)'], [1, 'rgba(0,0,0,0)']]);
 
-const GREEN = strip(GREEN_STOPS), PURPLE = strip(PURPLE_STOPS);
-const SOFT_GREEN = strip(GREEN_STOPS, true), SOFT_PURPLE = strip(PURPLE_STOPS, true), SOFT_PINK = strip(PINK_STOPS, true);
+const GREEN = strip(GREEN_STOPS), PURPLE = strip(PURPLE_STOPS), BLUE = strip(BLUE_STOPS);
+const SOFT_GREEN = strip(GREEN_STOPS, true), SOFT_PURPLE = strip(PURPLE_STOPS, true), SOFT_PINK = strip(PINK_STOPS, true), SOFT_BLUE = strip(BLUE_STOPS, true);
 const groundMask = document.createElement('canvas'); groundMask.width = AW; groundMask.height = AH;
 (function () {
   const g = groundMask.getContext('2d');
@@ -355,7 +354,7 @@ const rayAt = (u, ph) => {
   return 0.6 + 0.4 * rr * rr + 0.15 * Math.sin(u * 0.13 - T * 0.6) * Math.sin(u * 0.037 + T * 0.2);
 };
 let paintEnergy = 0;
-function drawPaint(now) {
+function drawPaint(now, I) {
   const calm = $('calm').checked, fadeS = calm ? 9 : 6.5;
   let energy = 0, keep = 0;
   const w = 70 * ka;
@@ -370,9 +369,13 @@ function drawPaint(now) {
     const yb = p.y + 10 * Math.sin(T * 0.9 + p.seed * 6.3);
     const x = (p.x + 12 * Math.sin(T * 0.5 + p.y * 0.01)) * ka;
     const top = (yb - h * (1 - TAIL)) * ka, hh = h * ka;
-    const a = clamp(s * 0.36 * rayAt(p.x, p.seed), 0, 1);
-    actx.globalAlpha = a; actx.drawImage(SOFT_GREEN, x - w / 2, top, w, hh);
-    actx.globalAlpha = a * (calm ? 0.45 : 0.85); actx.drawImage(SOFT_PURPLE, x - w / 2, top, w, hh);
+    // dense painting is toned down so colours stay rich instead of adding up to white
+    const a = clamp(s * 0.48 * rayAt(p.x, p.seed) / (1 + paintEnergy * 1.2) * (1 - 0.55 * I), 0, 1);
+    // about a third of the curtains are violet-blue rather than green
+    const violet = p.seed < 0.35, g = violet ? 0.35 : 1;
+    actx.globalAlpha = a * g; actx.drawImage(SOFT_GREEN, x - w / 2, top, w, hh);
+    actx.globalAlpha = a * (violet ? 1.3 : 0.8); actx.drawImage(SOFT_BLUE, x - w / 2, top, w, hh);
+    actx.globalAlpha = Math.min(1, a * (calm ? 0.6 : 1) * (violet ? 1.4 : 1)); actx.drawImage(SOFT_PURPLE, x - w / 2, top, w, hh);
     if (!calm && p.seed > 0.55) { actx.globalAlpha = a * (p.seed - 0.45) * 1.4; actx.drawImage(SOFT_PINK, x - w / 2, top, w, hh); }
   }
   paint.length = keep;
@@ -400,17 +403,18 @@ function drawAurora(I, purpleAmt, now) {
       const rr = 0.5 + 0.5 * Math.sin(u * 0.06 + T * 0.9 + R.ph) * Math.sin(u * 0.021 - T * 0.35 + R.ph);
       const rays = 0.62 + 0.38 * rr * rr + 0.12 * Math.sin(u * 0.13 - T * 0.6) * Math.sin(u * 0.037 + T * 0.2);
       const near = 0.6 + 0.4 * Math.exp(-Math.pow((u - focusX) / 650, 2));
-      const a = clamp(I * R.a * e * e * lump * lump * rays * near * 0.75, 0, 1);
+      const a = clamp(I * R.a * e * e * lump * lump * rays * near * 0.75 * (1 - 0.45 * paintEnergy), 0, 1);
       if (a < 0.004) continue;
       const yb = R.base + R.amp * Math.sin(x * R.f1 + T * R.s1 + R.ph) + R.amp * 0.4 * Math.sin(x * R.f2 - T * R.s2);
       const h = R.h * (0.75 + 0.25 * wave(x, T * 0.5, R.ph + 1)) * (0.85 + 0.2 * rr) * (0.7 + 0.3 * I);
       const top = (yb - h * (1 - TAIL)) * ka, hh = h * ka;
       actx.globalAlpha = a;
       actx.drawImage(GREEN, c * step - colW / 2, top, colW, hh);
+      actx.globalAlpha = a * 0.6; actx.drawImage(BLUE, c * step - colW / 2, top, colW, hh);
       if (purpleAmt > 0.01) { actx.globalAlpha = a * purpleAmt; actx.drawImage(PURPLE, c * step - colW / 2, top, colW, hh); }
     }
   }
-  drawPaint(now);
+  drawPaint(now, I);
   // keep the lights behind the hills
   actx.globalAlpha = 1; actx.globalCompositeOperation = 'destination-out';
   actx.drawImage(groundMask, 0, 0);
@@ -424,7 +428,7 @@ function frame(now) {
   if (on) level = Math.min(1, level + dt / (calm ? 9 : 6));
   else level = Math.max(0, level - dt / (calm ? 7 : 5));
   const I = (1 - Math.pow(1 - level, 2)) * (calm ? 0.75 : 1);   // quick first glow, then slow build
-  const purpleAmt = clamp((level - 0.35) / 0.5, 0, 1) * (calm ? 0.5 : 0.9);
+  const purpleAmt = clamp((level - 0.15) / 0.5, 0, 1) * (calm ? 0.6 : 1);
   T += dt * (calm ? 0.45 : 0.7) * (0.6 + 0.6 * level);
   if (!downs.size && !(performance.now() - lastHover < 2500)) focusTarget = IW / 2 + Math.sin(T * 0.2) * 500;
   focusX += (focusTarget - focusX) * Math.min(1, dt * 0.8);
@@ -436,17 +440,18 @@ function frame(now) {
     // drawn twice, added together, for rich vivid colour
     ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 1; ctx.drawImage(aur, 0, 0, CW, CH);
-    ctx.globalAlpha = calm ? 0.35 : 0.65; ctx.drawImage(aur, 0, 0, CW, CH);
+    ctx.globalAlpha = calm ? 0.25 : 0.5; ctx.drawImage(aur, 0, 0, CW, CH);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = Math.max(I, paintEnergy) * 0.4; ctx.drawImage(groundGlow, 0, 0);
   }
-  // twinkling stars (slow, gentle)
+  // stars shimmer very gently: each one slowly brightens and dims on its own rhythm
   ctx.globalCompositeOperation = 'lighter';
   const sr = starSprite.width / 2, tw = now / 1000 * (calm ? 0.5 : 1);
   STARS.forEach(([x, y], i) => {
-    const a = 0.5 + 0.5 * Math.sin(tw * (0.9 + (i % 7) * 0.23) + i * 1.7);
-    ctx.globalAlpha = 0.15 + 0.55 * a * a;
-    ctx.drawImage(starSprite, x * k - sr, y * k - sr);
+    const big = i < 50, r = big ? sr : sr * 0.6;
+    const a = 0.5 + 0.5 * Math.sin(tw * (0.6 + (i * 0.37 % 1) * 0.9) + i * 2.399);
+    ctx.globalAlpha = big ? 0.12 + 0.3 * a : 0.05 + 0.18 * a;
+    ctx.drawImage(starSprite, x * k - r, y * k - r, r * 2, r * 2);
   });
   // falling snow
   if ($('snow').checked) {
