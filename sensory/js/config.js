@@ -125,6 +125,13 @@ window.SENSORY_CONFIG = {
       href: "../draw-tune/?from=sensory" // opens its own page; its main button comes back here
     },
     {
+      id: "aurora",
+      group: "Move and explore",
+      name: "Northern Lights",
+      hint: "Paint the night sky with the northern lights.",
+      href: "../northern-lights/?from=sensory" // opens its own page; its main button comes back here
+    },
+    {
       id: "sing",
       group: "Move and explore",
       name: "Sing and See",
