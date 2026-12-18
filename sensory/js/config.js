@@ -155,6 +155,10 @@ window.SENSORY_CONFIG = {
   // weight sets how often it visits (1 is normal). rare: true means it never
   // lives in the tank and only one visits at a time.
   // Write [] to use the drawn fish. Pictures added with "Add your own picture" win.
+  // SG's Canva bubble (see-through background), used for every bubble in
+  // Bubble Float and Fish Tank. Leave empty to go back to the drawn bubbles.
+  bubblePicture: "images/bubble.webp",
+
   fishPictures: [
     { src: "images/fish/clownfish.webp" },
     { src: "images/fish/bannerfish.webp" },
