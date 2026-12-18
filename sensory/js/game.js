@@ -471,82 +471,29 @@
   }
 
   /* ---------- SG's bubble machine (config bubbleMachine) ----------
-     The picture has a see-through hole where the wand wheel is. Behind the hole
-     we draw the dark inside and a wheel of 8 wands that turns, so the wands
-     really spin. Numbers below are in the picture's own pixels (528 x 599). */
+     SG's flat cartoon machine has a see-through oval where the wand wheel is.
+     Behind it we draw the inside of the opening and a wheel of 6 wand rings that
+     turns. Numbers below are in the picture's own pixels (334 x 470). */
   function BubbleMachine() {
-    var img = new Image(), MW = 528, MH = 599, HUB = [364, 273];
+    var img = new Image(), MW = 334, MH = 470, HUB = [226.5, 145.5];
     img.src = cfg.bubbleMachine;
-    // The hole's outline (traced from SG's picture)
-    var HOLE = [[252,154],[282,129],[336,119],[396,122],[432,136],[464,167],[480,218],[483,278],
-      [484,318],[442,328],[342,330],[252,328],[242,291],[238,231],[242,184]];
-    // The wheel is tilted in the photo: a wand at angle a sits at
+    var HOLE = { x: 229.6, y: 147.7, rx: 61, ry: 75.5 }; // the oval opening
+    // The wheel is seen a little from the side: a wand at angle a sits at
     // HUB + (ux * X[0] + uy * X[1], ux * Y[0] + uy * Y[1]) with ux = sin a, uy = -cos a.
-    var X = [83, 27], Y = [-7, 99.5];
-    var angle = 0.05, spin = 0, ringSprites = {}, place = { x: 0, y: 0, s: 1 };
-    // Psychedelic look: the whole machine slowly drifts through rainbow colours
-    // (one trip round the rainbow takes about 40 s, 70 s in calm mode, so it never flashes).
-    // 12 recoloured copies of the picture are made once, one per frame, then cross-faded.
-    var STEPS = 12, looks = [], hueT = 0;
-    function makeLook(k) {
-      var c = document.createElement("canvas");
-      c.width = MW; c.height = MH;
-      var g = c.getContext("2d");
-      g.drawImage(img, 0, 0, MW, MH);
-      var d;
-      try { d = g.getImageData(0, 0, MW, MH); } catch (e) { return c; }
-      var px = d.data, shift = k / STEPS;
-      for (var i = 0; i < px.length; i += 4) {
-        if (!px[i + 3]) continue;
-        var r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255;
-        var mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, h = 0, sat = 0, dd = mx - mn;
-        if (dd > 0) {
-          sat = l > 0.5 ? dd / (2 - mx - mn) : dd / (mx + mn);
-          h = mx === r ? (gg - b) / dd + (gg < b ? 6 : 0) : mx === gg ? (b - r) / dd + 2 : (r - gg) / dd + 4;
-          h /= 6;
-        }
-        var pi = i / 4, x = pi % MW, y = (pi - x) / MW;
-        h = (h + shift + (x + y) / (MW + MH) * 0.9) % 1; // a rainbow runs across the machine
-        sat = Math.min(1, sat * 1.7 + 0.25); // much more colourful
-        var q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat, pp = 2 * l - q;
-        px[i] = 255 * hue2(pp, q, h + 1 / 3); px[i + 1] = 255 * hue2(pp, q, h); px[i + 2] = 255 * hue2(pp, q, h - 1 / 3);
-      }
-      g.putImageData(d, 0, 0);
-      return c;
-    }
-    function hue2(p, q, t) {
-      if (t < 0) t += 1; if (t > 1) t -= 1;
-      if (t < 1 / 6) return p + (q - p) * 6 * t;
-      if (t < 1 / 2) return q;
-      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
-      return p;
-    }
-    function hueNow() { return (hueT % 1) * 360; } // degrees added to the wheel's orange
-    function ring(shift) { // one ridged plastic wand ring, drawn once per colour step
-      var key = Math.round(shift / 15) * 15 % 360, h = 20 + key;
-      if (ringSprites[key]) return ringSprites[key];
+    var X = [37.2, 6.4], Y = [-5.8, 47];
+    var N = 6, angle = 0.05, spin = 0, ringSprite = null, place = { x: 0, y: 0, s: 1 };
+    var ORANGE = "#f7965a", ORANGE_DARK = "#d9661f", SHADOW = "rgba(10,50,100,0.35)";
+    function ring() { // one flat wand ring like the ones in SG's picture, drawn once
+      if (ringSprite) return ringSprite;
       var c = document.createElement("canvas"), n = 96, m = n / 2;
       c.width = c.height = n;
       var g = c.getContext("2d");
-      var body = g.createRadialGradient(m - 10, m - 12, 4, m, m, m);
-      body.addColorStop(0, "hsl(" + (h + 5) + ",100%,76%)"); body.addColorStop(0.6, "hsl(" + h + ",95%,60%)"); body.addColorStop(1, "hsl(" + (h - 3) + ",80%,45%)");
-      g.fillStyle = body;
-      g.beginPath(); g.arc(m, m, m - 2, 0, TAU); g.fill();
-      g.strokeStyle = "hsla(" + h + ",85%,30%,0.55)"; g.lineWidth = 2;
-      for (var i = 0; i < 28; i++) { // the little ridges
-        var a = i / 28 * TAU;
-        g.beginPath();
-        g.moveTo(m + Math.cos(a) * m * 0.5, m + Math.sin(a) * m * 0.5);
-        g.lineTo(m + Math.cos(a) * (m - 3), m + Math.sin(a) * (m - 3));
-        g.stroke();
-      }
-      g.globalCompositeOperation = "destination-out";
-      g.beginPath(); g.arc(m, m, m * 0.5, 0, TAU); g.fill();
-      g.globalCompositeOperation = "source-over";
-      // a soapy film in the ring
-      g.fillStyle = "rgba(220,240,255,0.18)";
-      g.beginPath(); g.arc(m, m, m * 0.5, 0, TAU); g.fill();
-      ringSprites[key] = c;
+      g.lineWidth = 15;
+      g.strokeStyle = ORANGE_DARK;
+      g.beginPath(); g.ellipse(m, m + 2, 30, 33, 0, 0, TAU); g.stroke();
+      g.strokeStyle = ORANGE;
+      g.beginPath(); g.ellipse(m - 1, m, 30, 33, 0, 0, TAU); g.stroke();
+      ringSprite = c;
       return c;
     }
     function wand(a, R) { // where a wand ring sits, in picture pixels
@@ -559,22 +506,20 @@
         var h = Math.min(H * 0.42, W * 0.5) * (scale || 1);
         h = Math.min(h, H * 0.95, W * 0.8 * MH / MW);
         var s = h / MH;
-        place = { x: Math.max(48, W * 0.04), y: H - h + 6 * s, s: s }; // clear of the corner lock button
+        place = { x: Math.max(48, W * 0.04), y: H - h + 4 * s, s: s }; // clear of the corner lock button
       },
       hit: function (x, y) {
         var p = place;
-        return x > p.x + 40 * p.s && x < p.x + (MW - 20) * p.s && y > p.y + 90 * p.s && y < p.y + MH * p.s;
+        return x > p.x + 10 * p.s && x < p.x + (MW - 4) * p.s && y > p.y + 10 * p.s && y < p.y + MH * p.s;
       },
-      // where a new bubble comes out: the top wand on the front of the wheel
+      // where a new bubble comes out: the opening, a little right of its middle
       mouth: function () {
-        var w = wand(0.55, 1), p = place;
-        return { x: p.x + w[0] * p.s, y: p.y + w[1] * p.s, s: p.s };
+        var p = place;
+        return { x: p.x + (HOLE.x + 20) * p.s, y: p.y + (HOLE.y - 15) * p.s, s: p.s };
       },
       update: function (dt, extra) { // extra: how much faster than its slow idle turn
         spin += ((extra || 0) - spin) * Math.min(1, dt * (extra ? 1.5 : 0.8));
         angle += ((calm() ? 0.25 : 0.4) + spin) * dt;
-        hueT += dt / (calm() ? 70 : 40);
-        if (ready(img) && looks.length < STEPS) looks.push(makeLook(looks.length)); // one per frame
       },
       draw: function (g) {
         if (!ready(img)) return;
@@ -583,60 +528,91 @@
         g.translate(p.x, p.y);
         g.scale(p.s, p.s);
         g.save();
-        g.beginPath();
-        HOLE.forEach(function (q, k) { if (k) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); });
-        g.closePath();
-        g.clip();
-        var inside = g.createRadialGradient(HUB[0] - 20, HUB[1] - 40, 10, HUB[0], HUB[1], 150);
-        var hs = hueNow(), hh = function (dh) { return Math.round(20 + hs + dh); };
-        inside.addColorStop(0, "hsl(" + hh(-2) + ",80%,40%)"); inside.addColorStop(0.6, "hsl(" + hh(-4) + ",82%,26%)"); inside.addColorStop(1, "hsl(" + hh(-6) + ",85%,15%)");
-        g.fillStyle = inside;
-        g.fillRect(200, 100, 300, 250);
-        // spokes
+        g.beginPath(); g.ellipse(HOLE.x, HOLE.y, HOLE.rx + 1, HOLE.ry + 1, 0, 0, TAU); g.clip();
+        // the inside: an orange inner wall (top right) around a blue back
+        g.fillStyle = "#c95a0a";
+        g.fillRect(HOLE.x - HOLE.rx - 2, HOLE.y - HOLE.ry - 2, HOLE.rx * 2 + 4, HOLE.ry * 2 + 4);
+        var back = g.createLinearGradient(0, HOLE.y - HOLE.ry, 0, HOLE.y + HOLE.ry);
+        back.addColorStop(0, "#1f6fae"); back.addColorStop(1, "#3aa0dc");
+        g.fillStyle = back;
+        g.beginPath(); g.ellipse(HOLE.x - 7, HOLE.y + 7, HOLE.rx - 6, HOLE.ry - 6, 0, 0, TAU); g.fill();
+        // spokes, ring shadows, rings, hub
+        var spots = [];
+        for (i = 0; i < N; i++) spots.push(wand(angle + i / N * TAU, 1));
         g.lineCap = "round";
-        for (i = 0; i < 8; i++) {
-          var w = wand(angle + i / 8 * TAU, 0.72);
-          g.strokeStyle = "hsl(" + hh(i * 45) + ",90%,55%)"; g.lineWidth = 13;
-          g.beginPath(); g.moveTo(HUB[0], HUB[1]); g.lineTo(w[0], w[1]); g.stroke();
-          g.strokeStyle = "hsla(" + hh(5) + ",100%,80%,0.5)"; g.lineWidth = 3;
-          g.beginPath(); g.moveTo(HUB[0], HUB[1] - 2); g.lineTo(w[0], w[1] - 2); g.stroke();
-        }
-        // wand rings (squashed a little sideways, like the photo)
-        for (i = 0; i < 8; i++) { // every wand ring its own rainbow colour
-          var r = wand(angle + i / 8 * TAU, 1);
-          g.drawImage(ring(hs + i * 45), r[0] - 29, r[1] - 33, 58, 66);
-        }
-        // hub
-        var hub = g.createRadialGradient(HUB[0] - 8, HUB[1] - 10, 3, HUB[0], HUB[1], 30);
-        hub.addColorStop(0, "hsl(" + hh(5) + ",100%,74%)"); hub.addColorStop(0.7, "hsl(" + hh(0) + ",90%,59%)"); hub.addColorStop(1, "hsl(" + hh(-3) + ",80%,45%)");
-        g.fillStyle = hub;
-        g.beginPath(); g.ellipse(HUB[0], HUB[1], 28, 31, 0, 0, TAU); g.fill();
-        g.fillStyle = "hsl(" + hh(-2) + ",80%,50%)";
-        g.beginPath(); g.arc(HUB[0], HUB[1], 4, 0, TAU); g.fill();
+        g.strokeStyle = SHADOW; g.lineWidth = 6;
+        spots.forEach(function (w) { g.beginPath(); g.moveTo(HUB[0] - 3, HUB[1] + 5); g.lineTo(w[0] - 3, w[1] + 5); g.stroke(); });
+        var rs = ring();
+        g.globalAlpha = 0.35;
+        spots.forEach(function (w) { g.drawImage(rs, w[0] - 18 - 3, w[1] - 18 + 5, 36, 36); });
+        g.globalAlpha = 1;
+        g.strokeStyle = ORANGE; g.lineWidth = 5.5;
+        spots.forEach(function (w) {
+          var e = [HUB[0] + (w[0] - HUB[0]) * 0.62, HUB[1] + (w[1] - HUB[1]) * 0.62];
+          g.beginPath(); g.moveTo(HUB[0], HUB[1]); g.lineTo(e[0], e[1]); g.stroke();
+        });
+        spots.forEach(function (w) { g.drawImage(rs, w[0] - 18, w[1] - 18, 36, 36); });
+        g.fillStyle = ORANGE_DARK;
+        g.beginPath(); g.ellipse(HUB[0], HUB[1] + 1.5, 13, 14, 0, 0, TAU); g.fill();
+        g.fillStyle = ORANGE;
+        g.beginPath(); g.ellipse(HUB[0] - 0.5, HUB[1], 12.5, 13.5, 0, 0, TAU); g.fill();
         g.restore();
-        if (looks.length < STEPS) g.drawImage(img, 0, 0, MW, MH);
-        else { // cross-fade between the two nearest colour copies
-          var f = (hueT % 1) * STEPS, k0 = Math.floor(f) % STEPS;
-          g.drawImage(looks[k0], 0, 0, MW, MH);
-          g.globalAlpha = f - Math.floor(f);
-          g.drawImage(looks[(k0 + 1) % STEPS], 0, 0, MW, MH);
-          g.globalAlpha = 1;
-        }
+        g.drawImage(img, 0, 0, MW, MH);
         g.restore();
       }
     };
   }
 
-  /* ---------- Bubble Float's background: plain soft light blue, lighter at the bottom ---------- */
-  // Light, soft colours that slowly drift round the rainbow (about 60 s a trip, 100 s in calm).
-  function drawSoftBlue(g, time) {
-    var h = (200 + (time || 0) / (calm() ? 100 : 60) * 360) % 360, sat = calm() ? 55 : 70;
-    var sky = g.createLinearGradient(0, 0, W * 0.3, H);
-    sky.addColorStop(0, "hsl(" + Math.round(h) + "," + sat + "%,80%)");
-    sky.addColorStop(0.55, "hsl(" + Math.round(h + 45) + "," + sat + "%,86%)");
-    sky.addColorStop(1, "hsl(" + Math.round(h + 90) + "," + sat + "%,92%)");
-    g.fillStyle = sky;
+  /* ---------- Bubble Float's background: shimmering light water ----------
+     A light aqua pool with soft "caustic" light patterns, like sunlight on the
+     bottom of a swimming pool. Two copies of one pattern drift slowly in different
+     directions, which makes the light gently shimmer (no flashing). */
+  var causticTile = null, causticPat = null;
+  function caustics() { // one seamless 256 x 256 tile of bright wavy light lines, made once
+    if (causticTile) return causticTile;
+    var n = 256, c = document.createElement("canvas");
+    c.width = c.height = n;
+    var g = c.getContext("2d"), d = g.createImageData(n, n), px = d.data, pts = [], i, x, y;
+    for (i = 0; i < 22; i++) pts.push([Math.random() * n, Math.random() * n]);
+    for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
+      var d1 = 1e9, d2 = 1e9;
+      for (i = 0; i < pts.length; i++) {
+        var dx = Math.abs(x - pts[i][0]), dy = Math.abs(y - pts[i][1]);
+        if (dx > n / 2) dx = n - dx; if (dy > n / 2) dy = n - dy; // wraps round so the tile repeats
+        var dd = dx * dx + dy * dy;
+        if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd;
+      }
+      var edge = Math.sqrt(d2) - Math.sqrt(d1), v = Math.max(0, 1 - edge / 9);
+      var k = (y * n + x) * 4;
+      px[k] = px[k + 1] = px[k + 2] = 255; px[k + 3] = Math.round(255 * v * v);
+    }
+    g.putImageData(d, 0, 0);
+    causticTile = c;
+    return c;
+  }
+  function drawWater(g, time) {
+    var sea = g.createLinearGradient(0, 0, 0, H);
+    sea.addColorStop(0, calm() ? "#8fd6ea" : "#7fd3ee");
+    sea.addColorStop(1, calm() ? "#3fa8c9" : "#2fa0cc");
+    g.fillStyle = sea;
     g.fillRect(0, 0, W, H);
+    var tile = caustics(), sc = Math.max(W, H) / 700 * 2.2, sz = 256 * sc, t = (time || 0) * (calm() ? 0.5 : 1);
+    [[12, 7, 0.32], [-9, 11, 0.24]].forEach(function (L, j) {
+      var ox = ((t * L[0] + j * 97) % sz + sz) % sz, oy = ((t * L[1] + j * 53) % sz + sz) % sz;
+      g.globalAlpha = L[2] * (calm() ? 0.7 : 1) * (0.85 + 0.15 * Math.sin(t * 0.4 + j * 2));
+      if (!causticPat) causticPat = g.createPattern(tile, "repeat"); // a pattern has no seams between tiles
+      g.save();
+      g.translate(-ox, -oy); g.scale(sc, sc);
+      g.fillStyle = causticPat;
+      g.fillRect(0, 0, (W + sz) / sc, (H + sz) / sc);
+      g.restore();
+    });
+    g.globalAlpha = 1;
+    // soft light from the surface at the top
+    var top = g.createLinearGradient(0, 0, 0, H * 0.35);
+    top.addColorStop(0, "rgba(255,255,255,0.35)"); top.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = top;
+    g.fillRect(0, 0, W, H * 0.35);
   }
 
   /* =====================================================================
@@ -847,7 +823,7 @@
         for (i = pops.length - 1; i >= 0; i--) { pops[i].age += dt; if (pops[i].age > 0.9) pops.splice(i, 1); }
       },
       draw: function (g, time) {
-        drawSoftBlue(g, time);
+        drawWater(g, time);
         if (machine) machine.draw(g);
         bubbles.forEach(function (b) {
           var r = b.r * easeOut(b.grow) * (1 + Math.sin(b.ph * 2) * 0.03);
