@@ -27,7 +27,7 @@
   var SKEY = "draw-tune-settings";
   var DEFAULTS = {
     scale: "happy", sweep: 6.5, volume: 80, hear: true, autoplay: true, names: true,
-    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, hands: 1, engine: "auto", limit: "20", camera: "", turn: "auto", turnBy: {}, preload: true, beat: false, beatStyle: "simple",
+    lineSize: "thick", look: "metal", calm: false, press: "surprise", scanSeconds: 2, pen: "point", steady: "balanced", showCam: true, bones: false, hands: 1, menu: true, engine: "auto", limit: "20", camera: "", turn: "auto", turnBy: {}, preload: true, beat: false, beatStyle: "simple",
     inst: "bells", fsTipSeen: false
   };
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) DEFAULTS.calm = true;
@@ -400,6 +400,18 @@
     undoTimer = setTimeout(clearUndo, 10000);
     announce("Cleared. Press Bring it back to undo.");
   });
+
+  /* ---------- Hide or show the buttons (more room to draw). Always shown with switch scanning. ---------- */
+  function showMenu(say) {
+    var open = settings.menu !== false || scanning();
+    $("controls").classList.toggle("collapsed", !open);
+    $("btn-menu").setAttribute("aria-expanded", open ? "true" : "false");
+    $("btn-menu").hidden = scanning();
+    $("menu-label").textContent = open ? "Hide buttons" : "Show buttons";
+    if (say) announce(open ? "The buttons are showing." : "The buttons are hidden. Press Show buttons to bring them back.");
+  }
+  $("btn-menu").addEventListener("click", function () { setSetting("menu", settings.menu === false); showMenu(true); });
+  showMenu(false);
 
   /* ---------- Eraser: rub a line to take it away (it fades out; Bring it back undoes it) ---------- */
   var erasing = false, erasers = {}; // pointerId -> last point
@@ -961,6 +973,7 @@
     var on = scanning();
     root.classList.toggle("scanning", on);
     $("scan-hint").hidden = !on;
+    showMenu(false);
     if (on) { if (scan.i < 0) scan.i = 0; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
     else { clearInterval(scan.timer); scan.timer = null; }
     paintScan(); restartScanTimer();
