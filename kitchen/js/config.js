@@ -142,7 +142,7 @@ window.GAME_CONFIG = {
       writing: { x: 50, y: 47.5, w: 66, h: 8, color: "white" },
       // The icing cards show the icing on a cookie, so the thin lines are easy to see.
       spreadCardsOnBase: true,
-      // Comes alive (testing, link &alive=1): when the cookie is done it wakes up,
+      // Comes alive (on by default, link &alive=0 turns it off): when the cookie is done it wakes up,
       // runs off the screen and peeks back in. The picture is cut into parts that
       // move (x,y points in percent of the picture). body and head: points of a
       // smooth rounded outline (drawn as a curve). Arms and legs: their shape, which
