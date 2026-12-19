@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Math Playground</title>
+<meta name="description" content="A math board for everyone: counters and base ten blocks you can drag, resize, turn and trade. Works by touch, mouse, keyboard, switch (pick, then do) and eye gaze.">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Math Playground">
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="css/style.css?v=20261219a">
+<script src="../shared/steady-touch.js?v=20261217a" data-lock></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="bar-text">
+      <h1>Math Playground</h1>
+      <p class="total" id="total" aria-hidden="true"></p>
+    </div>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-undo" disabled>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Undo</span>
+      </button>
+      <button type="button" class="btn" id="btn-clear">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="clear-label">Clear board</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- The tray: press a piece to put it on the board (or drag it out) -->
+    <nav class="tray" id="tray" aria-label="Pieces">
+      <button type="button" class="tray-btn" data-add="counter-red"><span class="mini mini-counter red" aria-hidden="true"></span><span class="tray-name">Red counter</span></button>
+      <button type="button" class="tray-btn" data-add="counter-yellow"><span class="mini mini-counter yellow" aria-hidden="true"></span><span class="tray-name">Yellow counter</span></button>
+      <button type="button" class="tray-btn" data-add="one"><span class="mini mini-one" aria-hidden="true"></span><span class="tray-name">One</span></button>
+      <button type="button" class="tray-btn" data-add="ten"><span class="mini mini-ten" aria-hidden="true"></span><span class="tray-name">Ten</span></button>
+      <button type="button" class="tray-btn" data-add="hundred"><span class="mini mini-hundred" aria-hidden="true"></span><span class="tray-name">Hundred</span></button>
+      <button type="button" class="tray-btn tray-tell" id="btn-tell">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span class="tray-name">Tell me</span>
+      </button>
+    </nav>
+
+    <div class="board-wrap" id="board-wrap">
+      <div class="board" id="board" role="group" aria-label="Math board">
+        <div class="ghost" id="ghost" hidden></div>
+      </div>
+    </div>
+
+    <!-- What to do with the chosen piece. One bar for touch, switch, keyboard and eye gaze. -->
+    <div class="dock" id="dock">
+      <div class="dock-row" id="dock-idle">
+        <p class="dock-hint" id="dock-hint">Take a piece from the tray, or tap a piece on the board.</p>
+        <button type="button" class="btn big" id="btn-choose" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3l12 9-5.5 1.2L15.5 20l-2.7 1.2-3-6.7L6 18z" fill="currentColor"/></svg>
+          <span>Choose a piece on the board</span>
+        </button>
+      </div>
+      <div class="dock-row" id="dock-groups" hidden></div>
+      <div class="dock-row" id="dock-actions" hidden>
+        <button type="button" class="btn big btn-go" data-do="move"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Move</span></button>
+        <button type="button" class="btn big" data-do="copy"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M16 4H6a2 2 0 0 0-2 2v10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>Copy</span></button>
+        <button type="button" class="btn big" data-do="bigger"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>Bigger</span></button>
+        <button type="button" class="btn big" data-do="smaller"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M9 12h6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>Smaller</span></button>
+        <button type="button" class="btn big" data-do="turn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="turn-label">Turn</span></button>
+        <button type="button" class="btn big" data-do="break"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg><span>Break into 10</span></button>
+        <button type="button" class="btn big" data-do="delete"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Delete</span></button>
+        <button type="button" class="btn big" data-do="done"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Done</span></button>
+      </div>
+      <div class="dock-row" id="dock-move" hidden>
+        <button type="button" class="btn big arrow" data-dir="up"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Up</span></button>
+        <button type="button" class="btn big arrow" data-dir="down"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Down</span></button>
+        <button type="button" class="btn big arrow" data-dir="left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Left</span></button>
+        <button type="button" class="btn big arrow" data-dir="right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Right</span></button>
+        <button type="button" class="btn big btn-go" data-dir="done"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Done moving</span></button>
+        <p class="dock-hint small" id="move-hint">Or tap the spot where it should go.</p>
+      </div>
+      <p class="scan-hint" id="scan-hint" hidden></p>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher settings</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <h3>Pieces</h3>
+      <div class="field">
+        <label for="set-tray">The tray has</label>
+        <select id="set-tray">
+          <option value="all">Counters and base ten blocks</option>
+          <option value="counters">Counters only</option>
+          <option value="blocks">Base ten blocks only</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-trade">
+        <input type="checkbox" id="set-trade" aria-describedby="trade-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Trade 10 for 1 by itself</span>
+      </label>
+      <p class="help" id="trade-desc">When 10 ones touch, they snap into a ten. When 10 tens touch side by side, they snap into a hundred. "Break into 10" always works.</p>
+      <label class="toggle" for="set-total">
+        <input type="checkbox" id="set-total">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Show the total at the top</span>
+      </label>
+      <div class="field">
+        <label for="set-step">Move one step at a time by</label>
+        <select id="set-step">
+          <option value="1">1 square</option>
+          <option value="2">2 squares</option>
+          <option value="5">5 squares</option>
+        </select>
+      </div>
+
+      <h3>Switch</h3>
+      <p class="help">A switch press (Space) starts the light. Pick a piece from the tray, then pick what to do with it: Move, Bigger, Smaller, Turn, Copy, Delete. Move goes one step per press.</p>
+      <div class="field">
+        <label for="set-switches">Switches</label>
+        <select id="set-switches" aria-describedby="switches-desc">
+          <option value="one">One switch (the light moves by itself)</option>
+          <option value="two">Two switches (Space moves the light, Enter picks)</option>
+        </select>
+      </div>
+      <p class="help" id="switches-desc">Most switch boxes can send Space and Enter.</p>
+      <label class="toggle" for="set-auto">
+        <input type="checkbox" id="set-auto">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Light starts by itself (no first press)</span>
+      </label>
+      <div class="field">
+        <label for="set-scan-speed">Scanning speed</label>
+        <select id="set-scan-speed">
+          <option value="1">1 second per step</option>
+          <option value="1.5">1.5 seconds per step</option>
+          <option value="2">2 seconds per step</option>
+          <option value="3">3 seconds per step</option>
+          <option value="4">4 seconds per step</option>
+          <option value="6">6 seconds per step</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-say">
+        <input type="checkbox" id="set-say">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Say each choice as the light moves</span>
+      </label>
+
+      <h3>Eye gaze</h3>
+      <div class="field">
+        <label for="set-dwell">Look at something to press it</label>
+        <select id="set-dwell" aria-describedby="dwell-desc">
+          <option value="0">Off</option>
+          <option value="1">After 1 second</option>
+          <option value="1.5">After 1.5 seconds</option>
+          <option value="2">After 2 seconds</option>
+          <option value="3">After 3 seconds</option>
+        </select>
+      </div>
+      <p class="help" id="dwell-desc">For eye gaze bars that move the mouse. Look at a piece to choose it, look at Move, then look at the spot where it should go. Leave off if the eye gaze software already clicks.</p>
+
+      <h3>Keyboard</h3>
+      <p class="help">Tab to a piece and press Enter to choose it. Arrow keys move it, + and - make a counter bigger or smaller, T turns, C copies, B breaks into 10, Delete removes it, Esc lets go.</p>
+
+      <h3>Sound and look</h3>
+      <label class="toggle" for="set-voice">
+        <input type="checkbox" id="set-voice">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Voice</span>
+      </label>
+      <label class="toggle" for="set-sounds">
+        <input type="checkbox" id="set-sounds">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Sounds</span>
+      </label>
+      <div class="field">
+        <label for="set-volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" step="10">
+      </div>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+      <label class="toggle" for="set-calm">
+        <input type="checkbox" id="set-calm">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Calm motion (no pops or stars)</span>
+      </label>
+
+      <h3>Share</h3>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-link">Copy a link with these settings</button>
+      </div>
+      <label class="toggle" for="set-link-board">
+        <input type="checkbox" id="set-link-board" checked>
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Link also sets up the pieces on the board now</span>
+      </label>
+      <p class="help">Use this to make a starting board, like "show 34 another way", and send it to students.</p>
+      <p class="help" id="link-status" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="js/game.js?v=20261219a"></script>
+<script src="../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
