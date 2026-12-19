@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fractions mat - Math Playground</title>
+<meta name="description" content="Fraction bars and fraction circles for everyone. Build, compare and find equal fractions. Works by touch, mouse, keyboard, switch (pick, then do) and eye gaze.">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fractions mat">
+<link rel="icon" href="../../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="../css/style.css?v=20261219a">
+<link rel="stylesheet" href="css/fractions.css?v=20261219a">
+<script src="../../shared/steady-touch.js?v=20261217a" data-lock></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="bar-text">
+      <h1 id="title">Fractions mat</h1>
+    </div>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <a class="btn" id="btn-mats" href="../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Mats</span>
+      </a>
+      <button type="button" class="btn" id="btn-kinds" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="5" width="9" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="2.5" y="13" width="4" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="7.5" y="13" width="4" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.5" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M17.5 7.5V12h4.5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
+        <span>Bars or circles</span>
+      </button>
+      <button type="button" class="btn" id="btn-undo" disabled hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Undo</span>
+      </button>
+      <button type="button" class="btn" id="btn-clear" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5M5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="clear-label">Start over</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- Picker: fraction bars, fraction circles or a ready-made fraction wall -->
+    <section class="picker" id="picker" hidden>
+      <h2 class="launch-lead">Pick a mat</h2>
+      <div class="kinds" id="kinds">
+        <button type="button" class="mat-tile" data-kind="bars">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><g stroke="#14213d" stroke-opacity=".45" stroke-width="2"><rect x="16" y="14" width="168" height="26" rx="3" fill="#e0303e"/><rect x="16" y="47" width="84" height="26" rx="3" fill="#f97316"/><rect x="100" y="47" width="42" height="26" rx="3" fill="#22c55e"/><rect x="142" y="47" width="42" height="26" rx="3" fill="#22c55e"/><rect x="16" y="80" width="56" height="26" rx="3" fill="#facc15"/><rect x="72" y="80" width="28" height="26" rx="3" fill="#3b82f6"/><rect x="100" y="80" width="28" height="26" rx="3" fill="#3b82f6"/></g><rect x="128" y="80" width="56" height="26" rx="3" fill="none" stroke="#8d9bbd" stroke-width="2" stroke-dasharray="5 4"/></svg></span>
+          <span class="mat-name">Fraction bars</span>
+          <span class="mat-about">Build rows and compare them</span>
+        </button>
+        <button type="button" class="mat-tile" data-kind="circles">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><circle cx="56" cy="60" r="44" fill="#f4f6fb" stroke="#8d9bbd" stroke-width="2" stroke-dasharray="5 4"/><g stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M56 60V16A44 44 0 0 1 100 60z" fill="#22c55e"/><path d="M56 60h44A44 44 0 0 1 56 104z" fill="#22c55e"/><path d="M56 60v44A44 44 0 0 1 18 82z" fill="#3b82f6"/><path d="M144 60V16A44 44 0 0 1 144 104z" fill="#f97316"/><path d="M144 60v44A44 44 0 0 1 106 82z" fill="#facc15"/><path d="M144 60 106 82A44 44 0 0 1 106 38z" fill="#facc15"/><path d="M144 60 106 38A44 44 0 0 1 144 16z" fill="#facc15"/></g></svg></span>
+          <span class="mat-name">Fraction circles</span>
+          <span class="mat-about">Fill a whole circle</span>
+        </button>
+        <button type="button" class="mat-tile" data-kind="wall">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><g stroke="#fff" stroke-width="1.5"><rect x="16" y="10" width="168" height="18" fill="#e0303e"/><g fill="#f97316"><rect x="16" y="30" width="84" height="18"/><rect x="100" y="30" width="84" height="18"/></g><g fill="#facc15"><rect x="16" y="50" width="56" height="18"/><rect x="72" y="50" width="56" height="18"/><rect x="128" y="50" width="56" height="18"/></g><g fill="#22c55e"><rect x="16" y="70" width="42" height="18"/><rect x="58" y="70" width="42" height="18"/><rect x="100" y="70" width="42" height="18"/><rect x="142" y="70" width="42" height="18"/></g><g fill="#3b82f6"><rect x="16" y="90" width="28" height="18"/><rect x="44" y="90" width="28" height="18"/><rect x="72" y="90" width="28" height="18"/><rect x="100" y="90" width="28" height="18"/><rect x="128" y="90" width="28" height="18"/><rect x="156" y="90" width="28" height="18"/></g></g></svg></span>
+          <span class="mat-name">Fraction wall</span>
+          <span class="mat-about">Ready made, to compare</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- The tray: press a fraction to put it on the board (or drag it out). Filled by fractions.js -->
+    <nav class="tray" id="tray" aria-label="Fractions" hidden></nav>
+
+    <div class="board-wrap" id="board-wrap" hidden>
+      <svg class="frac-board" id="board" role="group" aria-label="Fractions board" xmlns="http://www.w3.org/2000/svg">
+        <g id="layer-tracks"></g>
+        <g id="layer-pieces"></g>
+        <g id="layer-mark" aria-hidden="true"></g>
+      </svg>
+    </div>
+
+    <!-- What to do now. One bar for touch, switch, keyboard and eye gaze. -->
+    <div class="dock" id="dock" hidden>
+      <div class="dock-row" id="dock-idle">
+        <p class="dock-hint" id="dock-hint">Take a fraction from the tray. Tap it, or drag it onto the board.</p>
+        <button type="button" class="btn big" id="btn-tell">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span>Tell me</span>
+        </button>
+      </div>
+      <div class="dock-row" id="dock-group" hidden>
+        <p class="dock-hint" id="group-hint">Pick a piece.</p>
+        <button type="button" class="btn big" id="btn-group-back">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Back</span>
+        </button>
+      </div>
+      <div class="dock-row" id="dock-actions" hidden>
+        <button type="button" class="btn big btn-go" data-do="move"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Move</span></button>
+        <button type="button" class="btn big" data-do="copy"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><span>Copy</span></button>
+        <button type="button" class="btn big" data-do="split2"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 4v16" stroke="currentColor" stroke-width="2.4" stroke-dasharray="3 2"/></svg><span>Split in 2</span></button>
+        <button type="button" class="btn big" data-do="split3"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8.8 4v16M15.2 4v16" stroke="currentColor" stroke-width="2.4" stroke-dasharray="3 2"/></svg><span>Split in 3</span></button>
+        <button type="button" class="btn big" data-do="join"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h6M15 12h6M9 12l-3-3M9 12l-3 3M15 12l3-3M15 12l3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6v12" stroke="currentColor" stroke-width="2.4"/></svg><span>Join</span></button>
+        <button type="button" class="btn big" data-do="delete"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Take away</span></button>
+        <button type="button" class="btn big" data-do="done"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Done</span></button>
+      </div>
+      <div class="dock-row" id="dock-move" hidden>
+        <button type="button" class="btn big arrow" data-dir="up"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Row up</span></button>
+        <button type="button" class="btn big arrow" data-dir="down"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Row down</span></button>
+        <button type="button" class="btn big arrow" data-dir="left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Left</span></button>
+        <button type="button" class="btn big arrow" data-dir="right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Right</span></button>
+        <button type="button" class="btn big btn-go" data-dir="done"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Done moving</span></button>
+        <p class="dock-hint small" id="move-hint">Or tap the row where it should go.</p>
+      </div>
+      <p class="scan-hint" id="scan-hint" hidden></p>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher settings</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <h3>Fractions</h3>
+      <div class="field">
+        <label for="set-fset">Fractions in the tray</label>
+        <select id="set-fset">
+          <option value="all">All: 1, halves, thirds, quarters, fifths, sixths, eighths, tenths, twelfths</option>
+          <option value="primary">1, halves, thirds, quarters, sixths, eighths</option>
+          <option value="h">1, halves, quarters, eighths</option>
+          <option value="t">1, thirds, sixths, twelfths</option>
+          <option value="f">1, halves, fifths, tenths</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-flabels">Labels on the pieces</label>
+        <select id="set-flabels">
+          <option value="fraction">Fractions (1/4)</option>
+          <option value="decimal">Decimals (0.25)</option>
+          <option value="percent">Percents (25%)</option>
+          <option value="none">No labels</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-ftotals">
+        <input type="checkbox" id="set-ftotals" aria-describedby="ftotals-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Show how much each row or circle makes</span>
+      </label>
+      <p class="help" id="ftotals-desc">For example 1/4 + 1/4 shows 2/4 = 1/2 at the end of the row. Turn off when students should work it out.</p>
+      <label class="toggle" for="set-fcolour">
+        <input type="checkbox" id="set-fcolour" aria-describedby="fcolour-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">A different colour for each size</span>
+      </label>
+      <p class="help" id="fcolour-desc">Off: every piece is the same blue, so size is the only clue.</p>
+      <div class="field">
+        <label for="set-fwholes">Each bar row holds</label>
+        <select id="set-fwholes">
+          <option value="1">1 whole</option>
+          <option value="2">2 wholes (for fractions bigger than 1)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-fplates">Circles on the board</label>
+        <select id="set-fplates">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="6">6</option>
+        </select>
+      </div>
+
+      <h3>Switch</h3>
+      <p class="help">A switch press (Space) starts the light. The light steps through the tray, then each row or circle. Pick a fraction to put it on the board, then pick what to do: Move, Copy, Split, Join, Take away.</p>
+      <div class="field">
+        <label for="set-switches">Switches</label>
+        <select id="set-switches" aria-describedby="switches-desc">
+          <option value="one">One switch (the light moves by itself)</option>
+          <option value="two">Two switches (Space moves the light, Enter picks)</option>
+        </select>
+      </div>
+      <p class="help" id="switches-desc">Most switch boxes can send Space and Enter.</p>
+      <label class="toggle" for="set-auto">
+        <input type="checkbox" id="set-auto">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Light starts by itself (no first press)</span>
+      </label>
+      <div class="field">
+        <label for="set-scan-speed">Scanning speed</label>
+        <select id="set-scan-speed">
+          <option value="1">1 second per step</option>
+          <option value="1.5">1.5 seconds per step</option>
+          <option value="2">2 seconds per step</option>
+          <option value="3">3 seconds per step</option>
+          <option value="4">4 seconds per step</option>
+          <option value="6">6 seconds per step</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-say">
+        <input type="checkbox" id="set-say">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Say each choice as the light moves</span>
+      </label>
+
+      <h3>Eye gaze</h3>
+      <div class="field">
+        <label for="set-dwell">Look at something to press it</label>
+        <select id="set-dwell" aria-describedby="dwell-desc">
+          <option value="0">Off</option>
+          <option value="1">After 1 second</option>
+          <option value="1.5">After 1.5 seconds</option>
+          <option value="2">After 2 seconds</option>
+          <option value="3">After 3 seconds</option>
+        </select>
+      </div>
+      <p class="help" id="dwell-desc">For eye gaze bars that move the mouse. Look at a piece or a tray fraction to choose it, look at Move, then look at the row or circle where it should go. Leave off if the eye gaze software already clicks.</p>
+
+      <h3>Keyboard</h3>
+      <p class="help">Tab to a piece and press Enter to choose it. Up and Down move it to another row (or circle), Left and Right move it along. C copies, S splits in 2, J joins, Delete takes it away, Esc lets go.</p>
+
+      <h3>Sound and look</h3>
+      <label class="toggle" for="set-voice">
+        <input type="checkbox" id="set-voice">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Voice</span>
+      </label>
+      <label class="toggle" for="set-sounds">
+        <input type="checkbox" id="set-sounds">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Sounds</span>
+      </label>
+      <div class="field">
+        <label for="set-volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" step="10">
+      </div>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+      <label class="toggle" for="set-calm">
+        <input type="checkbox" id="set-calm">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Calm motion (no stars)</span>
+      </label>
+
+      <h3>Share</h3>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-link">Copy a link to this board with these settings</button>
+      </div>
+      <p class="help" id="link-status" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+
+<script src="../../shared/audio-wake.js?v=20261129a"></script>
+<script src="../../shared/face-switch.js?v=20261203d"></script>
+<script src="js/fractions.js?v=20261219a"></script>
+<script src="../../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
