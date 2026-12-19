@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ten Frame</title>
+<meta name="description" content="A ten frame you can use with one press. Every press drops a counter and says the count. Build, How many? and Make 10. For touch, keyboard, switch, face switch and eye gaze users.">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ten Frame">
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="css/style.css?v=20261219a">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="bar-text">
+      <h1 id="title">Ten Frame</h1>
+      <p class="status" id="status" aria-hidden="true"></p>
+    </div>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-menu" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Activities</span>
+      </button>
+      <button type="button" class="btn" id="btn-pause" aria-pressed="false" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
+        <span>Pause</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- Start screen: pick an activity -->
+    <section class="start" id="start">
+      <h2 class="start-lead" id="start-lead">What shall we do?</h2>
+      <div class="acts" id="acts">
+        <button type="button" class="act" data-act="build">
+          <span class="act-art" aria-hidden="true" data-art="build"></span>
+          <span class="act-name">Build</span>
+          <span class="act-about">Every press drops a counter</span>
+        </button>
+        <button type="button" class="act" data-act="howmany">
+          <span class="act-art" aria-hidden="true" data-art="howmany"></span>
+          <span class="act-name">How many?</span>
+          <span class="act-about">Look quickly and pick the number</span>
+        </button>
+        <button type="button" class="act" data-act="make">
+          <span class="act-art" aria-hidden="true" data-art="make"></span>
+          <span class="act-name" id="make-name">Make 10</span>
+          <span class="act-about">Fill the frame to find the missing part</span>
+        </button>
+      </div>
+      <p class="start-about" id="start-about"></p>
+    </section>
+
+    <!-- The frame (all activities) -->
+    <section class="play" id="play" hidden>
+      <div class="prompt" id="prompt">
+        <span class="step-pill" id="step-pill"></span>
+        <span class="prompt-text" id="prompt-text"></span>
+      </div>
+      <div class="board" id="board">
+        <div class="frames" id="frames" role="group" aria-label="Ten frame"></div>
+        <div class="side" id="side" aria-hidden="true">
+          <div class="count" id="count">0</div>
+          <div class="sentence" id="sentence"></div>
+        </div>
+      </div>
+      <div class="controls" id="controls">
+        <!-- Build -->
+        <div class="row-btns" id="build-btns">
+          <button type="button" class="btn btn-go big" id="btn-add">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor" opacity=".3"/><path d="M12 7v10M7 12h10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            <span>Add one</span>
+          </button>
+          <button type="button" class="btn big" id="btn-take">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 12h10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            <span>Take one away</span>
+          </button>
+          <button type="button" class="btn big" id="btn-colour" aria-describedby="colour-now">
+            <span class="swatch" id="colour-now" aria-hidden="true"></span>
+            <span id="colour-label">Colour: red</span>
+          </button>
+          <button type="button" class="btn big" id="btn-tell">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+            <span>Tell me</span>
+          </button>
+          <button type="button" class="btn big" id="btn-clear">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Clear</span>
+          </button>
+        </div>
+        <!-- How many? and Make 10 by picking -->
+        <div class="row-btns" id="pick-btns" hidden>
+          <div class="choices" id="choices" role="group" aria-label="Choices"></div>
+          <button type="button" class="btn big btn-unsure" id="btn-unsure">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.9V14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.5" fill="currentColor"/></svg>
+            <span>I'm not sure</span>
+          </button>
+        </div>
+        <!-- Make 10 by filling -->
+        <div class="row-btns" id="fill-btns" hidden>
+          <button type="button" class="btn btn-go big" id="btn-fill">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor" opacity=".3"/><path d="M12 7v10M7 12h10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            <span>Add one</span>
+          </button>
+        </div>
+        <div class="progress" id="progress" aria-hidden="true"></div>
+      </div>
+      <p class="scan-hint" id="scan-hint" hidden></p>
+    </section>
+
+    <!-- Summary -->
+    <section class="summary" id="summary" hidden tabindex="-1" aria-labelledby="sum-title">
+      <h2 id="sum-title">Great work!</h2>
+      <p class="sum-big" id="sum-big"></p>
+      <div class="sum-stars" id="sum-stars" aria-hidden="true"></div>
+      <div class="sum-actions">
+        <button type="button" class="btn btn-go" id="btn-again">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Play again</span>
+        </button>
+        <button type="button" class="btn" id="btn-acts">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+          <span>Activities</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="paused" id="paused" hidden>
+      <div class="paused-box">
+        <p>Paused</p>
+        <button type="button" class="btn btn-go" id="btn-resume">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+          <span>Go on</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher settings</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <h3>The frame</h3>
+      <div class="field">
+        <label for="set-size">Frame</label>
+        <select id="set-size">
+          <option value="5">Five frame (1 row of 5)</option>
+          <option value="10">Ten frame (up to 10)</option>
+          <option value="20">Two ten frames (up to 20)</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-number">
+        <input type="checkbox" id="set-number">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Show the number</span>
+      </label>
+      <label class="toggle" for="set-smart">
+        <input type="checkbox" id="set-smart" aria-describedby="smart-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Smartboard size</span>
+      </label>
+      <p class="help" id="smart-desc">Makes the frame fill the board, with thick lines and big buttons, for the whole class to see.</p>
+
+      <h3>Build</h3>
+      <div class="field">
+        <label for="set-buttons">Buttons</label>
+        <select id="set-buttons">
+          <option value="all">Add, take away, colour, tell me, clear</option>
+          <option value="addtake">Add and take away</option>
+          <option value="add">Add one only</option>
+        </select>
+      </div>
+      <p class="help">Tap an empty box to put a counter there. Tap a counter to flip it to the other colour, like a two-sided counter.</p>
+
+      <h3>How many? and Make 10</h3>
+      <div class="field">
+        <label for="set-show">Counters show</label>
+        <select id="set-show">
+          <option value="0">Until the student answers</option>
+          <option value="1">For 1 second (quick look)</option>
+          <option value="2">For 2 seconds</option>
+          <option value="3">For 3 seconds</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-layout">Counters are</label>
+        <select id="set-layout" aria-describedby="layout-help">
+          <option value="order">Filled in order (top row first)</option>
+          <option value="scatter">Anywhere in the frame</option>
+        </select>
+      </div>
+      <p class="help" id="layout-help">Filled in order helps students see 5 and some more. Anywhere is harder.</p>
+      <div class="field">
+        <label for="set-answer">For Make 10, the student</label>
+        <select id="set-answer">
+          <option value="fill">Fills the frame, one press at a time</option>
+          <option value="pick">Picks how many more</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-choices">Number choices</label>
+        <select id="set-choices">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-rounds">Session length</label>
+        <select id="set-rounds">
+          <option value="5">5 turns</option>
+          <option value="10">10 turns</option>
+          <option value="15">15 turns</option>
+        </select>
+      </div>
+
+      <h3>Sound and look</h3>
+      <label class="toggle" for="set-voice">
+        <input type="checkbox" id="set-voice">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Voice (says the count)</span>
+      </label>
+      <label class="toggle" for="set-sounds">
+        <input type="checkbox" id="set-sounds">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Sounds (each counter plays a higher note)</span>
+      </label>
+      <div class="field">
+        <label for="set-volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" step="10">
+      </div>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+      <label class="toggle" for="set-calm">
+        <input type="checkbox" id="set-calm">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Calm motion (no drops or bounces)</span>
+      </label>
+
+      <h3>Switch and keyboard</h3>
+      <div class="field">
+        <label for="set-press">A switch press (or Space)</label>
+        <select id="set-press" aria-describedby="press-desc">
+          <option value="add">Adds a counter (one switch, no scanning)</option>
+          <option value="scan">Picks the lit button (scanning)</option>
+        </select>
+      </div>
+      <p class="help" id="press-desc">How many? and picking in Make 10 always scan the number choices, because the student has to choose. A tap on the screen still works either way.</p>
+      <div class="field">
+        <label for="set-scan-speed">Scanning speed</label>
+        <select id="set-scan-speed">
+          <option value="1">1 second per step</option>
+          <option value="1.5">1.5 seconds per step</option>
+          <option value="2">2 seconds per step</option>
+          <option value="3">3 seconds per step</option>
+          <option value="4">4 seconds per step</option>
+          <option value="6">6 seconds per step</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-say">
+        <input type="checkbox" id="set-say">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Say each choice as the light moves</span>
+      </label>
+
+      <h3>Eye gaze</h3>
+      <div class="field">
+        <label for="set-dwell">Look at a button to press it</label>
+        <select id="set-dwell" aria-describedby="dwell-desc">
+          <option value="0">Off</option>
+          <option value="1">After 1 second</option>
+          <option value="1.5">After 1.5 seconds</option>
+          <option value="2">After 2 seconds</option>
+          <option value="3">After 3 seconds</option>
+        </select>
+      </div>
+      <p class="help" id="dwell-desc">For eye gaze bars that move the mouse. A bar fills while the student looks, then the button is pressed. Look away and back to press it again. Leave off if the eye gaze software already clicks.</p>
+
+      <h3>Share</h3>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-link">Copy a link with these settings</button>
+      </div>
+      <label class="toggle" for="set-link-act">
+        <input type="checkbox" id="set-link-act" checked>
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Link opens the activity that is on now</span>
+      </label>
+      <p class="help" id="link-status" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261203d"></script>
+<script src="../shared/steady-touch.js?v=20261217a" data-pick=".overlay"></script>
+<script src="js/game.js?v=20261219a"></script>
+<script src="../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
