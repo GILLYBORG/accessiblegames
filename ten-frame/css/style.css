@@ -141,11 +141,6 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
 }
 .counter.red { --c: var(--red); --cd: var(--red-dark); }
 .counter.yellow { --c: var(--yellow); --cd: var(--yellow-dark); }
-/* The second colour also has a ring, so the two never rely on colour alone. */
-.counter.yellow::after {
-  content: ""; position: absolute; inset: 30%; border-radius: 50%;
-  border: max(3px, calc(var(--cell-size) * .045)) solid var(--cd); opacity: .55;
-}
 .counter { position: relative; }
 .hc .counter { box-shadow: none; }
 .juicy .counter.drop { animation: drop .42s cubic-bezier(.3, 1.4, .5, 1) both; }

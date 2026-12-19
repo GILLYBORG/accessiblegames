@@ -205,8 +205,6 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
   border: max(2px, calc(var(--cell) * .08)) solid var(--cd);
   box-shadow: inset 0 calc(var(--cell) * -.1) 0 var(--cd);
 }
-/* The second colour also has a ring, so the two never rely on colour alone. */
-.piece.counter.yellow .face::after { content: ""; position: absolute; inset: 28%; border-radius: 50%; border: max(3px, calc(var(--cell) * .1)) solid var(--cd); opacity: .55; }
 .piece.one .face, .piece.ten .face, .piece.hundred .face { background-color: var(--block); border: 2px solid var(--block-dark); border-radius: 3px; }
 .piece.ten.v .face { background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--cell) - 2px), var(--block-line) calc(var(--cell) - 2px) var(--cell)); }
 .piece.ten.h .face { background-image: repeating-linear-gradient(to right, transparent 0 calc(var(--cell) - 2px), var(--block-line) calc(var(--cell) - 2px) var(--cell)); }
