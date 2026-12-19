@@ -1,4 +1,8 @@
-/* Math Playground: a board of math pieces (counters and base ten blocks) that everyone can use.
+/* Math Playground: math mats that everyone can use. A launcher offers one mat per idea:
+   - Counting mat: red and yellow counters, and ten frames that counters snap into.
+   - Place value mat: base ten blocks on a hundreds, tens and ones chart.
+   - Fractions and Shapes: coming soon.
+   Each mat has its own link (?mat=counting, ?mat=placevalue). The board fills the screen.
    - Touch and mouse: drag pieces from the tray and around the board; drag the corner handle of a
      chosen counter to resize it. Pieces snap to the grid when let go.
    - Switch: "pick, then do". The light scans the tray; a press puts a piece on the board and the
@@ -18,18 +22,24 @@
   var $ = function (id) { return document.getElementById(id); };
   var root = document.documentElement;
   var STORE = "math-playground-settings", BOARD_STORE = "math-playground-board";
-  var COLS = 24, ROWS = 14, MAX_SIZE = 4;
+  var COLS = 24, ROWS = 14, MAX_SIZE = 4; // COLS and ROWS change to fill the screen (see fit)
+  var TOP = 0;                            // rows kept for the chart labels (place value mat)
+  var MATS = {
+    counting: { title: "Counting mat", tray: ["counter-red", "counter-yellow", "frame"] },
+    placevalue: { title: "Place value mat", tray: ["one", "ten", "hundred"] }
+  };
+  var mat = "";                           // "" = the launcher
 
   /* ---------- Settings ---------- */
   var settings = {
-    tray: "all", trade: true, total: true, step: 1,
+    trade: true, total: true, step: 1, grid: "normal",
     switches: "one", autoLight: false, scanSeconds: 2, sayChoices: true, dwell: 0,
     voice: true, sounds: true, volume: 80, contrast: false, calm: false
   };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && typeof saved === "object") Object.assign(settings, saved); } catch (e) { /* ignore */ }
 
   // Link options: for this visit only.
-  var visit = {}, linkBoard = null;
+  var visit = {}, linkBoard = null, linkMat = "";
   (function readLink() {
     var q = new URLSearchParams(location.search);
     function pick(name, key, allowed, num) {
@@ -39,15 +49,16 @@
       visit[key] = num ? Number(v) : v;
     }
     function flag(name, key) { if (q.has(name)) visit[key] = q.get(name) !== "0"; }
-    pick("tray", "tray", ["all", "counters", "blocks"]);
     pick("step", "step", ["1", "2", "5"], true);
+    pick("grid", "grid", ["normal", "bigger", "biggest"]);
     pick("sw", "switches", ["one", "two"]);
     pick("speed", "scanSeconds", ["1", "1.5", "2", "3", "4", "6"], true);
     pick("dwell", "dwell", ["0", "1", "1.5", "2", "3"], true);
     flag("trade", "trade"); flag("total", "total"); flag("light", "autoLight"); flag("say", "sayChoices");
     flag("voice", "voice"); flag("hc", "contrast"); flag("calm", "calm");
     if (q.get("scan") === "1") visit.autoLight = true;
-    if (q.has("board")) linkBoard = q.get("board");
+    if (MATS[q.get("mat")]) linkMat = q.get("mat");
+    if (q.has("board") && linkMat) linkBoard = q.get("board");
   })();
   var linkKeys = Object.keys(visit);
   Object.assign(settings, visit);
@@ -136,14 +147,15 @@
   function say(text) { var l = $("live"); l.textContent = ""; setTimeout(function () { l.textContent = text; }, 30); }
 
   /* ---------- Pieces ----------
-     { id, kind: "counter" | "one" | "ten" | "hundred", x, y (grid squares, top-left),
+     { id, kind: "counter" | "frame" | "one" | "ten" | "hundred", x, y (grid squares, top-left),
        s: counter size 1-4, c: counter colour "red" | "yellow", v: ten is upright (true) or lying (false) } */
   var pieces = [], nextId = 1, selected = null;
-  var NAMES = { one: "One", ten: "Ten", hundred: "Hundred" };
+  var NAMES = { one: "One", ten: "Ten", hundred: "Hundred", frame: "Ten frame" };
   function nameOf(p) { return p.kind === "counter" ? (p.c === "yellow" ? "Yellow counter" : "Red counter") : NAMES[p.kind]; }
   function dims(p) {
     if (p.kind === "counter") return { w: p.s, h: p.s };
     if (p.kind === "one") return { w: 1, h: 1 };
+    if (p.kind === "frame") return { w: 10, h: 4 }; // 5 x 2 boxes, each the size of a counter
     if (p.kind === "ten") return p.v ? { w: 1, h: 10 } : { w: 10, h: 1 };
     return { w: 10, h: 10 };
   }
@@ -152,7 +164,7 @@
   function clampPiece(p) {
     var d = dims(p);
     p.x = Math.max(0, Math.min(COLS - d.w, Math.round(p.x)));
-    p.y = Math.max(0, Math.min(ROWS - d.h, Math.round(p.y)));
+    p.y = Math.max(TOP, Math.min(ROWS - d.h, Math.round(p.y)));
   }
   function byId(id) { for (var i = 0; i < pieces.length; i++) if (pieces[i].id === id) return pieces[i]; return null; }
   function sel() { return selected == null ? null : byId(selected); }
@@ -162,50 +174,117 @@
     if (kind === "ten") p.v = true;
     return Object.assign(p, extra || {});
   }
-  function isFree(r, skip) {
-    if (r.x1 < 0 || r.y1 < 0 || r.x2 > COLS || r.y2 > ROWS) return false;
+  // Counters may sit on ten frames, so the two never block each other.
+  function isFree(r, skip, kind) {
+    if (r.x1 < 0 || r.y1 < TOP || r.x2 > COLS || r.y2 > ROWS) return false;
     for (var i = 0; i < pieces.length; i++) {
       var q = pieces[i];
       if (skip && skip.indexOf(q) >= 0) continue;
+      if ((kind === "counter" && q.kind === "frame") || (kind === "frame" && q.kind === "counter")) continue;
       if (overlaps(r, rectOf(q))) return false;
     }
     return true;
   }
-  function freeAt(p, x, y, skip) { return isFree(rectOf(p, x, y), skip); }
+  function freeAt(p, x, y, skip) { return isFree(rectOf(p, x, y), skip, p.kind); }
+
+  /* ---------- Ten frames: counters snap into the boxes ---------- */
+  function boxesOf(f) {
+    var out = [];
+    for (var i = 0; i < 10; i++) out.push({ x: f.x + (i % 5) * 2, y: f.y + Math.floor(i / 5) * 2 });
+    return out;
+  }
+  function frames() { return pieces.filter(function (q) { return q.kind === "frame"; }); }
+  function counterAt(x, y, skip) {
+    for (var i = 0; i < pieces.length; i++) { var q = pieces[i]; if (q !== skip && q.kind === "counter" && q.x === x && q.y === y && q.s === 2) return q; }
+    return null;
+  }
+  function inFrame(c, f) { var r = rectOf(c), fr = rectOf(f); return c.kind === "counter" && r.x1 >= fr.x1 && r.y1 >= fr.y1 && r.x2 <= fr.x2 && r.y2 <= fr.y2; }
+  function contentsOf(f) { return pieces.filter(function (q) { return inFrame(q, f); }); }
+  function inAnyFrame(c) { return frames().some(function (f) { return inFrame(c, f) && (c.x - f.x) % 2 === 0 && (c.y - f.y) % 2 === 0 && c.s === 2; }); }
+  // A counter whose middle lands in a box snaps into it (into the nearest empty box of that frame
+  // if the box is taken; with exact, a taken box is just passed over). Returns true if it snapped.
+  function snapCounter(c, exact) {
+    if (!c || c.kind !== "counter") return false;
+    var cx = c.x + c.s / 2, cy = c.y + c.s / 2, fs = frames();
+    for (var k = fs.length - 1; k >= 0; k--) {
+      var f = fs[k], fr = rectOf(f);
+      if (cx < fr.x1 || cx >= fr.x2 || cy < fr.y1 || cy >= fr.y2) continue;
+      var boxes = boxesOf(f), best = null, bd = 1e9;
+      if (exact) {
+        var hit = boxes.filter(function (b) { return cx >= b.x && cx < b.x + 2 && cy >= b.y && cy < b.y + 2; })[0];
+        if (!hit || counterAt(hit.x, hit.y, c)) return false;
+        boxes = [hit];
+      }
+      boxes.forEach(function (b) {
+        if (counterAt(b.x, b.y, c)) return;
+        var d = (b.x + 1 - cx) * (b.x + 1 - cx) + (b.y + 1 - cy) * (b.y + 1 - cy);
+        if (d < bd) { bd = d; best = b; }
+      });
+      if (!best) return false;
+      c.s = 2; c.x = best.x; c.y = best.y;
+      return true;
+    }
+    return false;
+  }
+  function firstEmptyBox() {
+    var fs = frames();
+    for (var k = 0; k < fs.length; k++) {
+      var boxes = boxesOf(fs[k]);
+      for (var i = 0; i < boxes.length; i++) if (!counterAt(boxes[i].x, boxes[i].y)) return boxes[i];
+    }
+    return null;
+  }
+  // Moving a ten frame carries the counters in it.
+  function shiftContents(list, dx, dy) { list.forEach(function (q) { q.x += dx; q.y += dy; clampPiece(q); }); }
+
+  // Place value chart: hundreds | tens | ones columns (in grid squares).
+  function chartCols() {
+    var h = 11, o = Math.max(4, Math.round((COLS - 11) * 0.45)), t = COLS - h - o;
+    if (t < 3) { t = 3; o = Math.max(2, COLS - h - t); }
+    return { hundred: [0, h], ten: [h, h + t], one: [h + t, COLS] };
+  }
   // Where a new piece goes: next to the last piece of its kind, so presses build tidy rows and
-  // columns (ones stack down, tens line up side by side), else in its own part of the board, like a
-  // place value mat (hundreds on the left, tens in the middle, ones on the right).
+  // columns (ones stack down, tens line up side by side), else in its own part of the board.
+  // On the place value mat each kind stays in its own column of the chart.
+  function zoneOf(kind) {
+    if (mat === "placevalue" && (kind === "one" || kind === "ten" || kind === "hundred")) { var z = chartCols()[kind]; return { x1: z[0], x2: z[1] }; }
+    return { x1: 0, x2: COLS };
+  }
+  function inZone(p, x, zone) { return x >= zone.x1 && x + dims(p).w <= zone.x2; }
   function placeNew(p, near) {
-    var d = dims(p), skip = [p], x, y;
+    var d = dims(p), skip = [p], x, y, zone = zoneOf(p.kind);
     if (near) {
       var tries = p.kind === "one" ? [[0, 1], [1, 0], [0, -1]] :
         p.kind === "ten" ? (p.v ? [[1, 0], [0, 10]] : [[0, 1], [10, 0]]) :
-        p.kind === "hundred" ? [[10, 0], [0, 10]] : [[near.s, 0], [0, near.s]];
+        p.kind === "hundred" ? [[0, 10], [10, 0]] : p.kind === "frame" ? [[0, 5], [11, 0]] : [[near.s, 0], [0, near.s]];
       for (var t = 0; t < tries.length; t++) {
         x = near.x + tries[t][0]; y = near.y + tries[t][1];
-        if (freeAt(p, x, y, skip)) { p.x = x; p.y = y; return; }
+        if (inZone(p, x, zone) && freeAt(p, x, y, skip)) { p.x = x; p.y = y; return; }
       }
     }
-    var startX = p.kind === "one" ? 19 : p.kind === "ten" ? 11 : 0;
-    if (p.kind === "one" || (p.kind === "ten" && p.v)) {
-      // Column by column, top to bottom, from the kind's own area, then the rest of the board.
+    if (p.kind === "one" || p.kind === "ten") {
+      // Column by column, top to bottom, in the kind's own area, then anywhere.
       for (var pass = 0; pass < 2; pass++) {
-        for (x = pass ? 0 : startX; x <= COLS - d.w; x++) for (y = 0; y <= ROWS - d.h; y++) if (freeAt(p, x, y, skip)) { p.x = x; p.y = y; return; }
+        var xa = pass ? 0 : zone.x1, xb = pass ? COLS : zone.x2;
+        for (x = xa; x <= xb - d.w; x++) for (y = TOP; y <= ROWS - d.h; y++) if (freeAt(p, x, y, skip)) { p.x = x; p.y = y; return; }
       }
-    } else if (p.kind === "counter") {
-      // Nearest free spot to the middle of the board.
-      var best = null, bd = 1e9, cx = (COLS - d.w) / 2, cy = (ROWS - d.h) / 2;
-      for (x = 0; x <= COLS - d.w; x++) for (y = 0; y <= ROWS - d.h; y++) {
+    } else if (p.kind === "counter" || p.kind === "frame") {
+      // Nearest free spot to the middle of the board (frames: the top middle).
+      var best = null, bd = 1e9, cx = (COLS - d.w) / 2, cy = p.kind === "frame" ? 1 : (ROWS - d.h) / 2;
+      for (x = 0; x <= COLS - d.w; x++) for (y = TOP; y <= ROWS - d.h; y++) {
         if (!freeAt(p, x, y, skip)) continue;
         var dist = (x - cx) * (x - cx) + (y - cy) * (y - cy) * 1.4;
         if (dist < bd) { bd = dist; best = [x, y]; }
       }
       if (best) { p.x = best[0]; p.y = best[1]; return; }
     } else {
-      for (y = 0; y <= ROWS - d.h; y++) for (x = 0; x <= COLS - d.w; x++) if (freeAt(p, x, y, skip)) { p.x = x; p.y = y; return; }
+      for (var pass2 = 0; pass2 < 2; pass2++) {
+        var xa2 = pass2 ? 0 : zone.x1, xb2 = pass2 ? COLS : zone.x2;
+        for (y = TOP; y <= ROWS - d.h; y++) for (x = xa2; x <= xb2 - d.w; x++) if (freeAt(p, x, y, skip)) { p.x = x; p.y = y; return; }
+      }
     }
     // The board is full: put it on top, a little off from the last one.
-    p.x = near ? near.x + 1 : Math.floor((COLS - d.w) / 2);
+    p.x = near ? near.x + 1 : Math.max(zone.x1, Math.floor((zone.x1 + zone.x2 - d.w) / 2));
     p.y = near ? near.y + 1 : Math.floor((ROWS - d.h) / 2);
     clampPiece(p);
   }
@@ -249,8 +328,9 @@
     var x1 = 1e9, y1 = 1e9, x2 = -1, y2 = -1;
     ten.forEach(function (q) { var r = rectOf(q); x1 = Math.min(x1, r.x1); y1 = Math.min(y1, r.y1); x2 = Math.max(x2, r.x2); y2 = Math.max(y2, r.y2); });
     var made = p.kind === "one" ? makePiece("ten", { v: (y2 - y1) >= (x2 - x1) }) : makePiece("hundred");
-    made.x = x1; made.y = y1; clampPiece(made);
     pieces = pieces.filter(function (q) { return ten.indexOf(q) < 0; });
+    if (mat === "placevalue") { made.v = true; placeNew(made, lastOfKind(made.kind)); } // the new piece goes to its own column
+    else { made.x = x1; made.y = y1; clampPiece(made); }
     pieces.push(made);
     mergeOut(ten, made);
     var more = made.kind === "ten" ? tradeFrom(made) : null; // a new ten can finish a hundred
@@ -271,6 +351,7 @@
     var bits = nameOf(p);
     if (p.kind === "counter") bits += ", size " + p.s;
     if (p.kind === "ten") bits += p.v ? ", standing up" : ", lying down";
+    if (p.kind === "frame") bits += ", " + plural(contentsOf(p).length, "counter", "counters") + " in it";
     return bits + ", row " + (p.y + 1) + ", column " + (p.x + 1) + (p.id === selected ? ", chosen" : "");
   }
   function placeEl(el, p) {
@@ -286,7 +367,7 @@
       if (!el) {
         el = document.createElement("button");
         el.type = "button"; el.dataset.id = p.id;
-        el.innerHTML = '<span class="face" aria-hidden="true"></span>';
+        el.innerHTML = '<span class="face" aria-hidden="true">' + (p.kind === "frame" ? new Array(11).join("<i></i>") : "") + "</span>";
         el.addEventListener("pointerdown", pieceDown);
         el.addEventListener("click", pieceClick);
         board.appendChild(el); els[p.id] = el;
@@ -325,7 +406,7 @@
   }
 
   function counts() {
-    var c = { hundred: 0, ten: 0, one: 0, red: 0, yellow: 0 };
+    var c = { hundred: 0, ten: 0, one: 0, red: 0, yellow: 0, frame: 0 };
     pieces.forEach(function (p) { if (p.kind === "counter") c[p.c]++; else c[p.kind]++; });
     c.counters = c.red + c.yellow; c.value = c.hundred * 100 + c.ten * 10 + c.one; c.blocks = c.hundred + c.ten + c.one;
     return c;
@@ -348,21 +429,45 @@
       if (c.red) cs.push(c.red + " red"); if (c.yellow) cs.push(c.yellow + " yellow");
       out.push(plural(c.counters, "counter", "counters") + (c.red && c.yellow ? ": " + listJoin(cs) + "." : ", " + cs[0] + "."));
     }
+    out.push.apply(out, frameLines());
     return out.join(" ");
   }
+  function frameLines() {
+    var out = [];
+    var fs = frames().sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    fs.forEach(function (f, i) {
+      var n = contentsOf(f).length, name = fs.length > 1 ? "Ten frame " + (i + 1) : "The ten frame";
+      out.push(name + " has " + n + "." + (n === 10 ? " It is full: 10!" : n >= 1 ? " " + (10 - n) + " more make 10." : ""));
+    });
+    return out;
+  }
   function paintTotal() {
-    var t = $("total"); if (!settings.total) { t.innerHTML = ""; return; }
-    var c = counts(), bits = [];
-    if (c.blocks) bits.push("<b>" + c.value + "</b>");
-    if (c.counters) bits.push(plural(c.counters, "counter", "counters"));
-    t.innerHTML = bits.join(" &nbsp;·&nbsp; ");
+    var t = $("total"), c = counts();
+    if (!settings.total || !mat) t.innerHTML = "";
+    else if (mat === "placevalue") t.innerHTML = c.blocks ? "<b>" + c.value + "</b>" : "";
+    else t.innerHTML = c.counters ? "<b>" + c.counters + "</b> " + (c.counters === 1 ? "counter" : "counters") : "";
+    paintChart(c);
+  }
+  // The hundreds | tens | ones chart behind the place value mat (labels in the top row).
+  function paintChart(c) {
+    var ch = $("chart");
+    ch.hidden = mat !== "placevalue";
+    if (ch.hidden) return;
+    var cols = chartCols();
+    c = c || counts();
+    [["hundred", "Hundreds"], ["ten", "Tens"], ["one", "Ones"]].forEach(function (k) {
+      var col = ch.querySelector('[data-col="' + k[0] + '"]'), z = cols[k[0]];
+      col.style.left = z[0] * cell + "px"; col.style.width = (z[1] - z[0]) * cell + "px";
+      col.querySelector(".chart-name").textContent = (z[1] - z[0] < 5 && k[0] === "ten") ? "Tens" : k[1];
+      col.querySelector(".chart-num").textContent = settings.total ? c[k[0]] : "";
+    });
   }
 
   /* ---------- Undo and keeping the board ---------- */
   var history = [];
   function snapshot() { return JSON.stringify(pieces); }
   function remember() { history.push(snapshot()); if (history.length > 60) history.shift(); $("btn-undo").disabled = false; }
-  function keep() { try { sessionStorage.setItem(BOARD_STORE, encodeBoard()); } catch (e) { /* ignore */ } }
+  function keep() { if (mat) { try { sessionStorage.setItem(BOARD_STORE + "-" + mat, encodeBoard()); } catch (e) { /* ignore */ } } }
   function changed() { keep(); draw(); }
   $("btn-undo").addEventListener("click", function () {
     if (!history.length) return;
@@ -374,12 +479,13 @@
     setMode(sel() ? (mode === "move" ? "move" : "actions") : "idle");
     changed();
   });
-  // Board in a link: o19.0 (one), tv11.0 / th11.0 (ten), h0.0 (hundred), cr2.5.5 / cy2.5.5 (counter size.x.y)
+  // Board in a link: o19.0 (one), tv11.0 / th11.0 (ten), h0.0 (hundred), f2.1 (ten frame), cr2.5.5 / cy2.5.5 (counter size.x.y)
   function encodeBoard() {
     return pieces.map(function (p) {
       if (p.kind === "one") return "o" + p.x + "." + p.y;
       if (p.kind === "ten") return "t" + (p.v ? "v" : "h") + p.x + "." + p.y;
       if (p.kind === "hundred") return "h" + p.x + "." + p.y;
+      if (p.kind === "frame") return "f" + p.x + "." + p.y;
       return "c" + (p.c === "yellow" ? "y" : "r") + p.s + "." + p.x + "." + p.y;
     }).join("_");
   }
@@ -390,8 +496,9 @@
       if ((m = /^o(\d+)\.(\d+)$/.exec(t))) p = makePiece("one", { x: +m[1], y: +m[2] });
       else if ((m = /^t([vh])(\d+)\.(\d+)$/.exec(t))) p = makePiece("ten", { v: m[1] === "v", x: +m[2], y: +m[3] });
       else if ((m = /^h(\d+)\.(\d+)$/.exec(t))) p = makePiece("hundred", { x: +m[1], y: +m[2] });
+      else if ((m = /^f(\d+)\.(\d+)$/.exec(t))) p = makePiece("frame", { x: +m[1], y: +m[2] });
       else if ((m = /^c([ry])([1-4])\.(\d+)\.(\d+)$/.exec(t))) p = makePiece("counter", { c: m[1] === "y" ? "yellow" : "red", s: +m[2], x: +m[3], y: +m[4] });
-      if (p) { clampPiece(p); out.push(p); }
+      if (p && mat && MATS[mat].tray.some(function (k) { return k.indexOf(p.kind) === 0; })) { clampPiece(p); out.push(p); }
     });
     return out.slice(0, 300);
   }
@@ -400,6 +507,7 @@
   var mode = "idle", chooseKind = null;
   function setMode(m) {
     var was = mode; mode = m;
+    if (!mat) mode = m = "launcher";
     if (m !== "move") hideGhost();
     board.classList.toggle("moving", m === "move");
     paintDock();
@@ -411,9 +519,10 @@
     setMode(p ? "actions" : "idle");
     draw();
   }
-  var GROUPS = [["counter", "Counters"], ["one", "Ones"], ["ten", "Tens"], ["hundred", "Hundreds"]];
+  var GROUPS = [["counter", "Counters"], ["frame", "Ten frames"], ["one", "Ones"], ["ten", "Tens"], ["hundred", "Hundreds"]];
   function paintDock() {
     var p = sel();
+    if (mode === "launcher") return;
     if (mode === "actions" && !p) mode = "idle";
     $("dock-idle").hidden = mode !== "idle";
     $("dock-groups").hidden = mode !== "groups" && mode !== "pieces";
@@ -425,7 +534,7 @@
       var show = {
         move: true, copy: true, delete: true, done: true,
         bigger: p.kind === "counter", smaller: p.kind === "counter",
-        turn: p.kind === "counter" || p.kind === "ten", break: p.kind === "ten" || p.kind === "hundred"
+        turn: p.kind === "counter" || (p.kind === "ten" && mat !== "placevalue"), break: p.kind === "ten" || p.kind === "hundred"
       };
       document.querySelectorAll("#dock-actions [data-do]").forEach(function (b) { b.hidden = !show[b.dataset.do]; });
       $("turn-label").textContent = p.kind === "counter" ? "Flip colour" : "Turn";
@@ -434,7 +543,7 @@
   }
   function showGroups() {
     var row = $("dock-groups"); row.innerHTML = "";
-    var c = counts(), present = GROUPS.filter(function (g) { return g[0] === "counter" ? c.counters : c[g[0]]; });
+    var c = counts(), present = kindsPresent();
     if (!present.length) return;
     if (present.length === 1) { choosePieces(present[0][0]); return; }
     present.forEach(function (g) {
@@ -448,6 +557,7 @@
     setMode("groups");
   }
   function miniClass(kind) { return kind === "counter" ? "mini-counter red" : "mini-" + kind; }
+  function kindsPresent() { var c = counts(); return GROUPS.filter(function (g) { return g[0] === "counter" ? c.counters : c[g[0]]; }); }
   function backBtn(fn) {
     var b = document.createElement("button"); b.type = "button"; b.className = "btn big"; b.id = "btn-back";
     b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back</span>';
@@ -459,7 +569,7 @@
     var row = $("dock-groups"); row.innerHTML = "";
     var hint = document.createElement("p"); hint.className = "dock-hint"; hint.textContent = "Press when your piece lights up.";
     row.appendChild(hint);
-    row.appendChild(backBtn(function () { if (counts().counters && GROUPS.filter(function (g) { return g[0] !== "counter" && counts()[g[0]]; }).length) showGroups(); else setMode("idle"); }));
+    row.appendChild(backBtn(function () { if (kindsPresent().length > 1) showGroups(); else setMode("idle"); }));
     if (mode === "pieces") resetScan(); else setMode("pieces");
   }
   $("btn-choose").addEventListener("click", function () { showGroups(); });
@@ -475,22 +585,27 @@
     var near = lastOfKind(p.kind, p.c);
     if (near && p.kind === "counter") p.s = near.s;
     remember();
-    placeNew(p, near);
+    var box = p.kind === "counter" ? firstEmptyBox() : null;
+    if (box) { p.s = 2; p.x = box.x; p.y = box.y; } else placeNew(p, near);
     pieces.push(p); popIds[p.id] = true;
     sfx.plop();
     var made = tradeFrom(p);
-    if (!made) speak(nameOf(p));
+    var home = box ? frames().filter(function (f) { return inFrame(p, f); })[0] : null;
+    if (home) {
+      // Filling a ten frame: say the count, and cheer when it is full.
+      var n = contentsOf(home).length;
+      if (n === 10) { setTimeout(function () { sfx.snap(); burstAt(home); }, 150); speak("10! The ten frame is full."); }
+      else speak(String(n));
+    } else if (!made) speak(nameOf(p));
     selected = (made || p).id;
     setMode("actions");
     changed();
   }
   function paintTray() {
     document.querySelectorAll(".tray-btn[data-add]").forEach(function (b) {
-      var counter = b.dataset.add.indexOf("counter") === 0;
-      b.hidden = settings.tray === "counters" ? !counter : settings.tray === "blocks" ? counter : false;
+      b.hidden = !mat || MATS[mat].tray.indexOf(b.dataset.add) < 0;
     });
   }
-  paintTray();
 
   /* ---------- Actions ---------- */
   function doAction(what) {
@@ -498,13 +613,16 @@
     if (what === "move") { setMode("move"); speak("Move"); draw(); return; }
     if (what === "done") { select(null); return; }
     if (what === "delete") {
-      remember(); pieces = pieces.filter(function (q) { return q !== p; }); selected = null;
+      var gone = p.kind === "frame" ? contentsOf(p).concat([p]) : [p];
+      remember(); pieces = pieces.filter(function (q) { return gone.indexOf(q) < 0; }); selected = null;
       sfx.away(); speak(nameOf(p) + " taken away.");
       setMode("idle"); changed(); return;
     }
     if (what === "copy") {
       var q = Object.assign({}, p, { id: nextId++ });
-      remember(); placeNew(q, p); pieces.push(q); popIds[q.id] = true;
+      remember(); placeNew(q, p);
+      if (q.kind === "counter" && inAnyFrame(p)) { var bx = firstEmptyBox(); if (bx) { q.x = bx.x; q.y = bx.y; } }
+      pieces.push(q); popIds[q.id] = true;
       sfx.plop();
       var made = tradeFrom(q);
       if (!made) speak("Copy");
@@ -557,19 +675,28 @@
   function step(dir) {
     var p = sel(); if (!p) return;
     var d = DIRS[dir], n = Number(settings.step) || 1;
+    if (inAnyFrame(p)) n = Math.max(n, 2); // in a ten frame, a step is one box
     var ox = p.x, oy = p.y;
     var nx = p.x + d[0] * n, ny = p.y + d[1] * n, dd = dims(p);
-    nx = Math.max(0, Math.min(COLS - dd.w, nx)); ny = Math.max(0, Math.min(ROWS - dd.h, ny));
+    nx = Math.max(0, Math.min(COLS - dd.w, nx)); ny = Math.max(TOP, Math.min(ROWS - dd.h, ny));
     if (nx === ox && ny === oy) { sfx.bump(); say("Edge of the board."); return; }
-    remember(); p.x = nx; p.y = ny; sfx.step();
+    remember(); relocate(p, nx, ny); sfx.step();
     say(dir);
-    afterMove(p);
+    afterMove(p, true);
   }
   function moveTo(p, x, y) {
-    remember(); p.x = x; p.y = y; clampPiece(p); sfx.plop();
+    remember(); relocate(p, x, y); sfx.plop();
     afterMove(p);
   }
-  function afterMove(p) {
+  // Put p at x, y (snapped to the grid, on the board); a ten frame takes its counters along.
+  function relocate(p, x, y, carried) {
+    var cont = carried || (p.kind === "frame" ? contentsOf(p) : []);
+    var ox = p.x, oy = p.y;
+    p.x = x; p.y = y; clampPiece(p);
+    shiftContents(cont, p.x - ox, p.y - oy);
+  }
+  function afterMove(p, stepping) {
+    if (snapCounter(p, stepping)) sfx.tick();
     var made = tradeFrom(p);
     if (made) { selected = made.id; setMode("actions"); }
     changed();
@@ -591,7 +718,7 @@
   function spotFor(p, pt) {
     var d = dims(p);
     var x = Math.floor(pt.x - d.w / 2 + 0.5), y = Math.floor(pt.y - d.h / 2 + 0.5);
-    x = Math.max(0, Math.min(COLS - d.w, x)); y = Math.max(0, Math.min(ROWS - d.h, y));
+    x = Math.max(0, Math.min(COLS - d.w, x)); y = Math.max(TOP, Math.min(ROWS - d.h, y));
     return { x: x, y: y };
   }
   var gaze = { key: "", start: 0, raf: 0, bar: null, used: "" };
@@ -643,7 +770,8 @@
     var p = byId(Number(e.currentTarget.dataset.id)); if (!p) return;
     if (mode === "move" && p.id !== selected) return;
     var pt = boardPoint(e);
-    drag = { kind: "move", p: p, el: e.currentTarget, id: e.pointerId, sx: e.clientX, sy: e.clientY, dx: pt.x - p.x, dy: pt.y - p.y, moved: false };
+    drag = { kind: "move", p: p, el: e.currentTarget, id: e.pointerId, sx: e.clientX, sy: e.clientY, dx: pt.x - p.x, dy: pt.y - p.y, moved: false,
+      carried: p.kind === "frame" ? contentsOf(p) : [] };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
     audio();
   }
@@ -687,6 +815,11 @@
     }
     var x = pt.x - drag.dx, y = pt.y - drag.dy;
     drag.el.style.transform = "translate(" + x * cell + "px," + y * cell + "px)";
+    (drag.carried || []).forEach(function (q) {
+      var qe = els[q.id]; if (!qe) return;
+      qe.classList.add("lifted");
+      qe.style.transform = "translate(" + (q.x + x - drag.p.x) * cell + "px," + (q.y + y - drag.p.y) * cell + "px)";
+    });
     drag.lastX = x; drag.lastY = y;
   });
   function endDrag(e, cancelled) {
@@ -697,6 +830,7 @@
     if (!d.moved) { if (d.kind === "move") { pieceTapAt = Date.now(); if (d.p.id !== selected) select(d.p); } return; }
     dragEndedAt = Date.now();
     d.el.classList.remove("lifted");
+    (d.carried || []).forEach(function (q) { if (els[q.id]) els[q.id].classList.remove("lifted"); });
     if (d.kind === "tray") {
       var r = board.getBoundingClientRect();
       var over = !cancelled && e.clientX >= r.left - 20 && e.clientX <= r.right + 20 && e.clientY >= r.top - 20 && e.clientY <= r.bottom + 20;
@@ -704,8 +838,9 @@
     }
     if (cancelled && d.kind === "move") { history.pop(); $("btn-undo").disabled = !history.length; draw(); return; }
     var p = d.p;
-    p.x = d.lastX; p.y = d.lastY; clampPiece(p);
+    relocate(p, d.lastX, d.lastY, d.carried || []);
     sfx.plop();
+    snapCounter(p);
     var made = tradeFrom(p);
     selected = (made || p).id;
     setMode("actions");
@@ -746,14 +881,66 @@
 
   /* ---------- Fit the board to the screen ---------- */
   var stage = $("stage");
+  // The board fills all the room there is: the grid gets as many squares as fit at the chosen
+  // square size (Board size setting), so an iPad held upright gets a tall board, not a letterbox.
+  // It is never smaller than 11 x 11 squares, so a hundred always fits.
+  var CELL_TARGET = { normal: 44, bigger: 34, biggest: 26 };
   function fit() {
     stage.classList.toggle("portrait", window.innerWidth < window.innerHeight * 1.05);
+    if (!mat) return;
     var wrap = $("board-wrap");
-    var w = wrap.clientWidth - 8, h = wrap.clientHeight - 8;
-    var c = Math.max(12, Math.floor(Math.min(w / COLS, h / ROWS)));
+    var w = wrap.clientWidth, h = wrap.clientHeight;
+    if (w < 50 || h < 50) return;
+    var pv = mat === "placevalue";
+    var target = (CELL_TARGET[settings.grid] || 44) * (pv ? 0.8 : 1);
+    if (window.innerWidth >= 1600 && window.innerHeight >= 1000) target *= 1.25; // smartboards
+    var minC = pv ? 18 : 11, minR = pv ? 11 + TOP : 8;
+    var c = Math.max(8, Math.floor(Math.min(target, w / minC, h / minR)));
+    var cols = Math.max(minC, Math.floor(w / c)), rows = Math.max(minR, Math.floor(h / c));
+    c = Math.max(8, Math.floor(Math.min(w / cols, h / rows)));
+    var gridChanged = cols !== COLS || rows !== ROWS;
+    COLS = cols; ROWS = rows;
     if (c !== cell) { cell = c; board.style.setProperty("--cell", c + "px"); }
+    board.style.width = COLS * cell + "px"; board.style.height = ROWS * cell + "px";
+    paintChart();
+    if (gridChanged && pieces.length) { pieces.forEach(clampPiece); keep(); draw(); return; }
     pieces.forEach(function (p) { var el = els[p.id]; if (el && !el.classList.contains("lifted")) placeEl(el, p); });
   }
+  // Find my pieces: pulls every piece fully onto the board, moves pieces that hide under others to
+  // a free spot, and makes them all glow for a moment.
+  function findPieces() {
+    if (!pieces.length) { speak("The board is empty."); return; }
+    remember();
+    // Biggest first; counters sitting in ten frames stay where they are.
+    var order = pieces.filter(function (p) { return !inAnyFrame(p); })
+      .sort(function (a, b) { return dims(b).w * dims(b).h - dims(a).w * dims(a).h; });
+    var placed = [], all = pieces;
+    order.forEach(function (p) {
+      var cont = p.kind === "frame" ? contentsOf(p) : [];
+      var ox = p.x, oy = p.y;
+      clampPiece(p);
+      pieces = placed.slice();
+      if (!freeAt(p, p.x, p.y, [p])) placeNear(p);
+      pieces = all;
+      shiftContents(cont, p.x - ox, p.y - oy);
+      placed.push(p);
+    });
+    changed();
+    pieces.forEach(function (p) { var el = els[p.id]; if (el) { el.classList.add("glow"); setTimeout(function () { el.classList.remove("glow"); }, 1600); } });
+    sfx.snap();
+    speak(plural(pieces.length, "piece", "pieces") + " on the board.");
+  }
+  // Nearest free spot to where the piece is now (used by Find my pieces).
+  function placeNear(p) {
+    var d = dims(p), best = null, bd = 1e9, x, y;
+    for (x = 0; x <= COLS - d.w; x++) for (y = TOP; y <= ROWS - d.h; y++) {
+      if (!freeAt(p, x, y, [p])) continue;
+      var dist = (x - p.x) * (x - p.x) + (y - p.y) * (y - p.y);
+      if (dist < bd) { bd = dist; best = [x, y]; }
+    }
+    if (best) { p.x = best[0]; p.y = best[1]; }
+  }
+  $("btn-find").addEventListener("click", function () { audio(); findPieces(); });
   if (window.ResizeObserver) new ResizeObserver(function () { fit(); }).observe($("board-wrap"));
   window.addEventListener("resize", fit);
 
@@ -783,7 +970,8 @@
   function scanList() {
     var list = [];
     if (openPanel) return list;
-    if (mode === "idle") list = Array.prototype.slice.call(document.querySelectorAll(".tray-btn")).concat([$("btn-choose")]);
+    if (mode === "launcher") list = Array.prototype.slice.call(document.querySelectorAll(".mat-tile"));
+    else if (mode === "idle") list = Array.prototype.slice.call(document.querySelectorAll(".tray-btn")).concat([$("btn-choose")]);
     else if (mode === "groups") list = Array.prototype.slice.call($("dock-groups").querySelectorAll("button"));
     else if (mode === "pieces") {
       list = pieces.filter(function (p) { return p.kind === chooseKind; })
@@ -802,6 +990,7 @@
   }
   function itemName(el) {
     if (el.classList.contains("piece")) { var p = byId(Number(el.dataset.id)); return p ? nameOf(p) : ""; }
+    if (el.classList.contains("mat-tile")) return el.querySelector(".mat-name").textContent;
     return el.textContent.trim();
   }
   function announceScan() {
@@ -975,7 +1164,7 @@
     if (!openPanel) return;
     openPanel.hidden = true; openPanel = null;
     if (opener && opener.focus && keyNav) opener.focus();
-    paintTray(); paintDock(); paintTotal(); fit();
+    paintDock(); paintTotal(); fit();
     scan.on = false; resetScan();
   }
   document.querySelectorAll("[data-close]").forEach(function (b) { b.addEventListener("click", closePanel); });
@@ -990,8 +1179,8 @@
     var el = $(id); el.checked = !!settings[key];
     el.addEventListener("change", function () { settings[key] = el.checked; settingChanged(key); if (after) after(); });
   }
-  bindSelect("set-tray", "tray");
   bindSelect("set-step", "step", true);
+  bindSelect("set-grid", "grid", false, function () { setTimeout(fit, 30); });
   bindSelect("set-switches", "switches");
   bindSelect("set-scan-speed", "scanSeconds", true);
   bindSelect("set-dwell", "dwell", true, stopDwell);
@@ -1006,10 +1195,11 @@
 
   $("btn-link").addEventListener("click", function () {
     var q = new URLSearchParams();
-    if (settings.tray !== "all") q.set("tray", settings.tray);
+    if (mat) q.set("mat", mat);
     if (!settings.trade) q.set("trade", "0");
     if (!settings.total) q.set("total", "0");
     if (settings.step !== 1) q.set("step", settings.step);
+    if (settings.grid !== "normal") q.set("grid", settings.grid);
     if (settings.switches === "two") q.set("sw", "two");
     if (settings.autoLight) q.set("light", "1");
     if (settings.autoLight || settings.switches === "one") q.set("speed", settings.scanSeconds);
@@ -1018,7 +1208,7 @@
     if (!settings.voice) q.set("voice", "0");
     if (settings.contrast) q.set("hc", "1");
     if (settings.calm) q.set("calm", "1");
-    if ($("set-link-board").checked && pieces.length) q.set("board", encodeBoard());
+    if (mat && $("set-link-board").checked && pieces.length) q.set("board", encodeBoard());
     var s = q.toString();
     var url = location.origin + location.pathname + (s ? "?" + s : "");
     var done = function (ok) { $("link-status").textContent = ok ? "Link copied. Paste it in an email, a bookmark or your class page." : url; };
@@ -1052,20 +1242,56 @@
   document.addEventListener("webkitfullscreenchange", fsChange);
 
   /* ---------- Go ---------- */
-  (function load() {
-    var str = linkBoard;
-    if (str == null) { try { str = sessionStorage.getItem(BOARD_STORE); } catch (e) { str = null; } }
+  /* ---------- Mats and the launcher ---------- */
+  function setUrl() {
+    try {
+      var q = new URLSearchParams(location.search);
+      q.delete("board");
+      if (mat) q.set("mat", mat); else q.delete("mat");
+      var s = q.toString();
+      window.history.replaceState(null, "", location.pathname + (s ? "?" + s : ""));
+    } catch (e) { /* ignore */ }
+  }
+  function clearEls() { Object.keys(els).forEach(function (id) { els[id].remove(); delete els[id]; }); }
+  function openMat(m) {
+    mat = m; TOP = m === "placevalue" ? 1 : 0;
+    var str = null;
+    if (linkBoard != null && m === linkMat) { str = linkBoard; linkBoard = null; }
+    else { try { str = sessionStorage.getItem(BOARD_STORE + "-" + m); } catch (e) { str = null; } }
+    history = []; $("btn-undo").disabled = true; selected = null; resetClear();
+    root.dataset.mat = m;
+    $("launcher").hidden = true; ["tray", "board-wrap", "dock"].forEach(function (id) { $(id).hidden = false; });
+    ["btn-mats", "btn-undo", "btn-find", "btn-clear"].forEach(function (id) { $(id).hidden = false; });
+    $("title").textContent = MATS[m].title;
+    document.title = MATS[m].title + " - Math Playground";
+    paintTray(); setUrl(); clearEls();
+    pieces = [];
+    COLS = 0; fit();
     pieces = decodeBoard(str);
-  })();
-  fit();
-  draw();
-  resetScan();
+    pieces.forEach(function (p) { nextId = Math.max(nextId, p.id + 1); });
+    mode = "";
+    setMode("idle"); draw();
+  }
+  function showLauncher() {
+    mat = ""; delete root.dataset.mat; pieces = []; selected = null; history = []; clearEls();
+    $("launcher").hidden = false; ["tray", "board-wrap", "dock"].forEach(function (id) { $(id).hidden = true; });
+    ["btn-mats", "btn-undo", "btn-find", "btn-clear"].forEach(function (id) { $(id).hidden = true; });
+    $("title").textContent = "Math Playground"; document.title = "Math Playground";
+    setUrl(); paintTotal();
+    setMode("launcher");
+  }
+  document.querySelectorAll(".mat-tile").forEach(function (t) {
+    t.addEventListener("click", function () { if (t.disabled) return; audio(); sfx.pick(); speak(t.querySelector(".mat-name").textContent); openMat(t.dataset.mat); });
+  });
+  $("btn-mats").addEventListener("click", function () { showLauncher(); });
+
+  if (linkMat) openMat(linkMat); else showLauncher();
 
   window.__mp = {
     settings: settings,
-    get pieces() { return pieces; }, get mode() { return mode; }, get selected() { return sel(); },
+    get pieces() { return pieces; }, get mode() { return mode; }, open: openMat, launcher: showLauncher, get selected() { return sel(); },
     add: addFromTray, act: doAction, step: step, select: function (i) { select(pieces[i]); },
-    describe: describe, counts: counts, encode: encodeBoard,
+    describe: describe, find: findPieces, grid: function () { return { cols: COLS, rows: ROWS, cell: cell }; }, counts: counts, encode: encodeBoard,
     press: function () { scanSelect(); }, next: function () { scanStep(); },
     scan: function () { return { on: scan.on, i: scan.i, items: scan.items.map(itemName) }; }
   };

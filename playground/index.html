@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Math Playground</title>
-<meta name="description" content="A math board for everyone: counters and base ten blocks you can drag, resize, turn and trade. Works by touch, mouse, keyboard, switch (pick, then do) and eye gaze.">
+<meta name="description" content="Math mats for everyone: a counting mat with counters and ten frames, and a place value mat with base ten blocks. Works by touch, mouse, keyboard, switch (pick, then do) and eye gaze.">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -20,7 +20,7 @@
 <div class="app" id="app">
   <header class="bar">
     <div class="bar-text">
-      <h1>Math Playground</h1>
+      <h1 id="title">Math Playground</h1>
       <p class="total" id="total" aria-hidden="true"></p>
     </div>
     <div class="actions">
@@ -28,11 +28,19 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Home</span>
       </a>
-      <button type="button" class="btn" id="btn-undo" disabled>
+      <button type="button" class="btn" id="btn-mats" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Mats</span>
+      </button>
+      <button type="button" class="btn" id="btn-undo" disabled hidden>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Undo</span>
       </button>
-      <button type="button" class="btn" id="btn-clear">
+      <button type="button" class="btn" id="btn-find" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <span>Find my pieces</span>
+      </button>
+      <button type="button" class="btn" id="btn-clear" hidden>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span id="clear-label">Clear board</span>
       </button>
@@ -48,10 +56,38 @@
   </header>
 
   <main class="stage" id="stage">
+    <!-- Launcher: one mat per idea -->
+    <section class="launcher" id="launcher" hidden>
+      <h2 class="launch-lead">Pick a mat</h2>
+      <div class="mats">
+        <button type="button" class="mat-tile" data-mat="counting">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><rect x="20" y="20" width="160" height="66" rx="6" fill="#14213d"/><g fill="#fff"><rect x="25" y="25" width="28" height="27" rx="3"/><rect x="56" y="25" width="28" height="27" rx="3"/><rect x="87" y="25" width="28" height="27" rx="3"/><rect x="118" y="25" width="28" height="27" rx="3"/><rect x="149" y="25" width="28" height="27" rx="3"/><rect x="25" y="56" width="28" height="27" rx="3"/><rect x="56" y="56" width="28" height="27" rx="3"/><rect x="87" y="56" width="28" height="27" rx="3"/><rect x="118" y="56" width="28" height="27" rx="3"/><rect x="149" y="56" width="28" height="27" rx="3"/></g><g><circle cx="39" cy="38" r="10" fill="#e0303e" stroke="#9e1622" stroke-width="3"/><circle cx="70" cy="38" r="10" fill="#e0303e" stroke="#9e1622" stroke-width="3"/><circle cx="101" cy="38" r="10" fill="#e0303e" stroke="#9e1622" stroke-width="3"/><circle cx="132" cy="38" r="10" fill="#e0303e" stroke="#9e1622" stroke-width="3"/><circle cx="163" cy="38" r="10" fill="#e0303e" stroke="#9e1622" stroke-width="3"/><circle cx="39" cy="69" r="10" fill="#ffd23f" stroke="#b8860b" stroke-width="3"/><circle cx="70" cy="69" r="10" fill="#ffd23f" stroke="#b8860b" stroke-width="3"/><circle cx="150" cy="104" r="10" fill="#e0303e" stroke="#9e1622" stroke-width="3"/></g></svg></span>
+          <span class="mat-name">Counting</span>
+          <span class="mat-about">Counters and ten frames</span>
+        </button>
+        <button type="button" class="mat-tile" data-mat="placevalue">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><g fill="#3b82f6" stroke="#1d4ed8" stroke-width="2"><rect x="12" y="14" width="70" height="70"/><rect x="98" y="14" width="8" height="70"/><rect x="110" y="14" width="8" height="70"/><rect x="122" y="14" width="8" height="70"/><rect x="150" y="14" width="8" height="8"/><rect x="150" y="26" width="8" height="8"/><rect x="150" y="38" width="8" height="8"/><rect x="150" y="50" width="8" height="8"/></g><path d="M12 28h70M12 42h70M12 56h70M12 70h70M26 14v70M40 14v70M54 14v70M68 14v70" stroke="#fff" stroke-opacity=".6" stroke-width="1.5"/><text x="47" y="108" font-size="20" font-family="Nunito, sans-serif" font-weight="900" text-anchor="middle" fill="#14213d">1</text><text x="114" y="108" font-size="20" font-family="Nunito, sans-serif" font-weight="900" text-anchor="middle" fill="#14213d">3</text><text x="154" y="108" font-size="20" font-family="Nunito, sans-serif" font-weight="900" text-anchor="middle" fill="#14213d">4</text></svg></span>
+          <span class="mat-name">Place value</span>
+          <span class="mat-about">Base ten blocks: hundreds, tens and ones</span>
+        </button>
+        <button type="button" class="mat-tile soon" data-mat="fractions" disabled>
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><rect x="20" y="16" width="160" height="22" rx="3" fill="#d1d5db"/><rect x="20" y="44" width="78" height="22" rx="3" fill="#d1d5db"/><rect x="102" y="44" width="78" height="22" rx="3" fill="#d1d5db"/><rect x="20" y="72" width="51" height="22" rx="3" fill="#d1d5db"/><rect x="74" y="72" width="52" height="22" rx="3" fill="#d1d5db"/><rect x="129" y="72" width="51" height="22" rx="3" fill="#d1d5db"/></svg></span>
+          <span class="mat-name">Fractions</span>
+          <span class="mat-about">Coming soon</span>
+        </button>
+        <button type="button" class="mat-tile soon" data-mat="shapes" disabled>
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><polygon points="30,92 58,36 86,92" fill="#d1d5db"/><rect x="96" y="42" width="46" height="46" fill="#d1d5db"/><circle cx="170" cy="65" r="22" fill="#d1d5db"/></svg></span>
+          <span class="mat-name">Shapes</span>
+          <span class="mat-about">Coming soon</span>
+        </button>
+      </div>
+    </section>
+
     <!-- The tray: press a piece to put it on the board (or drag it out) -->
-    <nav class="tray" id="tray" aria-label="Pieces">
+    <nav class="tray" id="tray" aria-label="Pieces" hidden>
       <button type="button" class="tray-btn" data-add="counter-red"><span class="mini mini-counter red" aria-hidden="true"></span><span class="tray-name">Red counter</span></button>
       <button type="button" class="tray-btn" data-add="counter-yellow"><span class="mini mini-counter yellow" aria-hidden="true"></span><span class="tray-name">Yellow counter</span></button>
+      <button type="button" class="tray-btn" data-add="frame"><span class="mini mini-frame" aria-hidden="true"></span><span class="tray-name">Ten frame</span></button>
       <button type="button" class="tray-btn" data-add="one"><span class="mini mini-one" aria-hidden="true"></span><span class="tray-name">One</span></button>
       <button type="button" class="tray-btn" data-add="ten"><span class="mini mini-ten" aria-hidden="true"></span><span class="tray-name">Ten</span></button>
       <button type="button" class="tray-btn" data-add="hundred"><span class="mini mini-hundred" aria-hidden="true"></span><span class="tray-name">Hundred</span></button>
@@ -61,14 +97,19 @@
       </button>
     </nav>
 
-    <div class="board-wrap" id="board-wrap">
+    <div class="board-wrap" id="board-wrap" hidden>
       <div class="board" id="board" role="group" aria-label="Math board">
+        <div class="chart" id="chart" aria-hidden="true" hidden>
+          <div class="chart-col" data-col="hundred"><span class="chart-name"></span> <span class="chart-num"></span></div>
+          <div class="chart-col" data-col="ten"><span class="chart-name"></span> <span class="chart-num"></span></div>
+          <div class="chart-col" data-col="one"><span class="chart-name"></span> <span class="chart-num"></span></div>
+        </div>
         <div class="ghost" id="ghost" hidden></div>
       </div>
     </div>
 
     <!-- What to do with the chosen piece. One bar for touch, switch, keyboard and eye gaze. -->
-    <div class="dock" id="dock">
+    <div class="dock" id="dock" hidden>
       <div class="dock-row" id="dock-idle">
         <p class="dock-hint" id="dock-hint">Take a piece from the tray, or tap a piece on the board.</p>
         <button type="button" class="btn big" id="btn-choose" hidden>
@@ -114,25 +155,26 @@
       <button type="button" class="btn" data-close>Done</button>
     </div>
     <div class="panel-body">
-      <h3>Pieces</h3>
+      <h3>The board</h3>
       <div class="field">
-        <label for="set-tray">The tray has</label>
-        <select id="set-tray">
-          <option value="all">Counters and base ten blocks</option>
-          <option value="counters">Counters only</option>
-          <option value="blocks">Base ten blocks only</option>
+        <label for="set-grid">Board size</label>
+        <select id="set-grid" aria-describedby="grid-desc">
+          <option value="normal">Normal (big squares)</option>
+          <option value="bigger">Bigger board (more squares)</option>
+          <option value="biggest">Biggest board (most squares, smaller pieces)</option>
         </select>
       </div>
+      <p class="help" id="grid-desc">The board always fills the screen. A bigger board fits more pieces.</p>
       <label class="toggle" for="set-trade">
         <input type="checkbox" id="set-trade" aria-describedby="trade-desc">
         <span class="toggle-track" aria-hidden="true"></span>
-        <span class="toggle-text">Trade 10 for 1 by itself</span>
+        <span class="toggle-text">Trade 10 for 1 by itself (place value mat)</span>
       </label>
       <p class="help" id="trade-desc">When 10 ones touch, they snap into a ten. When 10 tens touch side by side, they snap into a hundred. "Break into 10" always works.</p>
       <label class="toggle" for="set-total">
         <input type="checkbox" id="set-total">
         <span class="toggle-track" aria-hidden="true"></span>
-        <span class="toggle-text">Show the total at the top</span>
+        <span class="toggle-text">Show the numbers (total at the top, and on the chart)</span>
       </label>
       <div class="field">
         <label for="set-step">Move one step at a time by</label>
@@ -144,7 +186,7 @@
       </div>
 
       <h3>Switch</h3>
-      <p class="help">A switch press (Space) starts the light. Pick a piece from the tray, then pick what to do with it: Move, Bigger, Smaller, Turn, Copy, Delete. Move goes one step per press.</p>
+      <p class="help">A switch press (Space) starts the light. Pick a piece from the tray, then pick what to do with it: Move, Copy, Bigger, Smaller, Turn, Delete. Move goes one step per press. On the counting mat, each counter press fills the next box of a ten frame.</p>
       <div class="field">
         <label for="set-switches">Switches</label>
         <select id="set-switches" aria-describedby="switches-desc">
@@ -226,7 +268,7 @@
         <span class="toggle-track" aria-hidden="true"></span>
         <span class="toggle-text">Link also sets up the pieces on the board now</span>
       </label>
-      <p class="help">Use this to make a starting board, like "show 34 another way", and send it to students.</p>
+      <p class="help">The link opens the mat that is on now. Use it to make a starting board, like "show 34 another way", and send it to students.</p>
       <p class="help" id="link-status" aria-live="polite"></p>
     </div>
   </div>
