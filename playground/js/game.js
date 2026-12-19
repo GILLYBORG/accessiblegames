@@ -2,7 +2,7 @@
    - Counting mat: red and yellow counters, and ten frames that counters snap into.
    - Place value mat: base ten blocks on a hundreds, tens and ones chart.
    - Shapes mat: tangrams and pentominoes, its own page (shapes/).
-   - Fractions: coming soon.
+   - Fractions mat: fraction bars, circles and a fraction wall, its own page (fractions/).
    Each mat has its own link (?mat=counting, ?mat=placevalue). The board fills the screen.
    - Touch and mouse: drag pieces from the tray and around the board; drag the corner handle of a
      chosen counter to resize it. Pieces snap to the grid when let go.

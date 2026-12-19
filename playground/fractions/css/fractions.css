@@ -1,0 +1,78 @@
+/* Fractions mat (fraction bars and circles). Uses the Math Playground look (../css/style.css):
+   a white board, flat bright pieces with a label, the tray on the left, the dock underneath. */
+:root {
+  --track: #f4f6fb;
+  --track-edge: #8d9bbd;
+  --piece-edge: rgba(20, 33, 61, .45);
+  --match: #1b7f4b;
+}
+:root.hc { --track: #000; --track-edge: #fff; --piece-edge: #fff; --match: #00ff66; }
+
+.stage.picking { grid-template-columns: 1fr; grid-template-areas: "board" "dock"; }
+
+.frac-board {
+  position: relative; flex: none; display: block; overflow: visible;
+  background: var(--board); border-radius: 6px; box-shadow: 0 0 0 1px var(--grid-5);
+  touch-action: none; -webkit-user-select: none; user-select: none;
+}
+.frac-board.moving { cursor: crosshair; box-shadow: 0 0 0 5px var(--pick); }
+.frac-board text { font-family: var(--round); font-weight: 900; pointer-events: none; }
+
+/* Rows and circles to fill */
+.track { fill: var(--track); stroke: var(--track-edge); stroke-width: 4; stroke-dasharray: 16 10; }
+.whole-line { stroke: var(--track-edge); stroke-width: 5; }
+.plate-dot { fill: var(--track-edge); }
+.group.is-scan .track { stroke: var(--scan); stroke-width: 14; stroke-dasharray: none; }
+.group.match .track { stroke: var(--match); stroke-width: 12; stroke-dasharray: none; }
+.group.full .track { stroke: var(--glow); stroke-width: 12; stroke-dasharray: none; }
+.group.is-scan { outline: none !important; }
+.total-lbl text { fill: currentColor; }
+.group.match .total-lbl text, .group.match .total-lbl line { fill: var(--match); stroke: var(--match); }
+.group.match .total-lbl text { stroke: none; }
+
+/* Pieces */
+.fp { cursor: grab; outline: none; transition: transform .25s ease; }
+.fp .lbl-spin { transition: transform .25s ease; }
+.calm .fp, .calm .fp .lbl-spin, .fp.lifted, .fp.lifted .lbl-spin { transition: none; }
+.fp.lifted { cursor: grabbing; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .3)); }
+.fp.to-tray { opacity: .45; }
+.fp .shape { stroke: var(--piece-edge); stroke-width: 4; stroke-linejoin: round; }
+.hc .fp .shape { stroke-width: 7; }
+.fp.selected .shape { stroke: var(--pick); stroke-width: 12; stroke-dasharray: 22 12; }
+.fp.is-scan, .fp:focus-visible { outline: none !important; }
+.fp.is-scan .shape, .fp:focus-visible .shape { stroke: var(--scan); stroke-width: 16; stroke-dasharray: none; }
+.juicy .fp.pop .shape { animation: fpop .4s ease-out; }
+@keyframes fpop { 0% { filter: brightness(1.5); } 100% { filter: none; } }
+
+/* Where a piece would go */
+.mark-row { fill: rgba(124, 58, 237, .08); stroke: var(--pick); stroke-width: 6; stroke-dasharray: 18 10; }
+.mark-line { stroke: var(--pick); stroke-width: 12; stroke-linecap: round; }
+.mark.no .mark-row { fill: rgba(224, 48, 62, .08); stroke: var(--red); }
+.mark.no .mark-line { stroke: var(--red); }
+.float-piece { position: fixed; z-index: 90; pointer-events: none; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .3)); opacity: .9; }
+.float-piece text { font-family: var(--round); font-weight: 900; }
+.float-piece .shape { stroke: rgba(20, 33, 61, .45); stroke-width: 4; }
+
+/* Tray */
+.tray-btn { cursor: grab; }
+.mini-bar { display: block; height: 18px; min-width: 5px; border-radius: 3px; box-shadow: inset 0 0 0 2px rgba(20, 33, 61, .35); }
+.mini-pie { width: 34px; height: 34px; flex: none; }
+.tray-name { font: 900 1.05rem/1 var(--round); }
+.sf { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; }
+.sf > span + span { border-top: 2.5px solid currentColor; padding-top: 1px; margin-top: 1px; min-width: 1.2em; text-align: center; }
+.tray { justify-content: flex-start; }
+@media (max-height: 760px) and (orientation: landscape) {
+  .tray-btn { min-height: 50px; gap: 2px; padding: 4px; }
+  .tray { gap: 4px; }
+}
+
+/* Eye gaze dwell bar (floats over SVG pieces and buttons) */
+.dwell-float { position: fixed; z-index: 80; height: 10px; pointer-events: none; background: rgba(0, 0, 0, .15); border-radius: 5px; overflow: hidden; }
+.dwell-float span { display: block; height: 100%; background: var(--scan); transform-origin: left; transform: scaleX(0); }
+.board-wrap .burst { z-index: 70; }
+
+/* Picker */
+.picker { grid-column: 1 / -1; grid-row: 1 / -1; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 8px 4px 16px; }
+.picker .kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; width: min(1000px, 100%); }
+@media (max-width: 700px) { .picker .kinds { grid-template-columns: 1fr; width: min(420px, 100%); } }
+.tray-btn { flex: none; }
