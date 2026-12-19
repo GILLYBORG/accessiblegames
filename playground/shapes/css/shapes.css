@@ -1,0 +1,85 @@
+/* Shapes mat (tangrams and pentominoes). Uses the Math Playground look (../css/style.css):
+   a white board with a light grid, flat bright pieces, the dock underneath. */
+:root {
+  --sil: #c9d2e6;
+  --sil-edge: #8d9bbd;
+  --piece-edge: rgba(20, 33, 61, .55);
+  --piece-line: rgba(255, 255, 255, .55);
+  --help: #ffffff;
+}
+:root.hc { --sil: #555; --sil-edge: #fff; --piece-edge: #fff; --piece-line: rgba(0, 0, 0, .6); --help: #ffff00; }
+
+/* No tray on this mat: the board and the dock fill the stage. */
+.shapes-stage { grid-template-columns: 1fr; grid-template-rows: 1fr auto; grid-template-areas: "board" "dock"; }
+.shapes-stage.portrait { grid-template-rows: 1fr auto; grid-template-areas: "board" "dock"; }
+
+.shape-board {
+  position: relative; flex: none; display: block; overflow: visible;
+  background-color: var(--board); border-radius: 4px; box-shadow: 0 0 0 1px var(--grid-5);
+  background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px), linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: var(--cell) var(--cell);
+  touch-action: none; -webkit-user-select: none; user-select: none;
+}
+.shape-board.moving { cursor: crosshair; box-shadow: 0 0 0 5px var(--pick); }
+
+/* The shape to fill */
+.sil { fill: var(--sil); stroke: var(--sil); stroke-width: 2; stroke-linejoin: round; }
+.sil-grid { fill: none; stroke: rgba(255, 255, 255, .7); stroke-width: 2; }
+.hc .sil-grid { stroke: rgba(0, 0, 0, .6); }
+.sil-edge { fill: none; stroke: var(--sil-edge); stroke-width: 6; stroke-linecap: square; }
+.sil-out { fill: var(--sil-edge); stroke: var(--sil-edge); stroke-width: 10; stroke-linejoin: round; }
+.help-line { fill: none; stroke: var(--help); stroke-width: 5; stroke-dasharray: 14 10; stroke-linejoin: round; }
+.hint-shape { fill: var(--c); fill-opacity: .35; stroke: var(--c); stroke-width: 10; stroke-dasharray: 18 10; stroke-linejoin: round; animation: hintpulse 1s ease-in-out infinite alternate; }
+@keyframes hintpulse { from { fill-opacity: .15; } to { fill-opacity: .5; } }
+.calm .hint-shape { animation: none; }
+
+/* Pieces */
+.sp { cursor: grab; outline: none; transition: transform .22s ease; }
+.calm .sp, .sp.lifted { transition: none; }
+.sp.lifted { cursor: grabbing; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .3)); }
+.sp .face, .ghost-piece .face { stroke: var(--piece-edge); stroke-width: 4; stroke-linejoin: round; }
+[data-kind="pento"] .sp .face, [data-kind="pento"] .ghost-piece .face { stroke: none !important; }
+.sp .inner, .ghost-piece .inner { fill: none; stroke: var(--piece-line); stroke-width: 3; }
+.sp .edge, .ghost-piece .edge { fill: none; stroke: var(--piece-edge); stroke-width: 5; stroke-linecap: square; }
+.sp.is-scan, .sp:focus-visible { outline: none !important; }
+.hc .sp .face, .hc .sp .edge { stroke-width: 7; }
+.sp.selected .face, .sp.selected .edge { stroke: var(--pick); stroke-width: 12; stroke-dasharray: 22 12; }
+.sp.is-scan .face, .sp.is-scan .edge, .sp:focus-visible .face, .sp:focus-visible .edge { stroke: var(--scan); stroke-width: 16; stroke-dasharray: none; }
+[data-kind="pento"] .sp.selected .face, [data-kind="pento"] .sp.is-scan .face, [data-kind="pento"] .sp:focus-visible .face { stroke: none; }
+.juicy .sp.snap .face { animation: snapglow .5s ease-out; }
+@keyframes snapglow { 0% { filter: brightness(1.5); } 100% { filter: none; } }
+.ghost-piece { pointer-events: none; opacity: .55; }
+.ghost-piece .face, .ghost-piece .edge { stroke: var(--pick); stroke-width: 10; stroke-dasharray: 18 10; }
+.ghost-piece.is-scan-ghost { opacity: .8; }
+.ghost-piece.is-scan-ghost .face, .ghost-piece.is-scan-ghost .edge { stroke: var(--scan); stroke-width: 14; stroke-dasharray: none; }
+
+/* Eye gaze dwell bar (floats over SVG pieces and buttons) */
+.dwell-float { position: fixed; z-index: 80; height: 10px; pointer-events: none; background: rgba(0, 0, 0, .15); border-radius: 5px; overflow: hidden; }
+.dwell-float span { display: block; height: 100%; background: var(--scan); transform-origin: left; transform: scaleX(0); }
+
+.board-wrap .burst { z-index: 70; }
+.done-text { color: var(--fg); font: 900 1.3rem/1.3 var(--round); }
+
+/* Picker */
+.picker { grid-column: 1 / -1; grid-row: 1 / -1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 8px 4px 16px; }
+.picker .kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; width: min(760px, 100%); margin: auto 0; }
+.picker:has(.kinds:not([hidden])) { justify-content: center; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; width: min(1200px, 100%); }
+.cards-head { grid-column: 1 / -1; margin: 6px 0 -4px; font: 900 1.3rem/1.2 var(--round); color: var(--muted); }
+.pz-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 10px 12px;
+  border: 3px solid var(--edge); border-radius: 18px; background: var(--surface); color: var(--fg);
+  font: inherit; cursor: pointer; touch-action: manipulation; box-shadow: 0 4px 0 rgba(20, 33, 61, .12);
+}
+.pz-card:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(20, 33, 61, .12); }
+.pz-art { display: flex; align-items: center; justify-content: center; width: 100%; height: 120px; }
+.pz-art svg { max-width: 100%; max-height: 100%; }
+.pz-name { font: 900 1.2rem/1.15 var(--round); text-align: center; }
+.pz-about { color: var(--muted); font-size: .95rem; }
+.pz-card.done::after {
+  content: ""; position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--go) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 22px no-repeat;
+}
+.pz-card.is-scan, .pz-card:focus-visible { outline: 8px solid var(--scan); outline-offset: 4px; }
+.pz-back { grid-column: 1 / -1; justify-self: center; }
+.hc .pz-card .pz-art svg { background: #000; }
