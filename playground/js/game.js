@@ -1,7 +1,8 @@
 /* Math Playground: math mats that everyone can use. A launcher offers one mat per idea:
    - Counting mat: red and yellow counters, and ten frames that counters snap into.
    - Place value mat: base ten blocks on a hundreds, tens and ones chart.
-   - Fractions and Shapes: coming soon.
+   - Shapes mat: tangrams and pentominoes, its own page (shapes/).
+   - Fractions: coming soon.
    Each mat has its own link (?mat=counting, ?mat=placevalue). The board fills the screen.
    - Touch and mouse: drag pieces from the tray and around the board; drag the corner handle of a
      chosen counter to resize it. Pieces snap to the grid when let go.
@@ -1281,7 +1282,7 @@
     setMode("launcher");
   }
   document.querySelectorAll(".mat-tile").forEach(function (t) {
-    t.addEventListener("click", function () { if (t.disabled) return; audio(); sfx.pick(); speak(t.querySelector(".mat-name").textContent); openMat(t.dataset.mat); });
+    t.addEventListener("click", function () { if (t.disabled) return; if (t.dataset.href) { location.href = t.dataset.href; return; } audio(); sfx.pick(); speak(t.querySelector(".mat-name").textContent); openMat(t.dataset.mat); });
   });
   $("btn-mats").addEventListener("click", function () { showLauncher(); });
 

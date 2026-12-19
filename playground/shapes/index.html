@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shapes mat - Math Playground</title>
+<meta name="description" content="Tangram and pentomino puzzles for everyone. Drag, turn and flip the pieces to fill a picture. Works by touch, mouse, keyboard, switch (pick, then do) and eye gaze.">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shapes mat">
+<link rel="icon" href="../../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="../css/style.css?v=20261219a">
+<link rel="stylesheet" href="css/shapes.css?v=20261219a">
+<script src="../../shared/steady-touch.js?v=20261217a" data-lock></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="bar-text">
+      <h1 id="title">Shapes mat</h1>
+      <p class="total" id="total" aria-hidden="true"></p>
+    </div>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <a class="btn" id="btn-mats" href="../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Mats</span>
+      </a>
+      <button type="button" class="btn" id="btn-puzzles" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20 12 4l8 16z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 20l4-8 4 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <span>Puzzles</span>
+      </button>
+      <button type="button" class="btn" id="btn-undo" disabled hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Undo</span>
+      </button>
+      <button type="button" class="btn" id="btn-restart" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5M5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="restart-label">Start over</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage shapes-stage" id="stage">
+    <!-- Puzzle picker: first tangrams or pentominoes, then a puzzle -->
+    <section class="picker" id="picker" hidden>
+      <h2 class="launch-lead" id="picker-title">Pick a puzzle</h2>
+      <div class="kinds" id="kinds">
+        <button type="button" class="mat-tile" data-kind="tangram">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><g transform="translate(60 4) scale(28)"><polygon points="0,0 4,0 2,2" fill="#ef4444"/><polygon points="0,0 2,2 0,4" fill="#3b82f6"/><polygon points="4,4 2,4 4,2" fill="#facc15"/><polygon points="4,0 4,2 3,1" fill="#22c55e"/><polygon points="2,2 3,1 4,2 3,3" fill="#f97316"/><polygon points="2,2 3,3 1,3" fill="#a855f7"/><polygon points="0,4 1,3 3,3 2,4" fill="#14b8a6"/><g fill="none" stroke="#fff" stroke-width=".08" stroke-linejoin="round"><polygon points="0,0 4,0 2,2"/><polygon points="0,0 2,2 0,4"/><polygon points="4,4 2,4 4,2"/><polygon points="4,0 4,2 3,1"/><polygon points="2,2 3,1 4,2 3,3"/><polygon points="2,2 3,3 1,3"/><polygon points="0,4 1,3 3,3 2,4"/></g></g></svg></span>
+          <span class="mat-name">Tangrams</span>
+          <span class="mat-about">7 shapes make a picture</span>
+        </button>
+        <button type="button" class="mat-tile" data-kind="pento">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><g transform="translate(30 10) scale(20)" stroke="#fff" stroke-width=".08"><path d="M0 0h3v1h-1v2h-1v-2h-1z" fill="#ef4444"/><path d="M3 0h3v1h-2v1h-1z" fill="#3b82f6"/><path d="M4 1h2v1h1v2h-1v-1h-1v-1h-1z" fill="#facc15"/><path d="M0 1h1v2h1v1h-2z" fill="#22c55e"/><path d="M2 3h1v-1h1v1h1v1h-3z" fill="#a855f7"/><path d="M6 0h1v1h-1z" fill="#f97316"/><path d="M5 3h1v1h-1z" fill="#14b8a6"/></g></svg></span>
+          <span class="mat-name">Pentominoes</span>
+          <span class="mat-about">12 pieces of 5 squares</span>
+        </button>
+      </div>
+      <div class="cards" id="cards" hidden></div>
+    </section>
+
+    <div class="board-wrap" id="board-wrap" hidden>
+      <svg class="shape-board" id="board" role="group" aria-label="Puzzle board" xmlns="http://www.w3.org/2000/svg">
+        <g id="layer-target" aria-hidden="true"></g>
+        <g id="layer-help" aria-hidden="true"></g>
+        <g id="layer-hint" aria-hidden="true"></g>
+        <g id="layer-pieces"></g>
+        <g id="layer-ghost" aria-hidden="true"></g>
+      </svg>
+    </div>
+
+    <!-- What to do now. One bar for touch, switch, keyboard and eye gaze. -->
+    <div class="dock" id="dock" hidden>
+      <div class="dock-row" id="dock-idle">
+        <p class="dock-hint" id="dock-hint">Drag a piece onto the shape, or tap a piece to choose it.</p>
+        <button type="button" class="btn big" id="btn-tell">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span>Tell me</span>
+        </button>
+      </div>
+      <div class="dock-row" id="dock-actions" hidden>
+        <button type="button" class="btn big btn-go" data-do="move"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Move</span></button>
+        <button type="button" class="btn big" data-do="spots"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="3 2.5"/><path d="M8 12.5l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Put it in a space</span></button>
+        <button type="button" class="btn big" data-do="right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Turn</span></button>
+        <button type="button" class="btn big" data-do="left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5M5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Turn back</span></button>
+        <button type="button" class="btn big" data-do="flip"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18" stroke="currentColor" stroke-width="2" stroke-dasharray="2.5 2"/><path d="M9.5 6 3 18h6.5z" fill="currentColor"/><path d="M14.5 6 21 18h-6.5z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Flip</span></button>
+        <button type="button" class="btn big" data-do="hint"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Show me where</span></button>
+        <button type="button" class="btn big" data-do="done"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Done</span></button>
+      </div>
+      <div class="dock-row" id="dock-move" hidden>
+        <button type="button" class="btn big arrow" data-dir="up"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Up</span></button>
+        <button type="button" class="btn big arrow" data-dir="down"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Down</span></button>
+        <button type="button" class="btn big arrow" data-dir="left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Left</span></button>
+        <button type="button" class="btn big arrow" data-dir="right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Right</span></button>
+        <button type="button" class="btn big btn-go" data-dir="done"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Done moving</span></button>
+        <p class="dock-hint small" id="move-hint">Or tap the spot where it should go.</p>
+      </div>
+      <div class="dock-row" id="dock-spots" hidden>
+        <p class="dock-hint" id="spots-hint">Press when the piece is in the right space.</p>
+        <button type="button" class="btn big" id="btn-spots-back">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Back</span>
+        </button>
+      </div>
+      <div class="dock-row" id="dock-done" hidden>
+        <p class="dock-hint done-text" id="done-text">You did it!</p>
+        <button type="button" class="btn big btn-go" id="btn-next">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Next puzzle</span>
+        </button>
+        <button type="button" class="btn big" id="btn-again">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5M5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Again</span>
+        </button>
+        <button type="button" class="btn big" id="btn-more">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20 12 4l8 16z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg>
+          <span>Puzzles</span>
+        </button>
+      </div>
+      <p class="scan-hint" id="scan-hint" hidden></p>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher settings</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <h3>Help</h3>
+      <div class="field">
+        <label for="set-lines">Show the lines inside the shape (where each piece goes)</label>
+        <select id="set-lines">
+          <option value="easy">Easy puzzles only</option>
+          <option value="always">Always</option>
+          <option value="never">Never</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-autoturn">
+        <input type="checkbox" id="set-autoturn" aria-describedby="autoturn-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Pieces turn to fit by themselves</span>
+      </label>
+      <p class="help" id="autoturn-desc">When a piece is let go close to a space that is its shape, it turns and flips into place. Good for students still learning to drag.</p>
+      <label class="toggle" for="set-hints">
+        <input type="checkbox" id="set-hints">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">"Show me where" button</span>
+      </label>
+      <label class="toggle" for="set-rightway">
+        <input type="checkbox" id="set-rightway" aria-describedby="rightway-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Pieces start the right way round</span>
+      </label>
+      <p class="help" id="rightway-desc">Easy puzzles always do. With this on, every puzzle does, so only moving is needed.</p>
+
+      <h3>Switch</h3>
+      <p class="help">A switch press (Space) starts the light. Pick a piece, then pick what to do: Move, Put it in a space, Turn, Flip. "Put it in a space" lights up each space the piece could go; press to put it there.</p>
+      <div class="field">
+        <label for="set-switches">Switches</label>
+        <select id="set-switches" aria-describedby="switches-desc">
+          <option value="one">One switch (the light moves by itself)</option>
+          <option value="two">Two switches (Space moves the light, Enter picks)</option>
+        </select>
+      </div>
+      <p class="help" id="switches-desc">Most switch boxes can send Space and Enter.</p>
+      <label class="toggle" for="set-auto">
+        <input type="checkbox" id="set-auto">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Light starts by itself (no first press)</span>
+      </label>
+      <div class="field">
+        <label for="set-scan-speed">Scanning speed</label>
+        <select id="set-scan-speed">
+          <option value="1">1 second per step</option>
+          <option value="1.5">1.5 seconds per step</option>
+          <option value="2">2 seconds per step</option>
+          <option value="3">3 seconds per step</option>
+          <option value="4">4 seconds per step</option>
+          <option value="6">6 seconds per step</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-say">
+        <input type="checkbox" id="set-say">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Say each choice as the light moves</span>
+      </label>
+
+      <h3>Eye gaze</h3>
+      <div class="field">
+        <label for="set-dwell">Look at something to press it</label>
+        <select id="set-dwell" aria-describedby="dwell-desc">
+          <option value="0">Off</option>
+          <option value="1">After 1 second</option>
+          <option value="1.5">After 1.5 seconds</option>
+          <option value="2">After 2 seconds</option>
+          <option value="3">After 3 seconds</option>
+        </select>
+      </div>
+      <p class="help" id="dwell-desc">For eye gaze bars that move the mouse. Look at a piece to choose it, look at Move, then look at the spot where it should go. Leave off if the eye gaze software already clicks.</p>
+
+      <h3>Keyboard</h3>
+      <p class="help">Tab to a piece and press Enter to choose it. Arrow keys move it, R turns, E turns back, F flips, S puts it in a space, H shows where it goes, Esc lets go.</p>
+
+      <h3>Sound and look</h3>
+      <label class="toggle" for="set-voice">
+        <input type="checkbox" id="set-voice">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Voice</span>
+      </label>
+      <label class="toggle" for="set-sounds">
+        <input type="checkbox" id="set-sounds">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Sounds</span>
+      </label>
+      <div class="field">
+        <label for="set-volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" step="10">
+      </div>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+      <label class="toggle" for="set-calm">
+        <input type="checkbox" id="set-calm">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Calm motion (no stars)</span>
+      </label>
+
+      <h3>Share</h3>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-link">Copy a link to this puzzle with these settings</button>
+      </div>
+      <p class="help" id="link-status" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+
+<script src="../../shared/audio-wake.js?v=20261129a"></script>
+<script src="../../shared/face-switch.js?v=20261203d"></script>
+<script src="js/puzzles.js?v=20261219a"></script>
+<script src="js/shapes.js?v=20261219a"></script>
+<script src="../../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
