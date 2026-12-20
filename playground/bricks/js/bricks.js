@@ -37,11 +37,11 @@
   var settings = {
     switches: "one", autoLight: false, scanSeconds: 2, sayChoices: true, dwell: 0,
     voice: true, sounds: true, volume: 80, contrast: false, calm: false,
-    bSet: "all", bCols: 10, bGravity: true, bNew: "next", bColour: "size", bNums: true,
+    bPlay: "studs", bFreeFall: false, bSet: "all", bCols: 10, bGravity: true, bNew: "next", bColour: "size", bNums: true,
     bTotals: "sentence", bAll: true, bCount: "one", bSpeed: 1
   };
   try { var saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && typeof saved === "object") Object.assign(settings, saved); } catch (e) { /* ignore */ }
-  var visit = {}, linkBoard = null;
+  var visit = {}, linkBoard = null, linkPlay = "";
   (function readLink() {
     var q = new URLSearchParams(location.search);
     function pick(name, key, allowed, num) {
@@ -61,10 +61,11 @@
     pick("totals", "bTotals", ["sentence", "total", "none"]);
     pick("count", "bCount", ["one", "brick", "two", "five", "ten"]);
     pick("cspeed", "bSpeed", ["0.7", "1", "1.5", "2.5"], true);
-    flag("fall", "bGravity"); flag("nums", "bNums"); flag("all", "bAll");
+    flag("fall", "bGravity"); flag("ffall", "bFreeFall"); flag("nums", "bNums"); flag("all", "bAll");
     flag("light", "autoLight"); flag("say", "sayChoices"); flag("voice", "voice"); flag("hc", "contrast"); flag("calm", "calm");
     if (q.get("scan") === "1") visit.autoLight = true;
     if (q.has("b")) linkBoard = decodeBoard(q.get("b"));
+    if (["studs", "free"].indexOf(q.get("play")) >= 0) linkPlay = visit.bPlay = q.get("play");
   })();
   var linkKeys = Object.keys(visit);
   Object.assign(settings, visit);
@@ -86,7 +87,12 @@
     root.classList.toggle("juicy", !settings.calm);
   }
   applyLook();
-  function gravity() { return !!settings.bGravity; }
+  // Two kinds of play: "studs" (count the studs, make 10) and "free" (free play: build anything,
+  // count and add whole bricks). Free play has its own "fall down" setting (off by default).
+  function isFree() { return settings.bPlay === "free"; }
+  function fallKey() { return isFree() ? "bFreeFall" : "bGravity"; }
+  function gravity() { return !!settings[fallKey()]; }
+  function bricksWord(n) { return n + (n === 1 ? " brick" : " bricks"); }
   function COLS() { return Number(settings.bCols) === 10 ? 10 : 20; }
 
   /* ---------- Sound ---------- */
@@ -275,7 +281,7 @@
     mixNext = bricks.length;
   }
   function keep() {
-    try { sessionStorage.setItem(BOARD_STORE, JSON.stringify({ bricks: bricks.map(function (b) { return { x: b.x, y: b.y, w: b.w, c: b.c }; }) })); } catch (e) { /* ignore */ }
+    try { sessionStorage.setItem(BOARD_STORE + "-" + settings.bPlay, JSON.stringify({ bricks: bricks.map(function (b) { return { x: b.x, y: b.y, w: b.w, c: b.c }; }) })); } catch (e) { /* ignore */ }
   }
 
   /* ---------- Drawing ---------- */
@@ -306,7 +312,7 @@
     return true;
   }
   var els = {}, rowEls = [], drawnLook = "";
-  function lookKey() { return [settings.bColour, settings.bNums, settings.contrast, ROWS, COLS(), settings.bTotals].join("|"); }
+  function lookKey() { return [settings.bPlay, settings.bColour, settings.bNums, settings.contrast, ROWS, COLS(), settings.bTotals].join("|"); }
   function drawGrid() {
     var g = $("layer-grid"), r = $("layer-rows");
     g.innerHTML = ""; r.innerHTML = ""; rowEls = [];
@@ -333,7 +339,7 @@
     el("rect", { class: "shine", x: 6, y: 4, width: w - 12, height: 7, rx: 3.5 }, g);
     el("rect", { class: "shadow", x: 3, y: H - 13, width: w - 6, height: 10, rx: 3 }, g);
     for (var s = 1; s < b.w; s++) el("line", { class: "seam", x1: s * U, y1: 14, x2: s * U, y2: H - 14 }, g);
-    if (settings.bNums) {
+    if (settings.bNums && !isFree()) {
       var t = el("text", { class: "num", x: w / 2, y: H / 2 + 2, "text-anchor": "middle", "dominant-baseline": "central", fill: settings.contrast ? "#000" : inkOn(col) }, g);
       t.textContent = b.w;
       if (settings.contrast) { t.setAttribute("stroke", "#fff"); t.setAttribute("stroke-width", "6"); t.setAttribute("paint-order", "stroke"); }
@@ -371,11 +377,12 @@
     Object.keys(els).forEach(function (id) { if (!seen[id]) { els[id].g.remove(); delete els[id]; } });
     drawTotals();
     rowEls.forEach(function (r, y) { r.classList.toggle("picked", mode === "group" && y === groupRow); });
-    $("total").textContent = settings.bAll && bricks.length ? studs(allStuds()) + " in all" : "";
+    $("total").textContent = settings.bAll && bricks.length ? (isFree() ? bricksWord(bricks.length) : studs(allStuds()) + " in all") : "";
   }
   function sentence(y) {
     var rb = rowBricks(y), t = rowTotal(y);
     if (!rb.length) return "";
+    if (isFree()) return String(rb.length);
     if (settings.bTotals === "total" || rb.length === 1) return String(t);
     return rb.map(function (b) { return b.w; }).join(" + ") + " = " + t;
   }
@@ -385,7 +392,7 @@
     var x = LM + COLS() * U + 18, max = RM() - 24;
     for (var y = 0; y < ROWS; y++) {
       var s = sentence(y); if (!s) continue;
-      var full = rowTotal(y) === COLS() && rowBricks(y).reduce(function (a, b) { return a + b.w; }, 0) === COLS();
+      var full = !isFree() && rowTotal(y) === COLS() && rowBricks(y).reduce(function (a, b) { return a + b.w; }, 0) === COLS();
       var t = el("text", { class: "row-total" + (full ? " full" : ""), x: x, y: rowTop(y) + H / 2 + 2, "dominant-baseline": "central" }, g);
       t.textContent = s;
       if (s.length * 21 > max) { t.setAttribute("textLength", max); t.setAttribute("lengthAdjust", "spacingAndGlyphs"); }
@@ -399,7 +406,7 @@
   var fullRows = {};
   function checkFull(quietly) {
     var now = {};
-    for (var y = 0; y < ROWS; y++) if (rowTotal(y) === COLS()) now[y] = true;
+    for (var y = 0; y < ROWS; y++) if (!isFree() && rowTotal(y) === COLS()) now[y] = true;
     var news = Object.keys(now).filter(function (y) { return !fullRows[y]; });
     fullRows = now;
     if (quietly || !news.length) return false;
@@ -437,6 +444,7 @@
     setTimeout(function () { b.remove(); }, 1000);
   }
   function rowReport(y, lead) {
+    if (isFree()) { speak(((lead && lead.length > 3 ? lead + " " : "") + bricksWord(bricks.length) + ".").trim()); return; }
     var full = checkFull(false);
     var t = rowTotal(y), rb = rowBricks(y);
     var txt = (lead ? lead + " " : "");
@@ -555,6 +563,11 @@
     var units = [];
     src.forEach(function (b) { for (var u = 0; u < b.w; u++) units.push({ b: b, u: u }); });
     var steps = [], k = { two: 2, five: 5, ten: 10 }[settings.bCount] || 1;
+    if (isFree()) {
+      // Free play counts whole bricks: 1, 2, 3…, bottom row first, left to right.
+      var bi = 0;
+      return src.map(function (b, i) { var st = { units: units.slice(bi, bi + b.w), n: i + 1, brick: b }; bi += b.w; return st; });
+    }
     if (settings.bCount === "brick" && !only) {
       var run = 0, idx = 0;
       src.forEach(function (b) { run += b.w; steps.push({ units: units.slice(idx, idx + b.w), n: run, brick: b }); idx += b.w; });
@@ -606,7 +619,7 @@
     count.on = false; clearTimeout(count.timer);
     var g = $("layer-count"); if (g) g.querySelectorAll(".count-now").forEach(function (e) { e.classList.remove("count-now"); });
     setTimeout(function () {
-      speak(only ? "The " + brickWords(only.w) + " has " + studs(n) + "." : studs(n) + " in all.");
+      speak(isFree() ? bricksWord(n) + " in all." : only ? "The " + brickWords(only.w) + " has " + studs(n) + "." : studs(n) + " in all.");
     }, 350);
     setMode(sel() ? "actions" : "idle");
   }
@@ -649,6 +662,7 @@
     $("dock-counting").hidden = mode !== "counting";
     if (b) {
       document.querySelector('#dock-actions [data-do="break"]').hidden = b.w < 2;
+      document.querySelector('#dock-actions [data-do="count"]').hidden = isFree();
       document.querySelector('#dock-actions [data-do="join"]').hidden = !joinPartner(b);
     }
     document.querySelectorAll('#dock-move [data-dir="up"], #dock-move [data-dir="down"]').forEach(function (e) { e.hidden = gravity(); });
@@ -673,6 +687,12 @@
   $("btn-tell").addEventListener("click", function () { audio(); speak(describe()); });
   function describe() {
     if (!bricks.length) return "The board is empty.";
+    if (isFree()) {
+      var rows = [], counts = [];
+      for (var fy = 0; fy <= topRow(); fy++) { var n = rowBricks(fy).length; if (n) { rows.push(RowName(fy) + ": " + bricksWord(n) + "."); counts.push(n); } }
+      var lead = counts.length > 1 ? counts.join(" + ") + " = " + bricksWord(bricks.length) + "." : bricksWord(bricks.length) + ".";
+      return lead + " " + rows.join(" ");
+    }
     var parts = [bricks.length + (bricks.length === 1 ? " brick, " : " bricks, ") + studs(allStuds()) + " in all."];
     for (var y = 0; y <= topRow(); y++) {
       var rb = rowBricks(y); if (!rb.length) continue;
@@ -680,6 +700,7 @@
     }
     return parts.join(" ");
   }
+
 
   /* ---------- Moving with the dock, arrows or keys ---------- */
   function step(dir) {
@@ -948,7 +969,8 @@
   function scanList() {
     var items = [];
     if (openPanel) return items;
-    if (mode === "idle") {
+    if (mode === "picker") items = Array.prototype.slice.call($("kinds").querySelectorAll("button")).map(function (b) { return { el: b, name: function () { return b.querySelector(".mat-name").textContent; }, press: function () { b.click(); } }; });
+    else if (mode === "idle") {
       items = Array.prototype.slice.call($("tray").querySelectorAll("button")).map(btnItem);
       for (var y = 0; y < ROWS; y++) {
         var rb = rowBricks(y);
@@ -1130,6 +1152,8 @@
   var openPanel = null, opener = null;
   function showPanel() {
     openPanel = $("panel-settings"); opener = document.activeElement;
+    $("set-bgravity").checked = gravity();
+    document.querySelectorAll("[data-studs-only]").forEach(function (e) { e.hidden = isFree(); });
     openPanel.hidden = false;
     clearInterval(scan.timer); scan.timer = null; stopDwell(); stopCount(false);
     $("settings-title").focus();
@@ -1160,7 +1184,10 @@
   }
   bindSelect("set-bset", "bSet");
   bindSelect("set-bcols", "bCols", true, reflow);
-  bindToggle("set-bgravity", "bGravity", reflow);
+  (function () {
+    var e = $("set-bgravity");
+    e.addEventListener("change", function () { var k = fallKey(); settings[k] = e.checked; settingChanged(k); reflow(); });
+  })();
   bindSelect("set-bnew", "bNew");
   bindSelect("set-bcolour", "bColour");
   bindToggle("set-bnums", "bNums");
@@ -1183,7 +1210,9 @@
     var b = encodeBoard(); if (b) q.set("b", b);
     if (settings.bSet !== "all") q.set("set", settings.bSet);
     if (COLS() !== 10) q.set("cols", "20");
+    q.set("play", settings.bPlay);
     if (!settings.bGravity) q.set("fall", "0");
+    if (settings.bFreeFall) q.set("ffall", "1");
     if (settings.bNew !== "next") q.set("new", settings.bNew);
     if (settings.bColour !== "size") q.set("colour", settings.bColour);
     if (!settings.bNums) q.set("nums", "0");
@@ -1232,17 +1261,44 @@
   document.addEventListener("webkitfullscreenchange", fsChange);
 
   /* ---------- Go ---------- */
+  /* ---------- Picker: count the studs, or free play ---------- */
+  var TITLES = { studs: "Counting bricks", free: "Brick free play" };
+  function showPicker() {
+    stopCount(true); selected = null;
+    $("picker").hidden = false; ["tray", "board-wrap", "dock"].forEach(function (id) { $(id).hidden = true; });
+    ["btn-play", "btn-undo", "btn-clear"].forEach(function (id) { $(id).hidden = true; });
+    stage.classList.add("picking"); $("total").textContent = "";
+    $("title").textContent = "Counting bricks"; document.title = "Counting bricks - Math Playground";
+    setMode("picker");
+  }
+  // Each kind of play keeps its own board (for this tab), so a free play build never falls down.
+  function loadSaved(k) {
+    try { var st = JSON.parse(sessionStorage.getItem(BOARD_STORE + "-" + k) || "null"); return st && st.bricks ? st.bricks : null; } catch (e) { return null; }
+  }
+  function openPlay(k, arr) {
+    settings.bPlay = k; settingChanged("bPlay");
+    loadBricks(arr || loadSaved(k) || []); keep();
+    selected = null; lastId = null; history = []; $("btn-undo").disabled = true;
+    $("picker").hidden = true; ["tray", "board-wrap", "dock"].forEach(function (id) { $(id).hidden = false; });
+    ["btn-play", "btn-undo", "btn-clear"].forEach(function (id) { $(id).hidden = false; });
+    stage.classList.remove("picking");
+    $("title").textContent = TITLES[k]; document.title = TITLES[k] + " - Math Playground";
+    try { var q = new URLSearchParams(location.search); q.set("play", k); q.delete("b"); window.history.replaceState(null, "", location.pathname + "?" + q.toString()); } catch (e) { /* ignore */ }
+    buildTray(); drawnLook = "";
+    fullRows = {}; checkFull(true);
+    mode = ""; setMode("idle"); fit(); draw();
+  }
+  document.querySelectorAll("#kinds [data-play]").forEach(function (b) {
+    b.addEventListener("click", function () { audio(); sfx.pick(); speak(b.querySelector(".mat-name").textContent); openPlay(b.dataset.play); });
+  });
+  $("btn-play").addEventListener("click", showPicker);
+
   (function go() {
     stage.classList.toggle("portrait", window.innerWidth < window.innerHeight * 1.05);
-    buildTray();
-    var start = linkBoard;
-    if (!start) {
-      try { var st = JSON.parse(sessionStorage.getItem(BOARD_STORE) || "null"); if (st && st.bricks) start = st.bricks; } catch (e) { start = null; }
-    }
-    loadBricks(start || []);
-    if (linkBoard) { try { window.history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
-    layout(); checkFull(true); keep();
-    setMode("idle"); draw();
+    // Straight to the board for a link or a board from this tab; otherwise pick the kind of play.
+    var play = linkPlay || settings.bPlay, saved = loadSaved(play);
+    if (linkPlay || linkBoard || (saved && saved.length)) openPlay(play, linkBoard);
+    else showPicker();
   })();
 
   window.__br = {

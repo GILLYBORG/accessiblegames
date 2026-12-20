@@ -96,3 +96,9 @@
 .dwell-float span { display: block; height: 100%; background: var(--scan); transform-origin: left; transform: scaleX(0); }
 .board-wrap .burst { z-index: 70; }
 .portrait .mini-brick { max-width: 58px; }
+
+/* Picker */
+.stage.picking { grid-template-columns: 1fr; grid-template-areas: "board" "dock"; }
+.picker { grid-column: 1 / -1; grid-row: 1 / -1; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 8px 4px 16px; }
+.picker .kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; width: min(760px, 100%); }
+@media (max-width: 560px) { .picker .kinds { grid-template-columns: 1fr; width: min(420px, 100%); } }

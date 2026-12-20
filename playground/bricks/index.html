@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
 <link rel="stylesheet" href="../css/style.css?v=20261219a">
-<link rel="stylesheet" href="css/bricks.css?v=20261220a">
+<link rel="stylesheet" href="css/bricks.css?v=20261220b">
 <script src="../../shared/steady-touch.js?v=20261217a" data-lock></script>
 </head>
 <body>
@@ -33,6 +33,10 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
         <span>Mats</span>
       </a>
+      <button type="button" class="btn" id="btn-play" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="12" width="9" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="12.5" y="12" width="9" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="7.5" y="4" width="9" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
+        <span>Studs or free play</span>
+      </button>
       <button type="button" class="btn" id="btn-undo" disabled>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Undo</span>
@@ -53,6 +57,23 @@
   </header>
 
   <main class="stage" id="stage">
+    <!-- Picker: count the studs (make 10), or free play (count and add whole bricks) -->
+    <section class="picker" id="picker" hidden>
+      <h2 class="launch-lead">How do you want to play?</h2>
+      <div class="kinds" id="kinds">
+        <button type="button" class="mat-tile" data-play="studs">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><rect x="10" y="100" width="180" height="10" rx="2" fill="#9aa6bf"/><g stroke-width="2"><g fill="#a855f7" stroke="#6b21a8"><rect x="17" y="56" width="10" height="6" rx="1.5"/><rect x="33" y="56" width="10" height="6" rx="1.5"/><rect x="49" y="56" width="10" height="6" rx="1.5"/><rect x="65" y="56" width="10" height="6" rx="1.5"/><rect x="81" y="56" width="10" height="6" rx="1.5"/><rect x="97" y="56" width="10" height="6" rx="1.5"/><rect x="14" y="61" width="96" height="38" rx="4"/></g><g fill="#22c55e" stroke="#15803d"><rect x="113" y="56" width="10" height="6" rx="1.5"/><rect x="129" y="56" width="10" height="6" rx="1.5"/><rect x="145" y="56" width="10" height="6" rx="1.5"/><rect x="161" y="56" width="10" height="6" rx="1.5"/><rect x="110" y="61" width="64" height="38" rx="4"/></g></g><g font-family="Nunito, sans-serif" font-weight="900" text-anchor="middle"><text x="62" y="88" font-size="22" fill="#fff">6</text><text x="142" y="88" font-size="22" fill="#fff">4</text><text x="100" y="38" font-size="24" fill="#1b7f4b">6 + 4 = 10</text></g></svg></span>
+          <span class="mat-name">Count the studs</span>
+          <span class="mat-about">Bricks stack. Make 10 with number sentences</span>
+        </button>
+        <button type="button" class="mat-tile" data-play="free">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><rect x="10" y="100" width="180" height="10" rx="2" fill="#9aa6bf"/><g stroke-width="2"><g fill="#e0303e" stroke="#9e1622"><rect x="23" y="56" width="10" height="6" rx="1.5"/><rect x="39" y="56" width="10" height="6" rx="1.5"/><rect x="20" y="61" width="32" height="38" rx="4"/></g><g fill="#3b82f6" stroke="#1d4ed8"><rect x="31" y="14" width="10" height="6" rx="1.5"/><rect x="47" y="14" width="10" height="6" rx="1.5"/><rect x="63" y="14" width="10" height="6" rx="1.5"/><rect x="28" y="19" width="48" height="38" rx="4"/></g><g fill="#facc15" stroke="#a16207"><rect x="99" y="56" width="10" height="6" rx="1.5"/><rect x="92" y="61" width="24" height="38" rx="4"/></g><g fill="#22c55e" stroke="#15803d"><rect x="133" y="36" width="10" height="6" rx="1.5"/><rect x="149" y="36" width="10" height="6" rx="1.5"/><rect x="165" y="36" width="10" height="6" rx="1.5"/><rect x="130" y="41" width="48" height="38" rx="4"/></g></g><text x="150" y="26" font-family="Nunito, sans-serif" font-weight="900" font-size="22" text-anchor="middle" fill="#14213d">4 bricks</text></svg></span>
+          <span class="mat-name">Free play</span>
+          <span class="mat-about">Build anything. Count and add the bricks</span>
+        </button>
+      </div>
+    </section>
+
     <!-- The tray: press a brick to put it on the board (or drag it out). Filled by bricks.js -->
     <nav class="tray" id="tray" aria-label="Bricks"></nav>
 
@@ -154,7 +175,8 @@
         <span class="toggle-track" aria-hidden="true"></span>
         <span class="toggle-text">Bricks fall down and stack</span>
       </label>
-      <p class="help" id="bgravity-desc">On: bricks always rest on the floor or on another brick, like real bricks. Off: bricks stay where you put them.</p>
+      <p class="help" id="bgravity-desc">On: bricks always rest on the floor or on another brick, like real bricks. Off: bricks stay where you put them. Count the studs and Free play each keep their own choice (Free play starts with it off).</p>
+      <p class="help">Free play counts whole bricks: the top bar shows how many bricks, each row shows its bricks, and Count with me counts brick by brick.</p>
       <div class="field">
         <label for="set-bnew">A tapped brick goes</label>
         <select id="set-bnew">
@@ -170,12 +192,12 @@
           <option value="one">All one colour (size is the only clue)</option>
         </select>
       </div>
-      <label class="toggle" for="set-bnums">
+      <label class="toggle" for="set-bnums" data-studs-only>
         <input type="checkbox" id="set-bnums">
         <span class="toggle-track" aria-hidden="true"></span>
         <span class="toggle-text">Number on each brick</span>
       </label>
-      <div class="field">
+      <div class="field" data-studs-only>
         <label for="set-btotals">At the end of each row</label>
         <select id="set-btotals">
           <option value="sentence">How many, as a number sentence (6 + 4 = 10)</option>
@@ -188,7 +210,7 @@
         <span class="toggle-track" aria-hidden="true"></span>
         <span class="toggle-text">Show how many studs there are in all (top bar)</span>
       </label>
-      <div class="field">
+      <div class="field" data-studs-only>
         <label for="set-bcount">Count with me counts</label>
         <select id="set-bcount">
           <option value="one">Every stud: 1, 2, 3, 4…</option>
@@ -293,7 +315,7 @@
 
 <script src="../../shared/audio-wake.js?v=20261129a"></script>
 <script src="../../shared/face-switch.js?v=20261203d"></script>
-<script src="js/bricks.js?v=20261220a"></script>
+<script src="js/bricks.js?v=20261220b"></script>
 <script src="../../shared/fullscreen-lock.js?v=20261218c"></script>
 </body>
 </html>
