@@ -101,7 +101,7 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
 .piece .dwell-bar { height: max(6px, 18%); }
 
 /* Celebration stars */
-.burst { position: absolute; pointer-events: none; z-index: 5; width: 0; height: 0; }
+.burst { position: absolute; pointer-events: none; z-index: 1400; width: 0; height: 0; }
 .burst i {
   position: absolute; left: -16px; top: -16px; width: 32px; height: 32px;
   background: var(--glow); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
@@ -196,11 +196,13 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
   transition: transform .18s ease;
 }
 .calm .piece, .piece.lifted { transition: none; }
-.piece.lifted { cursor: grabbing; z-index: 50 !important; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .3)); }
-.piece.counter { z-index: 4; }
-.piece.one { z-index: 3; }
-.piece.ten { z-index: 2; }
-.piece.hundred { z-index: 1; }
+.piece.lifted { cursor: grabbing; z-index: 1200 !important; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .3)); }
+/* Kinds stack: counters over ones over tens over hundreds. Tens and hundreds also get an inline
+   z-index from their row (lower down = on top), so a fanned stack shows every piece's top edge. */
+.piece.counter { z-index: 400; }
+.piece.one { z-index: 300; }
+.piece.ten { z-index: 200; }
+.piece.hundred { z-index: 100; }
 .piece .face { position: absolute; inset: 0; pointer-events: none; }
 .piece.counter .face {
   inset: 6%; border-radius: 50%;
@@ -215,13 +217,17 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
   repeating-linear-gradient(to right, transparent 0 calc(var(--cell) - 2px), var(--block-line) calc(var(--cell) - 2px) var(--cell)),
   repeating-linear-gradient(to bottom, transparent 0 calc(var(--cell) - 2px), var(--block-line) calc(var(--cell) - 2px) var(--cell)); }
 .hc .piece.one .face, .hc .piece.ten .face, .hc .piece.hundred .face { border-width: 3px; }
+/* A fanned stack (place value column full): a thick top edge and a shadow on the piece above,
+   so each hundred or row of tens stands out and can be counted. */
+.piece.hundred .face, .piece.ten.v .face { border-top-width: 4px; box-shadow: 0 -3px 5px rgba(20, 33, 61, .45); }
+.hc .piece.hundred .face, .hc .piece.ten.v .face { border-top-width: 5px; box-shadow: 0 -3px 0 #000; }
 
-.piece.selected { z-index: 40 !important; }
+.piece.selected { z-index: 1000 !important; }
 .piece.selected::before {
   content: ""; position: absolute; inset: -7px; border: 5px dashed var(--pick); border-radius: 8px; pointer-events: none;
 }
 .piece.counter.selected::before { border-radius: 50%; }
-.piece.is-scan, .piece:focus-visible { outline: 7px solid var(--scan) !important; outline-offset: 3px; z-index: 45 !important; }
+.piece.is-scan, .piece:focus-visible { outline: 7px solid var(--scan) !important; outline-offset: 3px; z-index: 1100 !important; }
 .piece.glow .face { box-shadow: 0 0 0 4px var(--glow), 0 0 18px 6px var(--glow-soft); }
 /* Resize handle (touch and mouse): drag the corner of a chosen counter */
 .handle {
@@ -236,7 +242,7 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
 .juicy .piece.flip .face { animation: flipc .35s ease both; }
 @keyframes flipc { 0% { transform: scaleX(1); } 50% { transform: scaleX(.05); } 100% { transform: scaleX(1); } }
 
-.ghost { position: absolute; left: 0; top: 0; border: 4px dashed var(--pick); border-radius: 6px; background: rgba(124, 58, 237, .12); pointer-events: none; z-index: 60; }
+.ghost { position: absolute; left: 0; top: 0; border: 4px dashed var(--pick); border-radius: 6px; background: rgba(124, 58, 237, .12); pointer-events: none; z-index: 1300; }
 .ghost .dwell-bar { height: 8px; }
 
 /* ---------- Dock ---------- */
@@ -287,7 +293,7 @@ h1 { font-size: clamp(1.15rem, 2vmin + .5rem, 1.6rem); }
 .hc .mini-frame { border-color: #fff; background: linear-gradient(#fff, #fff) 0 50% / 100% 2px no-repeat, repeating-linear-gradient(to right, #000 0 7px, #fff 7px 9px); }
 
 /* ---------- Ten frame piece ---------- */
-.piece.frame { z-index: 1; }
+.piece.frame { z-index: 50; }
 .piece.frame .face {
   display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(2, 1fr);
   gap: max(3px, calc(var(--cell) * .12)); padding: max(3px, calc(var(--cell) * .12));
