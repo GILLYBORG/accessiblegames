@@ -244,6 +244,8 @@
     // A wide board (a laptop or smartboard) gets a hundreds column 2 hundreds wide.
     var h = COLS >= 38 ? 21 : 11, o = Math.max(4, Math.round((COLS - h) * 0.45)), t = COLS - h - o;
     if (t < 3) { t = 3; o = Math.max(2, COLS - h - t); }
+    if (t < 10 && o > 6) { var give = Math.min(10 - t, o - 6); t += give; o -= give; } // 10 tens fit side by side
+
     return { hundred: [0, h], ten: [h, h + t], one: [h + t, COLS] };
   }
   // Where a new piece goes: next to the last piece of its kind, so presses build tidy rows and
@@ -354,7 +356,9 @@
       var a = queue.shift();
       same.forEach(function (b) {
         if (seen.indexOf(b) >= 0) return;
-        var joined = p.kind === "one" ? touching(rectOf(a), rectOf(b)) : sideBySide(a, b, p.v);
+        // On the place value mat tens join when they touch at all, so a row that wrapped or a fan
+        // of tens in the Tens column still trades at 10.
+        var joined = (p.kind === "one" || mat === "placevalue") ? touching(rectOf(a), rectOf(b)) : sideBySide(a, b, p.v);
         if (joined) { seen.push(b); queue.push(b); }
       });
     }
