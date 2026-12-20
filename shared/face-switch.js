@@ -269,7 +269,7 @@
     ".fsw{position:fixed;left:12px;bottom:12px;z-index:2147483000;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);",
     "padding:8px;border-radius:18px;background:rgba(20,26,40,.9);color:#fff;font:600 15px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif;",
     "box-shadow:0 4px 18px rgba(0,0,0,.35);-webkit-user-select:none;user-select:none;touch-action:manipulation}",
-    ".fsw[hidden],.fsw-dlg[hidden],.fsw-box [hidden]{display:none!important}",
+    ".fsw[hidden],.fsw-dlg[hidden],.fsw-box [hidden],.fsw [hidden]{display:none!important}",
     ".fsw.is-yes{box-shadow:0 0 0 5px #ffd84d,0 4px 18px rgba(0,0,0,.35)}",
     ".fsw-cam{width:72px;height:54px;border-radius:10px;overflow:hidden;background:#000;flex:none}",
     ".fsw-cam video{width:100%;height:100%;object-fit:cover;display:block}",
@@ -288,7 +288,7 @@
     "color:#fff;font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none}",
     ".fsw-btn:focus-visible{outline:3px solid #ffd84d;outline-offset:2px}",
     ".fsw-btn svg{width:22px;height:22px}",
-    ".fsw.is-collapsed .fsw-cam,.fsw.is-collapsed .fsw-mid,.fsw.is-collapsed .fsw-start,.fsw.is-collapsed .fsw-change{display:none}",
+    ".fsw.is-collapsed .fsw-cam,.fsw.is-collapsed .fsw-mid,.fsw.is-collapsed .fsw-start,.fsw.is-collapsed .fsw-change,.fsw.is-collapsed .fsw-camsw{display:none}",
     ".fsw.is-collapsed{padding:5px;border-radius:50%}",
     ".fsw-dot{display:none;width:12px;height:12px;border-radius:50%;background:#888}",
     ".fsw.is-collapsed .fsw-dot{display:block}.fsw.is-on .fsw-dot{background:#6ee7a1}",
@@ -327,6 +327,7 @@
     var s = document.createElement("style"); s.id = "fsw-css"; s.textContent = CSS;
     (document.head || document.documentElement).appendChild(s);
   }
+  var ICON_CAM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13a3 3 0 0 1 5.2-2M15 13a3 3 0 0 1-5.2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14.6 9.2v1.9h-1.9M9.4 16.8v-1.9h1.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_MIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   // Taps on the switch's own buttons must not also reach the game underneath.
@@ -386,14 +387,23 @@
     ui.meters = el("div");
     ui.mid.appendChild(ui.status); ui.mid.appendChild(ui.meters);
     ui.start = el("button", "fsw-btn fsw-start", "Start"); ui.start.type = "button";
+    // Switch camera (shown when two or more cameras are plugged in, e.g. a USB webcam)
+    ui.camsw = el("button", "fsw-btn fsw-camsw", ICON_CAM); ui.camsw.type = "button"; ui.camsw.hidden = true;
+    ui.camsw.setAttribute("aria-label", "Switch camera");
     ui.change = el("button", "fsw-btn fsw-change", "Change"); ui.change.type = "button";
     ui.change.setAttribute("aria-label", "Change the face or sound switch"); ui.change.setAttribute("aria-haspopup", "dialog");
     ui.min = el("button", "fsw-btn fsw-min", '<span class="fsw-dot" aria-hidden="true"></span>' + ICON_MIN); ui.min.type = "button";
-    root.appendChild(cam); root.appendChild(ui.mid); root.appendChild(ui.start); root.appendChild(ui.change); root.appendChild(ui.min);
+    root.appendChild(cam); root.appendChild(ui.mid); root.appendChild(ui.start); root.appendChild(ui.camsw); root.appendChild(ui.change); root.appendChild(ui.min);
     keepToSelf(root);
     ui.start.addEventListener("click", function (e) {
       if (e.detail > 0) ui.start.blur();
       if (anyRunning()) stopAll(); else startNow();
+    });
+    ui.camsw.addEventListener("click", function (e) {
+      if (e.detail > 0) ui.camsw.blur();
+      var p = primaryDet();
+      if (!p) return;
+      p.det.nextCamera().then(function (n) { if (n) announce("Camera: " + camName(n)); });
     });
     ui.change.addEventListener("click", function () { openChooser(ui.change); });
     ui.min.addEventListener("click", function (e) { if (e.detail > 0) ui.min.blur(); setCollapsed(!collapsed); });
@@ -477,6 +487,7 @@
     root.classList.toggle("is-on", st.phase !== "off" && st.phase !== "loading");
   }
   function onStatus(d, text, kind) {
+    if (d.primary) paintCams();
     if (ui.start) {
       var on = anyRunning();
       ui.start.textContent = on ? "Stop" : "Start";
@@ -541,11 +552,51 @@
         onStatus: function (text, kind) { if (d.primary || d.mic) onStatus(d, text, kind); },
         pageSound: pageSound,
         listening: listening,
+        onCameras: primary ? function (list, inUse) { cams = list.filter(function (c) { return c.deviceId; }); camInUse = inUse || ""; paintCams(); } : null,
         onMeasure: primary ? function (m, t) { dets.forEach(function (x) { if (!x.primary && !x.mic) x.det.feed(m ? Object.assign({}, m) : null, t); }); } : null
       });
       dets.push(d);
     });
     buildMeters();
+  }
+  /* ---------- Which camera (a USB webcam as well as the built-in one) ----------
+     The choice is the same one Blink Yes, Shape Explorer and Drawn To Sound use (remembered on this
+     device in ag-long-blink). Plugging the chosen camera in switches to it. */
+  var cams = [], camInUse = "";
+  function primaryDet() { return dets.filter(function (d) { return d.primary; })[0] || null; }
+  function camName(d) {
+    var i = cams.indexOf(d);
+    return ((d && d.label) || "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "") || "Camera " + (i + 1);
+  }
+  function savedCamera() {
+    try { return (JSON.parse(localStorage.getItem("ag-long-blink")) || {}).camera || ""; } catch (e) { return ""; }
+  }
+  function saveCamera(id) {
+    try { var s = JSON.parse(localStorage.getItem("ag-long-blink")) || {}; s.camera = id || ""; localStorage.setItem("ag-long-blink", JSON.stringify(s)); } catch (e) { /* ignore */ }
+  }
+  // Before the camera starts, ask the browser for the list (names show once the camera was allowed).
+  function refreshCams() {
+    var md = navigator.mediaDevices;
+    if (!md || !md.enumerateDevices) return;
+    md.enumerateDevices().then(function (d) {
+      var list = d.filter(function (x) { return x.kind === "videoinput" && x.deviceId; });
+      if (list.length || !cams.length) { cams = list; paintCams(); }
+    }).catch(function () {});
+  }
+  function paintCams() {
+    var p = primaryDet(), on = !!(p && p.det.isRunning());
+    if (ui.camsw) ui.camsw.hidden = !(on && cams.length > 1);
+    if (!ui.cam) return;
+    var chosen = camInUse || savedCamera();
+    ui.cam.innerHTML = "";
+    cams.forEach(function (c) { var o = el("option"); o.value = c.deviceId; o.textContent = camName(c); ui.cam.appendChild(o); });
+    if (cams.some(function (c) { return c.deviceId === chosen; })) ui.cam.value = chosen;
+    var usesCam = draft && draft.mode !== "off" && (draft.mode === "one" ? draft.one !== "sound" : [draft.fwd, draft.back, draft.sel].some(function (g) { return g && g !== "sound"; }));
+    ui.camPart.hidden = !usesCam;
+    ui.camField.hidden = cams.length < 2;
+    ui.camNote.textContent = cams.length > 1 ? "Plug in a USB webcam and it shows up here. The choice is remembered on this device."
+      : cams.length === 1 ? "Only one camera found. Plug in a USB webcam and it shows up here."
+      : "Press Start on the switch (or Done) and allow the camera. Then the cameras show up here.";
   }
   function anyRunning() { return dets.some(function (d) { return (d.primary || d.mic) && d.det.isRunning(); }); }
   function stopAll() { dets.forEach(function (d) { if ((d.primary || d.mic) && d.det.isRunning()) d.det.stop(); }); }
@@ -674,6 +725,19 @@
     ui.stepPart.appendChild(swapLab);
     box.appendChild(ui.stepPart);
 
+    ui.camPart = el("div");
+    ui.camPart.appendChild(el("h3", "", "Camera"));
+    ui.cam = el("select"); ui.cam.id = "fsw-camera";
+    ui.camField = field("Use", ui.cam); ui.camField.style.gridTemplateColumns = "120px 1fr";
+    ui.camPart.appendChild(ui.camField);
+    ui.camNote = el("p");
+    ui.camPart.appendChild(ui.camNote);
+    ui.cam.addEventListener("change", function () {
+      var id = ui.cam.value, p = primaryDet();
+      if (p) p.det.useCamera(id); else saveCamera(id);
+    });
+    box.appendChild(ui.camPart);
+
     ui.tunePart = el("div");
     box.appendChild(ui.tunePart);
 
@@ -728,6 +792,7 @@
     ui.warn.style.background = prob ? "" : "#eef4ff"; ui.warn.style.borderColor = prob ? "" : "#9aa8c4"; ui.warn.style.color = prob ? "" : "#1d2433";
     ui.close.textContent = prob ? "Fix the movements first" : "Done";
     ui.close.disabled = !!prob;
+    paintCams();
     ui.links.innerHTML = "";
     if (d.mode === "one") ui.links.appendChild(calibLink(d.one, "Calibrate and change sensitivity (Blink Yes page)"));
     else if (d.mode === "step") {
@@ -828,7 +893,7 @@
       back: cfg && cfg.mode === "step" ? cfg.back : prefs.back, sel: (cfg && cfg.sel) || prefs.sel,
       ends: prefs.ends, stay: prefs.stay, swap: prefs.swap, speed: prefs.speed
     };
-    paintChooser(); paintTune();
+    paintChooser(); paintTune(); refreshCams();
     returnFocus = opener || document.activeElement;
     chooserOpen = true; chooser.hidden = false;
     var cur = chooser.querySelector('.fsw-opt[aria-pressed="true"]');
