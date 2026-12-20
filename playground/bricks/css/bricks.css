@@ -1,0 +1,98 @@
+/* Counting bricks. Uses the Math Playground look (../css/style.css): a white board, the tray on
+   the left, the dock underneath. Bricks are our own plain toy bricks seen from the side. */
+:root {
+  --floor: #9aa6bf;
+  --floor-stud: #b4bed3;
+  --ghost: #7c3aed;
+}
+:root.hc { --floor: #fff; --floor-stud: #fff; --ghost: #ff00ff; }
+
+.brick-board {
+  position: relative; flex: none; display: block; overflow: visible;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+}
+.brick-board.moving { cursor: crosshair; }
+.brick-board text { font-family: var(--round); font-weight: 900; pointer-events: none; }
+
+/* Grid and floor */
+.plate-bg { fill: var(--board); }
+.grid-line { stroke: var(--grid); stroke-width: 2; }
+.grid-line.five { stroke: var(--grid-5); stroke-width: 3; }
+.floor { fill: var(--floor); }
+.floor-stud { fill: var(--floor-stud); stroke: rgba(20, 33, 61, .25); stroke-width: 1.5; }
+.row-band { fill: transparent; }
+.row-band.is-scan { fill: rgba(194, 65, 12, .08); stroke: var(--scan); stroke-width: 10; outline: none !important; }
+.row-band.picked { fill: rgba(124, 58, 237, .08); stroke: var(--pick); stroke-width: 6; stroke-dasharray: 18 10; }
+.juicy .row-band.flash { animation: rowflash 1.3s ease-out; }
+@keyframes rowflash { 0%, 40% { fill: var(--glow-soft); } 100% { fill: transparent; } }
+
+/* Row totals */
+.row-total { font-size: 40px; fill: var(--fg); }
+.row-total.full { fill: var(--right); }
+
+/* Bricks */
+.brk { cursor: grab; outline: none; transition: transform .2s ease; }
+.calm .brk, .brk.lifted { transition: none; }
+.brk.lifted { cursor: grabbing; filter: drop-shadow(0 10px 8px rgba(0, 0, 0, .3)); }
+.brk.to-tray { opacity: .45; }
+.brk .body, .brk .stud { stroke-width: 3; }
+.hc .brk .body, .hc .brk .stud { stroke-width: 5; }
+.brk .shine { fill: rgba(255, 255, 255, .28); }
+.brk .stud-shine { fill: rgba(255, 255, 255, .35); }
+.brk .shadow { fill: rgba(0, 0, 0, .12); }
+.brk .seam { stroke: rgba(20, 33, 61, .16); stroke-width: 2; }
+.hc .brk .seam { stroke: rgba(0, 0, 0, .45); stroke-width: 3; }
+.brk .num { font-size: 40px; }
+.brk.selected .body { stroke: var(--pick); stroke-width: 9; stroke-dasharray: 20 10; }
+.brk.is-scan, .brk:focus-visible { outline: none !important; }
+.brk.is-scan .body, .brk:focus-visible .body { stroke: var(--scan); stroke-width: 12; stroke-dasharray: none; }
+.juicy .brk.pop .brk-in { animation: snapin .3s cubic-bezier(.3, 1.6, .5, 1) both; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes snapin { 0% { transform: translateY(-40px); opacity: .3; } 100% { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .brk, .brk .brk-in { animation: none !important; transition: none !important; } }
+
+/* Where a brick would go */
+.ghost-brick { fill: rgba(124, 58, 237, .12); stroke: var(--ghost); stroke-width: 6; stroke-dasharray: 16 9; }
+.ghost-brick.no { fill: rgba(224, 48, 62, .1); stroke: var(--red); }
+.float-brick { position: fixed; z-index: 90; pointer-events: none; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .3)); opacity: .92; }
+.float-brick text { font-family: var(--round); font-weight: 900; }
+.float-brick .body, .float-brick .stud { stroke-width: 3; }
+.float-brick .shine { fill: rgba(255, 255, 255, .28); }
+.float-brick .stud-shine { fill: rgba(255, 255, 255, .35); }
+.float-brick .shadow { fill: rgba(0, 0, 0, .12); }
+.float-brick .seam { stroke: rgba(20, 33, 61, .16); stroke-width: 2; }
+.float-brick .num { font-size: 40px; }
+
+/* Count with me */
+.count-lit { fill: rgba(255, 255, 255, .35); stroke: #fff; stroke-width: 3; pointer-events: none; }
+.count-lit.count-now { fill: rgba(255, 255, 255, .8); stroke: var(--scan); stroke-width: 5; }
+.count-badge { pointer-events: none; }
+.count-badge circle { fill: #fff; stroke: var(--fg); stroke-width: 4; }
+.count-badge text { font-size: 34px; fill: #14213d; }
+.count-badge.count-now circle { fill: var(--glow); }
+.hc .count-badge circle { fill: #000; stroke: #fff; }
+.hc .count-badge text { fill: #fff; }
+.hc .count-badge.count-now circle { fill: #ff0; }
+.hc .count-badge.count-now text { fill: #000; }
+.juicy .count-badge.count-now { animation: cpop .3s cubic-bezier(.3, 1.6, .5, 1) both; transform-box: fill-box; transform-origin: center; }
+@keyframes cpop { 0% { transform: scale(.3); } 100% { transform: none; } }
+
+/* Tray */
+.tray { justify-content: flex-start; }
+.brick-btn { cursor: grab; }
+.mini-brick { display: block; height: auto; max-width: 100%; }
+.brick-btn .tray-name { font: 900 1.25rem/1 var(--round); }
+@media (orientation: landscape) {
+  .tray.many { display: grid; grid-template-columns: repeat(2, 78px); align-content: start; }
+  .tray.many .tray-btn { width: 78px; min-height: 54px; padding: 4px 2px; }
+}
+@media (max-height: 640px) and (orientation: landscape) {
+  .tray .tray-btn { min-height: 46px; gap: 2px; }
+}
+.portrait .tray.many { display: flex; }
+.portrait .brick-btn { min-width: 64px; }
+
+/* Eye gaze dwell bar (floats over SVG bricks and buttons) */
+.dwell-float { position: fixed; z-index: 80; height: 10px; pointer-events: none; background: rgba(0, 0, 0, .15); border-radius: 5px; overflow: hidden; }
+.dwell-float span { display: block; height: 100%; background: var(--scan); transform-origin: left; transform: scaleX(0); }
+.board-wrap .burst { z-index: 70; }
+.portrait .mini-brick { max-width: 58px; }

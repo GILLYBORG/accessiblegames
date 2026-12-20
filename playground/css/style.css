@@ -320,6 +320,9 @@ h1 { font-size: clamp(1.15rem, 2vmin + .5rem, 1.6rem); }
 .launch-lead { margin: 0; font: 900 clamp(1.5rem, 3.5vmin + .5rem, 2.4rem)/1.2 var(--round); }
 .mats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; width: min(760px, 100%); }
 @media (min-width: 1100px) and (min-aspect-ratio: 4/3) { .mats { grid-template-columns: repeat(4, 1fr); width: min(1200px, 100%); } }
+/* Five mats: 3 + 2 on mid screens, one row of 5 on wide ones (never a lone tile). */
+@media (min-width: 700px) { .mats { grid-template-columns: repeat(3, 1fr); width: min(1000px, 100%); } }
+@media (min-width: 1100px) and (min-aspect-ratio: 4/3) { .mats { grid-template-columns: repeat(5, 1fr); width: min(1400px, 100%); } }
 .mat-tile {
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 14px 18px;
   border: 3px solid var(--edge); border-radius: 20px; background: var(--surface); color: var(--fg);

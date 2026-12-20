@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Counting bricks - Math Playground</title>
+<meta name="description" content="Building bricks for counting. Snap bricks of 1 to 10 studs together, stack them, break them apart and count them. Works by touch, mouse, keyboard, switch (pick, then do) and eye gaze.">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Counting bricks">
+<link rel="icon" href="../../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="../css/style.css?v=20261219a">
+<link rel="stylesheet" href="css/bricks.css?v=20261220a">
+<script src="../../shared/steady-touch.js?v=20261217a" data-lock></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="bar-text">
+      <h1 id="title">Counting bricks</h1>
+      <p class="total" id="total" aria-live="off"></p>
+    </div>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <a class="btn" id="btn-mats" href="../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Mats</span>
+      </a>
+      <button type="button" class="btn" id="btn-undo" disabled>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Undo</span>
+      </button>
+      <button type="button" class="btn" id="btn-clear">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5M5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="clear-label">Start over</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <!-- The tray: press a brick to put it on the board (or drag it out). Filled by bricks.js -->
+    <nav class="tray" id="tray" aria-label="Bricks"></nav>
+
+    <div class="board-wrap" id="board-wrap">
+      <svg class="brick-board" id="board" role="group" aria-label="Brick board" xmlns="http://www.w3.org/2000/svg">
+        <g id="layer-grid" aria-hidden="true"></g>
+        <g id="layer-rows"></g>
+        <g id="layer-ghost" aria-hidden="true"></g>
+        <g id="layer-bricks"></g>
+        <g id="layer-totals" aria-hidden="true"></g>
+      </svg>
+    </div>
+
+    <!-- What to do now. One bar for touch, switch, keyboard and eye gaze. -->
+    <div class="dock" id="dock">
+      <div class="dock-row" id="dock-idle">
+        <p class="dock-hint" id="dock-hint">Take a brick from the tray. Tap it, or drag it onto the board.</p>
+        <button type="button" class="btn big" id="btn-count">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="13" font-weight="900" font-family="Nunito, sans-serif" fill="currentColor">123</text></svg>
+          <span>Count with me</span>
+        </button>
+        <button type="button" class="btn big" id="btn-tell">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span>Tell me</span>
+        </button>
+      </div>
+      <div class="dock-row" id="dock-group" hidden>
+        <p class="dock-hint" id="group-hint">Pick a brick.</p>
+        <button type="button" class="btn big" id="btn-group-back">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Back</span>
+        </button>
+      </div>
+      <div class="dock-row" id="dock-actions" hidden>
+        <button type="button" class="btn big btn-go" data-do="move"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Move</span></button>
+        <button type="button" class="btn big" data-do="copy"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><span>Copy</span></button>
+        <button type="button" class="btn big" data-do="count"><svg aria-hidden="true" viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="13" font-weight="900" font-family="Nunito, sans-serif" fill="currentColor">123</text></svg><span>Count it</span></button>
+        <button type="button" class="btn big" data-do="break"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="9" width="5.5" height="8" rx="1.2" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="9.25" y="9" width="5.5" height="8" rx="1.2" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="16.5" y="9" width="5.5" height="8" rx="1.2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M3.5 9V6.5h2.5V9M10.75 9V6.5h2.5V9M18 9V6.5h2.5V9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Break into ones</span></button>
+        <button type="button" class="btn big" data-do="join"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h6M15 12h6M9 12l-3-3M9 12l-3 3M15 12l3-3M15 12l3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6v12" stroke="currentColor" stroke-width="2.4"/></svg><span>Join</span></button>
+        <button type="button" class="btn big" data-do="delete"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Take away</span></button>
+        <button type="button" class="btn big" data-do="done"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Done</span></button>
+      </div>
+      <div class="dock-row" id="dock-move" hidden>
+        <button type="button" class="btn big arrow" data-dir="left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Left</span></button>
+        <button type="button" class="btn big arrow" data-dir="right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Right</span></button>
+        <button type="button" class="btn big arrow" data-dir="up"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Up</span></button>
+        <button type="button" class="btn big arrow" data-dir="down"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Down</span></button>
+        <button type="button" class="btn big btn-go" data-dir="done"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Done moving</span></button>
+        <p class="dock-hint small" id="move-hint">Or tap the spot where it should go.</p>
+      </div>
+      <div class="dock-row" id="dock-counting" hidden>
+        <p class="dock-hint" id="count-hint">Counting…</p>
+        <button type="button" class="btn big" id="btn-stop-count">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+          <span>Stop</span>
+        </button>
+      </div>
+      <p class="scan-hint" id="scan-hint" hidden></p>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher settings</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <h3>Bricks</h3>
+      <div class="field">
+        <label for="set-bset">Bricks in the tray</label>
+        <select id="set-bset">
+          <option value="all">1 to 10 studs</option>
+          <option value="five">1 to 5 studs</option>
+          <option value="ten">1 to 6, 8 and 10 studs</option>
+          <option value="doubles">1, 2, 4 and 8 studs</option>
+          <option value="fives">1, 2, 5 and 10 studs</option>
+          <option value="ones">Only 1 stud (counting cubes)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-bcols">How wide the board is</label>
+        <select id="set-bcols" aria-describedby="bcols-desc">
+          <option value="10">10 studs (a full row is 10)</option>
+          <option value="20">20 studs (smaller bricks)</option>
+        </select>
+      </div>
+      <p class="help" id="bcols-desc">10 studs is good for making 10: each full row is one ten.</p>
+      <label class="toggle" for="set-bgravity">
+        <input type="checkbox" id="set-bgravity" aria-describedby="bgravity-desc">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Bricks fall down and stack</span>
+      </label>
+      <p class="help" id="bgravity-desc">On: bricks always rest on the floor or on another brick, like real bricks. Off: bricks stay where you put them.</p>
+      <div class="field">
+        <label for="set-bnew">A tapped brick goes</label>
+        <select id="set-bnew">
+          <option value="next">Next to the last brick (make a train)</option>
+          <option value="top">On top of the last brick (make a tower)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-bcolour">Colours</label>
+        <select id="set-bcolour">
+          <option value="size">A colour for each size</option>
+          <option value="mix">Mixed colours</option>
+          <option value="one">All one colour (size is the only clue)</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-bnums">
+        <input type="checkbox" id="set-bnums">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Number on each brick</span>
+      </label>
+      <div class="field">
+        <label for="set-btotals">At the end of each row</label>
+        <select id="set-btotals">
+          <option value="sentence">How many, as a number sentence (6 + 4 = 10)</option>
+          <option value="total">How many (10)</option>
+          <option value="none">Nothing (students work it out)</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-ball">
+        <input type="checkbox" id="set-ball">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Show how many studs there are in all (top bar)</span>
+      </label>
+      <div class="field">
+        <label for="set-bcount">Count with me counts</label>
+        <select id="set-bcount">
+          <option value="one">Every stud: 1, 2, 3, 4…</option>
+          <option value="brick">Brick by brick (counting on): 6, 10, 13…</option>
+          <option value="two">By twos: 2, 4, 6…</option>
+          <option value="five">By fives: 5, 10, 15…</option>
+          <option value="ten">By tens: 10, 20, 30…</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-bspeed">Counting speed</label>
+        <select id="set-bspeed">
+          <option value="0.7">Quick</option>
+          <option value="1">Steady</option>
+          <option value="1.5">Slow</option>
+          <option value="2.5">Very slow</option>
+        </select>
+      </div>
+
+      <h3>Switch</h3>
+      <p class="help">A switch press (Space) starts the light. The light steps through the tray, then each row of bricks, then Count with me and Tell me. Pick a brick in the tray to put it on the board, then pick what to do: Move, Copy, Count it, Break into ones, Join, Take away.</p>
+      <div class="field">
+        <label for="set-switches">Switches</label>
+        <select id="set-switches" aria-describedby="switches-desc">
+          <option value="one">One switch (the light moves by itself)</option>
+          <option value="two">Two switches (Space moves the light, Enter picks)</option>
+        </select>
+      </div>
+      <p class="help" id="switches-desc">Most switch boxes can send Space and Enter.</p>
+      <label class="toggle" for="set-auto">
+        <input type="checkbox" id="set-auto">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Light starts by itself (no first press)</span>
+      </label>
+      <div class="field">
+        <label for="set-scan-speed">Scanning speed</label>
+        <select id="set-scan-speed">
+          <option value="1">1 second per step</option>
+          <option value="1.5">1.5 seconds per step</option>
+          <option value="2">2 seconds per step</option>
+          <option value="3">3 seconds per step</option>
+          <option value="4">4 seconds per step</option>
+          <option value="6">6 seconds per step</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-say">
+        <input type="checkbox" id="set-say">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Say each choice as the light moves</span>
+      </label>
+
+      <h3>Eye gaze</h3>
+      <div class="field">
+        <label for="set-dwell">Look at something to press it</label>
+        <select id="set-dwell" aria-describedby="dwell-desc">
+          <option value="0">Off</option>
+          <option value="1">After 1 second</option>
+          <option value="1.5">After 1.5 seconds</option>
+          <option value="2">After 2 seconds</option>
+          <option value="3">After 3 seconds</option>
+        </select>
+      </div>
+      <p class="help" id="dwell-desc">For eye gaze bars that move the mouse. Look at a brick or a tray brick to choose it, look at Move, then look at the spot where it should go. Leave off if the eye gaze software already clicks.</p>
+
+      <h3>Keyboard</h3>
+      <p class="help">Tab to a brick and press Enter to choose it. Arrows move it. C copies, N counts it, B breaks it into ones, J joins, Delete takes it away, Esc lets go.</p>
+
+      <h3>Sound and look</h3>
+      <label class="toggle" for="set-voice">
+        <input type="checkbox" id="set-voice">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Voice</span>
+      </label>
+      <label class="toggle" for="set-sounds">
+        <input type="checkbox" id="set-sounds">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Sounds</span>
+      </label>
+      <div class="field">
+        <label for="set-volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" step="10">
+      </div>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+      <label class="toggle" for="set-calm">
+        <input type="checkbox" id="set-calm">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Calm motion (no stars)</span>
+      </label>
+
+      <h3>Share</h3>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-link">Copy a link to this board with these settings</button>
+      </div>
+      <p class="help" id="link-status" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+
+<script src="../../shared/audio-wake.js?v=20261129a"></script>
+<script src="../../shared/face-switch.js?v=20261203d"></script>
+<script src="js/bricks.js?v=20261220a"></script>
+<script src="../../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
