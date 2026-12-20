@@ -264,6 +264,12 @@
         if (inZone(p, x, zone) && freeAt(p, x, y, skip)) { p.x = x; p.y = y; return; }
       }
     }
+    if (stacks(p)) {
+      // Place value: the kind's own column, never another one. When it is full, its pieces fan out.
+      for (x = zone.x1; x <= zone.x2 - d.w; x++) for (y = TOP; y <= ROWS - d.h; y++) if (freeAt(p, x, y, skip)) { p.x = x; p.y = y; return; }
+      fanOut(p.kind, p);
+      return;
+    }
     if (p.kind === "one" || p.kind === "ten") {
       // Column by column, top to bottom, in the kind's own area, then anywhere.
       for (var pass = 0; pass < 2; pass++) {
@@ -289,6 +295,32 @@
     p.x = near ? near.x + 1 : Math.max(zone.x1, Math.floor((zone.x1 + zone.x2 - d.w) / 2));
     p.y = near ? near.y + 1 : Math.floor((ROWS - d.h) / 2);
     clampPiece(p);
+  }
+  // Place value tens and hundreds stay in their own column. When it runs out of room they fan out
+  // like a deck of cards: each one a little lower than the one before, so every top edge shows and
+  // they can all be counted (9 hundreds fit on a landscape iPad).
+  function stacks(p) { return mat === "placevalue" && (p.kind === "ten" || p.kind === "hundred"); }
+  function fanOut(kind, extra) {
+    var zone = zoneOf(kind), list = pieces.filter(function (q) {
+      return q.kind === kind && q !== extra && q.x + dims(q).w / 2 >= zone.x1 && q.x + dims(q).w / 2 <= zone.x2;
+    }).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    if (extra) list.push(extra);
+    var n = list.length, room = ROWS - TOP;
+    if (kind === "hundred") {
+      var per = Math.max(1, room - 9);              // hundreds that fit in one fan (10 tall, 1 row apart at least)
+      list.forEach(function (q, i) {
+        var lane = Math.floor(i / per), k = i % per, inLane = Math.min(per, n - lane * per);
+        var gap = inLane > 1 ? Math.min(10, (room - 10) / (inLane - 1)) : 0;
+        q.v = true; q.x = Math.min(zone.x2 - 10, zone.x1 + lane); q.y = TOP + Math.round(k * gap);
+      });
+    } else {
+      var across = Math.max(1, zone.x2 - zone.x1), lines = Math.ceil(n / across);
+      var step = lines > 1 ? Math.min(10, (room - 10) / (lines - 1)) : 0;
+      list.forEach(function (q, i) {
+        q.v = true; q.x = zone.x1 + (i % across); q.y = TOP + Math.round(Math.floor(i / across) * step);
+      });
+    }
+    list.forEach(clampPiece);
   }
   function lastOfKind(kind, colour) {
     for (var i = pieces.length - 1; i >= 0; i--) {
@@ -379,6 +411,7 @@
         (p.id === selected ? " selected" : "") + (el.classList.contains("pop") ? " pop" : "") + (el.classList.contains("is-scan") ? " is-scan" : "") +
         (el.classList.contains("lifted") ? " lifted" : "");
       el.setAttribute("aria-label", labelFor(p));
+      if (p.kind === "ten" || p.kind === "hundred") el.style.zIndex = (p.kind === "ten" ? 200 : 100) + p.y;
       if (!el.classList.contains("lifted")) placeEl(el, p);
       var h = el.querySelector(".handle");
       var wantHandle = p.id === selected && p.kind === "counter" && mode !== "move";
@@ -718,6 +751,14 @@
     var cont = carried || (p.kind === "frame" ? contentsOf(p) : []);
     if (freeAt(p, p.x, p.y, [p].concat(cont))) return false;
     var ox = p.x, oy = p.y;
+    if (stacks(p)) {
+      var z = zoneOf(p.kind), mid = p.x + dims(p).w / 2;
+      if (mid >= z.x1 && mid <= z.x2) {
+        var spot = nearestFree(p, z);
+        if (spot) { p.x = spot[0]; p.y = spot[1]; } else fanOut(p.kind);
+        return true;
+      }
+    }
     placeNear(p, cont);
     shiftContents(cont, p.x - ox, p.y - oy);
     return p.x !== ox || p.y !== oy;
@@ -955,9 +996,10 @@
     if (!pieces.length) { speak("The board is empty."); return; }
     remember();
     // Biggest first; counters sitting in ten frames stay where they are.
-    var order = pieces.filter(function (p) { return !inAnyFrame(p); })
+    var fanned = function (p) { if (!stacks(p)) return false; var z = zoneOf(p.kind); return p.x >= z.x1 && p.x + dims(p).w <= z.x2; };
+    var order = pieces.filter(function (p) { return !inAnyFrame(p) && !fanned(p); })
       .sort(function (a, b) { return dims(b).w * dims(b).h - dims(a).w * dims(a).h; });
-    var placed = [], all = pieces;
+    var placed = pieces.filter(fanned), all = pieces;
     order.forEach(function (p) {
       var cont = p.kind === "frame" ? contentsOf(p) : [];
       var ox = p.x, oy = p.y;
@@ -972,6 +1014,15 @@
     pieces.forEach(function (p) { var el = els[p.id]; if (el) { el.classList.add("glow"); setTimeout(function () { el.classList.remove("glow"); }, 1600); } });
     sfx.snap();
     speak(plural(pieces.length, "piece", "pieces") + " on the board.");
+  }
+  function nearestFree(p, zone) {
+    var d = dims(p), best = null, bd = 1e9, x, y;
+    for (x = zone.x1; x <= zone.x2 - d.w; x++) for (y = TOP; y <= ROWS - d.h; y++) {
+      if (!freeAt(p, x, y, [p])) continue;
+      var dist = (x - p.x) * (x - p.x) + (y - p.y) * (y - p.y);
+      if (dist < bd) { bd = dist; best = [x, y]; }
+    }
+    return best;
   }
   // Nearest free spot to where the piece is now (used by Find my pieces).
   function placeNear(p, also) {
