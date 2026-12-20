@@ -186,6 +186,7 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
   background-size: calc(var(--cell) * 5) calc(var(--cell) * 5), calc(var(--cell) * 5) calc(var(--cell) * 5), var(--cell) var(--cell), var(--cell) var(--cell);
   touch-action: none;
 }
+.board { z-index: 0; } /* its own layer: pieces never draw over the settings panel */
 .board.moving { cursor: crosshair; box-shadow: 0 0 0 5px var(--pick); }
 .board.dragging { overflow: visible; }
 

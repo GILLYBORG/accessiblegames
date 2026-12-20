@@ -241,7 +241,8 @@
 
   // Place value chart: hundreds | tens | ones columns (in grid squares).
   function chartCols() {
-    var h = 11, o = Math.max(4, Math.round((COLS - 11) * 0.45)), t = COLS - h - o;
+    // A wide board (a laptop or smartboard) gets a hundreds column 2 hundreds wide.
+    var h = COLS >= 38 ? 21 : 11, o = Math.max(4, Math.round((COLS - h) * 0.45)), t = COLS - h - o;
     if (t < 3) { t = 3; o = Math.max(2, COLS - h - t); }
     return { hundred: [0, h], ten: [h, h + t], one: [h + t, COLS] };
   }
@@ -306,18 +307,23 @@
     }).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
     if (extra) list.push(extra);
     var n = list.length, room = ROWS - TOP;
+    // Gaps are whole squares and the same all the way down, so every strip is the same size.
     if (kind === "hundred") {
-      var per = Math.max(1, room - 9);              // hundreds that fit in one fan (10 tall, 1 row apart at least)
+      var lanes = Math.max(1, Math.floor((zone.x2 - zone.x1 + 1) / 11)); // side by side when the column is wide
+      var per = Math.ceil(n / lanes);
+      if (per > room - 9) { per = room - 9; lanes = Math.ceil(n / per); } // more than fit: an extra fan, 1 square over
       list.forEach(function (q, i) {
         var lane = Math.floor(i / per), k = i % per, inLane = Math.min(per, n - lane * per);
-        var gap = inLane > 1 ? Math.min(10, (room - 10) / (inLane - 1)) : 0;
-        q.v = true; q.x = Math.min(zone.x2 - 10, zone.x1 + lane); q.y = TOP + Math.round(k * gap);
+        var gap = inLane > 1 ? Math.max(1, Math.min(11, Math.floor((room - 10) / (inLane - 1)))) : 0;
+        var fit = Math.max(1, Math.floor((zone.x2 - zone.x1 + 1) / 11));
+        var lx = lane < fit ? lane * 11 : (lane - fit) * 11 + 1;
+        q.v = true; q.x = Math.min(zone.x2 - 10, zone.x1 + lx); q.y = TOP + k * gap;
       });
     } else {
       var across = Math.max(1, zone.x2 - zone.x1), lines = Math.ceil(n / across);
-      var step = lines > 1 ? Math.min(10, (room - 10) / (lines - 1)) : 0;
+      var step = lines > 1 ? Math.max(1, Math.min(11, Math.floor((room - 10) / (lines - 1)))) : 0;
       list.forEach(function (q, i) {
-        q.v = true; q.x = zone.x1 + (i % across); q.y = TOP + Math.round(Math.floor(i / across) * step);
+        q.v = true; q.x = zone.x1 + (i % across); q.y = TOP + Math.floor(i / across) * step;
       });
     }
     list.forEach(clampPiece);
