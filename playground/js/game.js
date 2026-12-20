@@ -5,7 +5,8 @@
    - Fractions mat: fraction bars, circles and a fraction wall, its own page (fractions/).
    Each mat has its own link (?mat=counting, ?mat=placevalue). The board fills the screen.
    - Touch and mouse: drag pieces from the tray and around the board; drag the corner handle of a
-     chosen counter to resize it. Pieces snap to the grid when let go.
+     chosen counter to resize it. Pieces snap to the grid when let go, never on top of another
+     piece (they slide to the nearest free spot). Drag a piece back to the tray to put it away.
    - Switch: "pick, then do". The light scans the tray; a press puts a piece on the board and the
      action dock scans: Move (one grid step per press, or tap a spot), Copy, Bigger, Smaller, Turn,
      Break into 10, Delete, Done. One switch (the light moves by itself) or two (Space moves the
@@ -656,11 +657,15 @@
       if (p.kind !== "ten" && p.kind !== "hundred") return;
       remember();
       var parts = [], i;
+      pieces = pieces.filter(function (q) { return q !== p; });
       for (i = 0; i < 10; i++) {
-        if (p.kind === "ten") parts.push(makePiece("one", { x: p.v ? p.x : p.x + i, y: p.v ? p.y + i : p.y }));
-        else parts.push(makePiece("ten", { v: true, x: p.x + i, y: p.y }));
+        var part = p.kind === "ten" ? makePiece("one", { x: p.v ? p.x : p.x + i, y: p.v ? p.y + i : p.y })
+          : makePiece("ten", { v: true, x: p.x + i, y: p.y });
+        // On the place value mat the new pieces go to their own column, lined up with the others.
+        if (mat === "placevalue") placeNew(part, lastOfKind(part.kind));
+        else settle(part);
+        pieces.push(part); parts.push(part);
       }
-      pieces = pieces.filter(function (q) { return q !== p; }).concat(parts);
       parts.forEach(function (q) { popIds[q.id] = true; });
       selected = null; sfx.crack();
       speak(p.kind === "ten" ? "1 ten is 10 ones." : "1 hundred is 10 tens.");
@@ -681,6 +686,17 @@
     var nx = p.x + d[0] * n, ny = p.y + d[1] * n, dd = dims(p);
     nx = Math.max(0, Math.min(COLS - dd.w, nx)); ny = Math.max(TOP, Math.min(ROWS - dd.h, ny));
     if (nx === ox && ny === oy) { sfx.bump(); say("Edge of the board."); return; }
+    // A piece in the way is hopped over (to the next free spot that way), never covered up.
+    var cont = p.kind === "frame" ? contentsOf(p) : [], skip = [p].concat(cont);
+    if (!freeAt(p, nx, ny, skip)) {
+      var hx = nx, hy = ny;
+      while (!freeAt(p, hx, hy, skip)) {
+        hx += d[0] * n; hy += d[1] * n;
+        if (hx < 0 || hy < TOP || hx > COLS - dd.w || hy > ROWS - dd.h) { hx = null; break; }
+      }
+      if (hx == null) { sfx.bump(); say("No room that way."); return; }
+      nx = hx; ny = hy;
+    }
     remember(); relocate(p, nx, ny); sfx.step();
     say(dir);
     afterMove(p, true);
@@ -696,8 +712,19 @@
     p.x = x; p.y = y; clampPiece(p);
     shiftContents(cont, p.x - ox, p.y - oy);
   }
+  // A piece never ends up on top of another one (where it would hide it): it slides to the
+  // nearest free spot. Counters may still sit on ten frames. A ten frame takes its counters along.
+  function settle(p, carried) {
+    var cont = carried || (p.kind === "frame" ? contentsOf(p) : []);
+    if (freeAt(p, p.x, p.y, [p].concat(cont))) return false;
+    var ox = p.x, oy = p.y;
+    placeNear(p, cont);
+    shiftContents(cont, p.x - ox, p.y - oy);
+    return p.x !== ox || p.y !== oy;
+  }
   function afterMove(p, stepping) {
     if (snapCounter(p, stepping)) sfx.tick();
+    else if (!stepping) settle(p);
     var made = tradeFrom(p);
     if (made) { selected = made.id; setMode("actions"); }
     changed();
@@ -822,11 +849,18 @@
       qe.style.transform = "translate(" + (q.x + x - drag.p.x) * cell + "px," + (q.y + y - drag.p.y) * cell + "px)";
     });
     drag.lastX = x; drag.lastY = y;
+    if (drag.kind === "move") { var away = overTray(e); drag.el.classList.toggle("to-tray", away); $("tray").classList.toggle("drop-away", away); }
   });
+  function overTray(e) {
+    var t = $("tray"); if (!t || t.hidden) return false;
+    var r = t.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  }
   function endDrag(e, cancelled) {
     if (!drag || e.pointerId !== drag.id) return;
     var d = drag; drag = null;
-    board.classList.remove("dragging");
+    board.classList.remove("dragging"); $("tray").classList.remove("drop-away");
+    if (d.el) d.el.classList.remove("to-tray");
     if (d.kind === "resize") { if (d.moved) { say("Size " + d.p.s); keep(); } dragEndedAt = Date.now(); return; }
     if (!d.moved) { if (d.kind === "move") { pieceTapAt = Date.now(); if (d.p.id !== selected) select(d.p); } return; }
     dragEndedAt = Date.now();
@@ -838,10 +872,18 @@
       if (!over) { pieces = pieces.filter(function (q) { return q !== d.p; }); history.pop(); $("btn-undo").disabled = !history.length; draw(); return; }
     }
     if (cancelled && d.kind === "move") { history.pop(); $("btn-undo").disabled = !history.length; draw(); return; }
+    if (d.kind === "move" && overTray(e)) {
+      // Dragged back to the tray: put it away (a ten frame takes its counters with it).
+      var gone = [d.p].concat(d.carried || []);
+      pieces = pieces.filter(function (q) { return gone.indexOf(q) < 0; });
+      if (selected != null && !sel()) selected = null;
+      sfx.away(); speak(nameOf(d.p) + " put away.");
+      setMode(sel() ? "actions" : "idle"); changed(); return;
+    }
     var p = d.p;
     relocate(p, d.lastX, d.lastY, d.carried || []);
     sfx.plop();
-    snapCounter(p);
+    if (!snapCounter(p)) settle(p, d.carried || []);
     var made = tradeFrom(p);
     selected = (made || p).id;
     setMode("actions");
@@ -932,10 +974,10 @@
     speak(plural(pieces.length, "piece", "pieces") + " on the board.");
   }
   // Nearest free spot to where the piece is now (used by Find my pieces).
-  function placeNear(p) {
-    var d = dims(p), best = null, bd = 1e9, x, y;
+  function placeNear(p, also) {
+    var d = dims(p), best = null, bd = 1e9, x, y, skip = [p].concat(also || []);
     for (x = 0; x <= COLS - d.w; x++) for (y = TOP; y <= ROWS - d.h; y++) {
-      if (!freeAt(p, x, y, [p])) continue;
+      if (!freeAt(p, x, y, skip)) continue;
       var dist = (x - p.x) * (x - p.x) + (y - p.y) * (y - p.y);
       if (dist < bd) { bd = dist; best = [x, y]; }
     }

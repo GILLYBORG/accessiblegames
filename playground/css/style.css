@@ -172,6 +172,9 @@ h1 { margin: 0; font: 900 clamp(1.4rem, 3vmin + .6rem, 2.1rem)/1.1 var(--round);
 .mini-hundred { width: 36px; height: 36px; border: 2px solid var(--block-dark);
   background: repeating-linear-gradient(to right, transparent 0 3px, var(--block-line) 3px 3.6px), repeating-linear-gradient(to bottom, transparent 0 3px, var(--block-line) 3px 3.6px), var(--block); }
 .tray-name { display: block; }
+/* Dragging a piece back over the tray puts it away. */
+.tray.drop-away { outline: 4px dashed var(--fg); outline-offset: -2px; border-radius: 16px; background: var(--glow-soft); }
+.piece.to-tray { opacity: .45; }
 
 .board-wrap { grid-area: board; position: relative; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
 .board {
