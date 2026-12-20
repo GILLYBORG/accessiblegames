@@ -492,14 +492,30 @@
     for (var k = 0; k < moves.length; k++) if (moves[k].y >= ROWS) return null;
     return moves;
   }
+  // Without "fall down" (free play), a brick still carries the bricks snapped on top of it: the
+  // whole stack moves as one, to (x, y) for the brick you hold, if every brick of it has room.
+  function planFree(b, x, y) {
+    var group = stackOn(b), dx = x - b.x, dy = y - b.y;
+    var moves = group.map(function (m) { return { b: m, x: m.x + dx, y: m.y + dy }; });
+    for (var i = 0; i < moves.length; i++) {
+      var mv = moves[i];
+      if (mv.x < 0 || mv.y < 0 || mv.x + mv.b.w > COLS() || mv.y >= ROWS) return null;
+      for (var j = 0; j < bricks.length; j++) {
+        var o = bricks[j];
+        if (group.indexOf(o) < 0 && o.y === mv.y && overlaps(o, mv.x, mv.b.w)) return null;
+      }
+    }
+    return moves;
+  }
   function placeBrick(b, x, y, quiet) {
     if (gravity()) {
       var plan = planMove(b, x);
       if (!plan) return false;
       plan.forEach(function (mv) { mv.b.x = mv.x; mv.b.y = mv.y; });
     } else {
-      if (!free(x, y, b.w, b)) return false;
-      b.x = x; b.y = y;
+      var fplan = planFree(b, x, y);
+      if (!fplan) return false;
+      fplan.forEach(function (mv) { mv.b.x = mv.x; mv.b.y = mv.y; });
     }
     lastId = b.id;
     changed();
@@ -710,7 +726,7 @@
     var x = b.x + dx, y = b.y + dy, before = snapshot();
     // Hop over bricks in the way (without falling: keep going in that direction).
     while (x >= 0 && y >= 0 && x + b.w <= COLS() && y < ROWS) {
-      if (gravity() ? true : free(x, y, b.w, b)) {
+      if (gravity() ? true : planFree(b, x, y)) {
         if (placeBrick(b, x, y, true)) {
           history.push(before); $("btn-undo").disabled = false;
           sfx.step(); say((dir === "left" ? "Left" : dir === "right" ? "Right" : dir === "up" ? "Up" : "Down") + ", " + rowName(b.y) + ".");
@@ -751,6 +767,17 @@
       }
       var ly = landY(s.x, w, null);
       return ly < ROWS ? { x: s.x, y: ly, ok: true } : { x: s.x, y: ROWS - 1, ok: false };
+    }
+    if (except) {
+      // The nearest spot where the whole stack fits.
+      var best = null, bd = 1e9;
+      for (var yy = 0; yy < ROWS; yy++) for (var xx = 0; xx + w <= COLS(); xx++) {
+        var d = Math.abs(xx - s.x) + Math.abs(yy - s.y) * 1.4;
+        if (d >= bd) continue;
+        var pl = planFree(except, xx, yy);
+        if (pl) { bd = d; best = { x: xx, y: yy, ok: true, plan: pl }; }
+      }
+      return best || { x: s.x, y: s.y, ok: false };
     }
     if (free(s.x, s.y, w, except)) return { x: s.x, y: s.y, ok: true };
     var n = nearest(s.x, s.y, w, except);
@@ -848,7 +875,7 @@
       drag.moved = true; stopDwell(); stopCount(true);
       if (drag.kind === "brick") {
         // With "fall down", the bricks on top come along (they are snapped on).
-        drag.group = (gravity() ? stackOn(drag.b) : [drag.b]).map(function (m) { return { b: m, g: els[m.id].g }; });
+        drag.group = stackOn(drag.b).map(function (m) { return { b: m, g: els[m.id].g }; });
         drag.group.forEach(function (it) { it.g.classList.add("lifted"); $("layer-bricks").appendChild(it.g); });
       }
       else drag.fl = floatBrick(drag.w);
