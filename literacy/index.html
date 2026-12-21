@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Literacy Playground</title>
+<meta name="description" content="Writing activities you can do by touch, switch or keyboard: Sentence Builder, Story Frames and Letter Tiles.">
+<meta name="theme-color" content="#14213d">
+<script src="../shared/steady-touch.js?v=20261217a" data-lock></script>
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<style>
+  :root { --bg: #eef2fb; --fg: #14213d; --muted: #3c4a66; --edge: #b8c4de; --scan: #c2410c;
+    --font: "Atkinson Hyperlegible", Verdana, system-ui, sans-serif; --round: Nunito, "Atkinson Hyperlegible", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--fg); font-family: var(--font); }
+  body { padding: 10px 14px 16px; -webkit-user-select: none; user-select: none; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  h1 { margin: 0; font: 900 clamp(26px, 3.6vw, 38px)/1.1 var(--round); }
+  .lead { margin: 6px 0 16px; font-size: 20px; color: var(--muted); }
+  .actions { display: flex; gap: 8px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 8px 14px; border: 2px solid var(--edge); border-radius: 14px;
+    background: #fff; color: var(--fg); font: 700 17px var(--font); text-decoration: none; cursor: pointer; }
+  .btn svg { width: 24px; height: 24px; }
+  .btn[aria-pressed="true"] { background: var(--fg); color: #fff; border-color: var(--fg); }
+  .mats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  .mat { display: flex; flex-direction: column; height: 100%; border-radius: 22px; overflow: hidden; background: #fff; color: var(--fg); text-decoration: none;
+    border: 4px solid var(--accent); box-shadow: 0 7px 0 rgba(0,0,0,.18); }
+  .mat img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #e8ecf5; }
+  .mat .name { display: block; padding: 12px 16px 2px; font: 900 28px/1.1 var(--round); }
+  .mat .about { display: block; padding: 0 16px 16px; font-size: 18px; color: var(--muted); }
+  .mat:focus-visible, .btn:focus-visible { outline: 6px solid var(--scan); outline-offset: 3px; }
+  .is-lit { outline: 7px solid var(--scan) !important; outline-offset: 3px; }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <h1>Literacy Playground</h1>
+    <div class="actions">
+      <a class="btn" href="../"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span></a>
+      <button type="button" class="btn" id="btn-scan" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg><span>Switch scanning</span></button>
+    </div>
+  </header>
+  <p class="lead">Writing activities. Pick one.</p>
+  <ul class="mats">
+    <li><a class="mat" href="sentence/" style="--accent:#5cc97b"><img src="../home/thumbs/sentence.jpg" alt=""><span class="name">Sentence Builder</span><span class="about">Who, Does, What, Where picture words make a sentence.</span></a></li>
+    <li><a class="mat" href="story/" style="--accent:#ff9f45"><img src="../home/thumbs/story.jpg" alt=""><span class="name">Story Frames</span><span class="about">Put picture cards in order: First, Next, Then, Last.</span></a></li>
+    <li hidden id="li-letters"><a class="mat" href="letters/" style="--accent:#6fb7ff"><img src="../home/thumbs/letters.jpg" alt=""><span class="name">Letter Tiles</span><span class="about">Build words with letter tiles that say their sounds.</span></a></li>
+  </ul>
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/face-switch.js?v=20261220a"></script>
+<script>
+(function () {
+  "use strict";
+  // Scanning: Space or Enter picks the lit activity. Same switch setting as the home page.
+  var btn = document.getElementById("btn-scan"), items = [], i = -1, timer = null, on = false;
+  var speed = Math.max(0.5, Number(new URLSearchParams(location.search).get("speed")) || 2) * 1000;
+  function light(n) {
+    items.forEach(function (el) { el.classList.remove("is-lit"); });
+    i = n; if (items[i]) items[i].classList.add("is-lit");
+  }
+  function set(v) {
+    on = v; btn.setAttribute("aria-pressed", v ? "true" : "false");
+    try { sessionStorage.setItem("ag-menu-scan", v ? "1" : "0"); } catch (e) {}
+    clearInterval(timer); items = Array.prototype.slice.call(document.querySelectorAll(".mats li:not([hidden]) .mat")); light(-1);
+    if (v) { light(0); timer = setInterval(function () { if (window.FaceSwitch && FaceSwitch.holdsScan()) return; light((i + 1) % items.length); }, speed); }
+  }
+  btn.addEventListener("click", function () { set(!on); btn.blur(); });
+  document.addEventListener("keydown", function (e) {
+    if (!on || (e.key !== " " && e.key !== "Enter")) return;
+    e.preventDefault(); if (!e.repeat && items[i]) items[i].click();
+  });
+  if (window.FaceSwitch) FaceSwitch.setScanner({ items: function () { return on ? items : []; }, index: function () { return i; }, go: light, select: function () { if (items[i]) items[i].click(); } });
+  var start = !!(window.FaceSwitch && FaceSwitch.active());
+  try { if (sessionStorage.getItem("ag-menu-scan") === "1") start = true; } catch (e) {}
+  if (start) set(true);
+})();
+</script>
+</body>
+</html>
