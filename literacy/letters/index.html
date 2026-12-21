@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Letter Tiles</title>
+<meta name="description" content="Build words with letter tiles that say their sounds. Touch, switch or keyboard.">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Letter Tiles">
+<script src="../../shared/steady-touch.js?v=20261217a" data-lock></script>
+<link rel="icon" href="../../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="../story/css/style.css?v=20261221a">
+<style>
+  .wordline { display: flex; gap: 12px; align-items: stretch; }
+  .word-strip { flex: 1; min-height: 120px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px; background: #fff; border: 4px solid var(--fg); border-radius: 22px; }
+  .word-strip .ph { font-size: 22px; color: var(--muted); }
+  .tile { display: inline-flex; align-items: center; justify-content: center; min-width: 74px; height: 92px; padding: 0 10px; border-radius: 16px; border: 3px solid rgba(0,0,0,.25);
+    background: var(--t, #2f6fe0); color: #fff; font: 900 58px/1 var(--round); text-shadow: 0 2px 0 rgba(0,0,0,.25); }
+  .tile.v { --t: #e0303e; } .tile.d { --t: #1b7f4b; }
+  .tile.is-said { outline: 5px solid var(--fg); outline-offset: 2px; }
+  .pic { width: 140px; display: flex; align-items: center; justify-content: center; background: #fff; border: 4px solid var(--go); border-radius: 22px; }
+  .pic img { width: 116px; height: 116px; object-fit: contain; }
+  .keys { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .krow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 4px; border-radius: 18px; }
+  .key { min-width: 84px; height: 84px; padding: 0 10px; border-radius: 16px; border: 3px solid rgba(0,0,0,.3); background: var(--t, #2f6fe0); color: #fff;
+    font: 900 50px/1 var(--round); cursor: pointer; text-shadow: 0 2px 0 rgba(0,0,0,.25); box-shadow: 0 5px 0 rgba(0,0,0,.25); }
+  .key.v { --t: #e0303e; } .key.d { --t: #1b7f4b; }
+  .key.back { --t: #fff; color: var(--fg); font-size: 22px; text-shadow: none; }
+  .key:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+  .key:focus-visible { outline: 5px solid var(--scan); outline-offset: 2px; }
+  @media (max-width: 700px) { .key { min-width: 62px; height: 66px; font-size: 38px; } .tile { min-width: 54px; height: 70px; font-size: 42px; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Letter Tiles</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-scan" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>
+        <span>Switch scanning</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Full screen</span>
+      </button>
+    </div>
+  </header>
+  <button type="button" class="btn btn-exit" id="btn-exit" hidden>Exit full screen</button>
+
+  <section class="play">
+    <div class="wordline">
+      <div class="word-strip" id="strip" aria-live="polite"><span class="ph" id="ph">Tap letters to build a word.</span></div>
+      <div class="pic" id="pic" hidden><img id="pic-img" alt=""></div>
+    </div>
+    <div class="tools row" data-name="Word buttons">
+      <button type="button" class="big go" id="btn-sounds"><span>Say the sounds</span></button>
+      <button type="button" class="big go" id="btn-word"><span>Read the word</span></button>
+      <button type="button" class="big" id="btn-delete"><span>Delete</span></button>
+      <button type="button" class="big" id="btn-clear"><span>Clear</span></button>
+    </div>
+    <div class="keys" id="keys"></div>
+  </section>
+  <p class="credit">Letter sounds: Open Letter Sounds (CC0) and Feed the Monster by Curious Learning (CC BY). Pictures: Mulberry Symbols by Steve Lee, CC BY-SA 4.0.</p>
+</div>
+
+<script src="../../shared/audio-wake.js?v=20261129a"></script>
+<script src="../../shared/face-switch.js?v=20261220a"></script>
+<script src="../../spell/js/word-symbols.js?v=20261221a"></script>
+<script src="js/letters.js?v=20261221a"></script>
+<script src="../../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
