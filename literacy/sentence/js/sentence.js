@@ -1,6 +1,6 @@
 /* Sentence Builder: tap (or switch-scan) word cards to build a sentence, then "Read it to me".
    Words: Who / Does / What / Where, with Mulberry Symbols (../../stamps/symbols/mulberry/).
-   "Does" words change with Who: "I eat" but "Mum eats".
+   "Does" words change with Who: "I eat" but "Mom eats".
    Scanning: Space or Enter. The light steps through the columns and the sentence buttons;
    a press goes into a column, a second press picks the lit word. Links: ?scan=1, &speed=2 (seconds).
    Test hook: window.__sb. */
@@ -9,7 +9,7 @@
   var SYM = "../../stamps/symbols/mulberry/";
   var GROUPS = [
     { id: "who", name: "Who", color: "var(--who)", words: [
-      { t: "I", s: "i", self: true }, { t: "Mum", s: "mum_parent" }, { t: "Dad", s: "dad_parent" },
+      { t: "I", s: "i", self: true }, { t: "Mom", s: "mum_parent" }, { t: "Dad", s: "dad_parent" },
       { t: "the baby", s: "baby" }, { t: "the teacher", s: "teacher_1a" }, { t: "the dog", s: "dog" }, { t: "the cat", s: "cat" } ] },
     { id: "does", name: "Does", color: "var(--does)", words: [
       { t: "eat", s: "to_eat", es: "eats" }, { t: "drink", s: "to_drink", es: "drinks" }, { t: "want", s: "to_want", es: "wants" },
