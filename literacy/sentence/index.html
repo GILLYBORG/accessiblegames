@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sentence Builder</title>
+<meta name="description" content="Build a sentence from picture word cards: Who, Does, What, Where. Tap or use a switch, then hear it read aloud.">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sentences">
+<script src="../../shared/steady-touch.js?v=20261217a" data-lock></script>
+<link rel="icon" href="../../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="css/style.css?v=20261221a">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Sentence Builder</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-scan" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>
+        <span>Switch scanning</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Full screen</span>
+      </button>
+    </div>
+  </header>
+  <button type="button" class="btn btn-exit" id="btn-exit" hidden>Exit full screen</button>
+
+  <section class="strip-wrap" aria-label="My sentence">
+    <div class="strip" id="strip" aria-live="polite">
+      <p class="strip-empty" id="strip-empty">Pick words to make a sentence.</p>
+    </div>
+    <div class="strip-actions scan-group" id="grp-actions" data-name="Sentence buttons">
+      <button type="button" class="big go" id="btn-read">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4v13l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Read it to me</span>
+      </button>
+      <button type="button" class="big" id="btn-delete">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="m12 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
+        <span>Delete</span>
+      </button>
+      <button type="button" class="big" id="btn-clear">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Clear</span>
+      </button>
+    </div>
+  </section>
+
+  <main class="board" id="board" aria-label="Word cards"></main>
+  <p class="credit">Symbols: Mulberry Symbols by Steve Lee, CC BY-SA 4.0.</p>
+</div>
+
+<script src="../../shared/audio-wake.js?v=20261129a"></script>
+<script src="../../shared/face-switch.js?v=20261220a"></script>
+<script src="js/sentence.js?v=20261221a"></script>
+<script src="../../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
