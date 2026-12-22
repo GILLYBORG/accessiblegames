@@ -21,14 +21,9 @@
     var p = a.play();
     if (p && p.catch) p.catch(function () { if (onEnd) setTimeout(onEnd, 400); });
   }
-  var synth = window.speechSynthesis || null;
   function say(text) {
-    if (!synth || !window.SpeechSynthesisUtterance) return;
-    try { synth.cancel(); } catch (e) {}
-    var u = new SpeechSynthesisUtterance(text);
-    var en = (synth.getVoices() || []).filter(function (v) { return /^en/i.test(v.lang); });
-    u.voice = en.filter(function (v) { return /^(Samantha|Karen|Google US English|Microsoft Aria)/.test(v.name); })[0] || en[0] || null;
-    u.rate = 0.85; synth.speak(u);
+    if (playing) { try { playing.pause(); } catch (e) {} } // a letter sound still playing can block speech on iPad
+    if (window.LitSpeak) window.LitSpeak.say(text);
   }
 
   function cls(k) { return k.length > 1 ? "d" : VOWELS.test(k) ? "v" : ""; }
