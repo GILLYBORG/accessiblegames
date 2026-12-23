@@ -6,6 +6,10 @@
    it is hand. So overlapping fingers, side-on hands and gaps between fingers come out as they really are.
    It keeps going for a few seconds when the hand finder loses a hand (hands often hide each other).
 
+   Two more clues make it cope with a busy room by itself:
+   - It remembers what each part of the picture looked like while no hand was there. The same as before = not hand.
+   - A skin finder (js/skin.js) can say where skin that is not a face is; setSkin() takes its answer.
+
    Second way: if it has been shown the empty wall (setEmpty), whatever is different from that is shadow.
 
    All in memory, in this page. Nothing is kept or sent.
@@ -15,6 +19,9 @@
    cut.look(null, turned, hands, now) (or give the video here instead of take) -> { w, h, mask, arm, size, area, found, mix, dark }
      hands: from TuneHands (pts 0..1, mirrored). mask: 0..1 for each dot. arm: how far down the arm
      (0 = hand; in palm lengths). size: palm length in dots. mix: 0..1 how alike hand and wall colours are.
+   cut.drawn(hands, now) -> the same kind of answer, but a hand drawn around the 21 points (needs no clear picture)
+   cut.skinBox(hands) -> { x, y, s } the square (in dots of cut.picture()) to give the skin finder, or null
+   cut.setSkin(probs, side, box, hands)  its answer, 0..1 for side x side dots of that square
    cut.setEmpty() uses the last picture as the empty wall; cut.clearEmpty(); cut.reset() */
 (function () {
   "use strict";
@@ -31,6 +38,7 @@
     var sv = document.createElement("canvas"), sx = sv.getContext("2d", { willReadFrequently: true });
     var L, U, V, bin, dist, pdist, arm, prob, mask, tmp1, tmp2, tmp3, tmp4, label, stack;
     var fg = new Float32Array(NB), bgd = new Float32Array(NB), one = new Float32Array(NB), two = new Float32Array(NB), llr = new Float32Array(NB);
+    var bL, bU, bV, bN, bT, cL, cU, cV, cOk, cAt = 0, skin = null, skinMap;
     var learnt = false, last = null, goodArea = 0, empty = null, had = false, mix = 0, dark = false;
 
     function fit(vw, vh) {
@@ -42,9 +50,11 @@
       dist = new Float32Array(n); pdist = new Float32Array(n); arm = new Float32Array(n); prob = new Float32Array(n); mask = new Float32Array(n);
       tmp1 = new Float32Array(n); tmp2 = new Float32Array(n); tmp3 = new Float32Array(n); tmp4 = new Float32Array(n);
       label = new Int32Array(n); stack = new Int32Array(n);
+      bL = new Float32Array(n); bU = new Float32Array(n); bV = new Float32Array(n); bN = new Float32Array(n); bT = new Float64Array(n);
+      cL = new Float32Array(n); cU = new Float32Array(n); cV = new Float32Array(n); cOk = new Uint8Array(n); skinMap = new Float32Array(n);
       empty = null; had = false; reset();
     }
-    function reset() { learnt = false; last = null; mix = 0; goodArea = 0; if (mask) mask.fill(0); fg.fill(0); bgd.fill(0); }
+    function reset() { learnt = false; last = null; mix = 0; skin = null; kept = []; if (bT) { bT.fill(0); cOk.fill(0); } goodArea = 0; if (mask) mask.fill(0); fg.fill(0); bgd.fill(0); }
 
     function grab(video, turned) {
       cx.setTransform(1, 0, 0, 1, 0, 0);
@@ -173,6 +183,53 @@
       for (i = 0; i < n; i++) if (arm[i] < 9) arm[i] *= smooth(0.1, 0.3, dist[i] / s); // a hand in front of an arm is still hand
     }
 
+    /* What was behind: every half second, the parts with no hand in them are remembered. A part is only
+       believed after it has been empty for two looks in a row, so a hand the finder has not noticed yet
+       is not taken for the room. */
+    function remember(now, s, active) {
+      if (now - cAt < 450) return;
+      cAt = now;
+      for (var i = 0; i < n; i++) {
+        var free = !active || (dist[i] > s * 0.55 && mask[i] < 0.1 && arm[i] > 9);
+        if (!free) { cOk[i] = 0; continue; }
+        if (cOk[i]) {
+          var d = (Math.abs(L[i] - cL[i]) + Math.abs(U[i] - cU[i]) + Math.abs(V[i] - cV[i]));
+          if (bT[i]) { bL[i] += (cL[i] - bL[i]) * 0.5; bU[i] += (cU[i] - bU[i]) * 0.5; bV[i] += (cV[i] - bV[i]) * 0.5; bN[i] += (d - bN[i]) * 0.3; }
+          else { bL[i] = cL[i]; bU[i] = cU[i]; bV[i] = cV[i]; bN[i] = d; }
+          bT[i] = now;
+        }
+        cL[i] = L[i]; cU[i] = U[i]; cV[i] = V[i]; cOk[i] = 1;
+      }
+    }
+
+    function centre(hands) {
+      var x = 0, y = 0, k = 0;
+      hands.forEach(function (o) { [0, 5, 9, 17].forEach(function (j) { x += o.pts[j].x * w; y += o.pts[j].y * h; k++; }); });
+      return k ? { x: x / k, y: y / k, count: hands.length, P: hands.map(function (o) { return o.pts; }) } : null;
+    }
+    function skinBox(hands) {
+      if (!hands.length || !had) return null;
+      var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      hands.forEach(function (o) { o.pts.forEach(function (p) { x0 = Math.min(x0, p.x * w); x1 = Math.max(x1, p.x * w); y0 = Math.min(y0, p.y * h); y1 = Math.max(y1, p.y * h); }); });
+      // Hands hiding each other: keep the box that held both.
+      if (skin && last && hands.length < last.count) { x0 = Math.min(x0, skin.b[0]); x1 = Math.max(x1, skin.b[1]); y0 = Math.min(y0, skin.b[2]); y1 = Math.max(y1, skin.b[3]); }
+      if (hands.length === 1) { // the other hand may be hooked onto this one, unseen: look wider around it
+        var P = hands[0].pts, z = Math.hypot((P[0].x - P[9].x) * w, (P[0].y - P[9].y) * h) * 1.8, tx = P[4].x * w, ty = P[4].y * h;
+        x0 = Math.min(x0, tx - z); x1 = Math.max(x1, tx + z); y0 = Math.min(y0, ty - z * 0.6); y1 = Math.max(y1, ty + z * 0.6);
+      }
+      var side = Math.max(x1 - x0, y1 - y0) * 1.3;
+      return { x: (x0 + x1 - side) / 2, y: (y0 + y1 - side) / 2, s: side, b: [x0, x1, y0, y1] };
+    }
+    function setSkin(p, side, b, hands) {
+      skinMap.fill(-1);
+      var k = side / b.s, x0 = Math.max(0, Math.ceil(b.x)), x1 = Math.min(w - 1, Math.floor(b.x + b.s) - 1), y0 = Math.max(0, Math.ceil(b.y)), y1 = Math.min(h - 1, Math.floor(b.y + b.s) - 1);
+      for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
+        var fx = clamp((x + 0.5 - b.x) * k - 0.5, 0, side - 1.001), fy = clamp((y + 0.5 - b.y) * k - 0.5, 0, side - 1.001), ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy, j = iy * side + ix;
+        skinMap[y * w + x] = (p[j] * (1 - tx) + p[j + 1] * tx) * (1 - ty) + (p[j + side] * (1 - tx) + p[j + side + 1] * tx) * ty;
+      }
+      skin = { c: centre(hands), b: b.b };
+    }
+
     function take(video, turned) {
       fit(video.videoWidth || video.width, video.videoHeight || video.height);
       grab(video, turned); had = true;
@@ -192,6 +249,7 @@
       if (list.length) { paintHands(list, s); if (useOld) last.s = s; }
       else { dist.fill(1e6); if (!useOld) arm.fill(99); s = last ? last.s : 0; }
       var wall = !!empty, active = list.length > 0 || useOld;
+      if (!wall) remember(now, s || h * 0.25, active);
       if (!active && !wall) {
         last = null;
         var left = 0; for (i = 0; i < n; i++) { mask[i] *= 0.6; left += mask[i]; }
@@ -216,6 +274,31 @@
         for (i = 0; i < n; i += 37) if (mask[i] < 0.2 && dist[i] > s * 0.4) ds.push(diff(i));
         ds.sort(function (a, b) { return a - b; }); if (ds.length > 40) cutAt = clamp(ds[ds.length >> 1] * 3, 7, 17);
       }
+      // The skin finder's last answer, moved along with the hands (and trusted less the further they went).
+      var sw = 0, ox = 0, oy = 0;
+      if (skin) {
+        // Same number of hands: how far has any part of them gone, besides moving all together?
+        var c = centre(hands), gone = 0;
+        if (c && skin.c && c.count === skin.c.count) {
+          ox = Math.round(c.x - skin.c.x); oy = Math.round(c.y - skin.c.y);
+          c.P.forEach(function (P) {
+            var least = 1e9;
+            skin.c.P.forEach(function (Q) { var m = 0; [0, 4, 8, 12, 20].forEach(function (j) { m = Math.max(m, Math.hypot((P[j].x - Q[j].x) * w - ox, (P[j].y - Q[j].y) * h - oy)); }); least = Math.min(least, m); });
+            gone = Math.max(gone, least);
+          });
+          gone += Math.hypot(ox, oy) * 0.25;
+        }
+        // Does it see skin in the middle of the hands at all? (In a dim room, or with gloves, it may not.)
+        var yes = 0, cnt = 0;
+        for (i = 0; i < n; i += 3) if (dist[i] < 1) {
+          var px = i % w - ox, py = ((i / w) | 0) - oy; if (px < 0 || py < 0 || px >= w || py >= h) continue;
+          var v0 = skinMap[py * w + px]; if (v0 >= 0) { yes += v0; cnt++; }
+        }
+        sw = clamp(1.4 - gone / s / 0.12, 0, 1) * (cnt ? smooth(0.5, 0.85, yes / cnt) : 0);
+      }
+      var cw = 1.15 - 0.55 * sw;
+      // Only one hand found: skin joined on to it, near its thumb, is probably the other one.
+      var thumb = hands.length === 1 && sw > 0.3 ? { x: hands[0].pts[4].x * w, y: hands[0].pts[4].y * h } : null;
       // When hands and wall look alike, trust the hand finder's shape more than the colours.
       var edge = 0.09 - 0.075 * clamp(mix * 2.5 - 0.1, 0, 1);
       for (i = 0; i < n; i++) {
@@ -231,7 +314,23 @@
           var a = dist[i] / s, pr = a < 0.03 ? 4 : a < edge ? 1.5 : a < edge + 0.1 ? 1.5 - (a - edge) * 15 : -(a - edge - 0.1) * 28;
           if (arm[i] < 9) pr = Math.max(pr, 0.6 - arm[i] * 0.5);
           if (useOld) { var o = pdist[i] / s, po = o < 0.01 ? 1.6 : 0.6 - o * 22; if (po > pr) pr = po; }
-          if (pr > -8) z = llr[bin[i]] * 1.15 + pr; else z = -9;
+          var sp = -1;
+          if (sw && (pr > -8 || thumb)) { var sX = i % w - ox, sY = ((i / w) | 0) - oy; if (sX >= 0 && sY >= 0 && sX < w && sY < h) sp = skinMap[sY * w + sX]; }
+          if (thumb && pr < 0.8 && sp > 0.55) {
+            var td = Math.hypot(i % w - thumb.x, ((i / w) | 0) - thumb.y) / s;
+            if (td < 2.7) pr = Math.max(pr, 0.8 - Math.max(0, td - 2.3) * 10);
+          }
+          if (pr > -8) {
+            z = llr[bin[i]] * cw + pr;
+            if (bT[i]) {
+              var bd = Math.abs(L[i] - bL[i]) * 0.5 + (Math.abs(U[i] - bU[i]) + Math.abs(V[i] - bV[i])) * 1.6, old = (now - bT[i]) / 1000;
+              z += clamp((bd / (9 + bN[i] * 1.5) - 1) * 2, -2.4, 1.5) * (old < 3 ? 1 : old > 15 ? 0.3 : 1 - (old - 3) * 0.0583);
+            }
+            if (sw) {
+              // Sure about edges and fingers, sometimes unsure in the middle of a palm: there a "no" counts for less.
+              if (sp >= 0) z += sw * (sp > 0.5 ? (sp - 0.5) * 7 : (sp - 0.5) * (a < 0.03 || arm[i] < 9 ? 2 : 9));
+            }
+          } else z = -9;
         }
         prob[i] = 1 / (1 + Math.exp(-z));
       }
@@ -289,6 +388,83 @@
       return total;
     }
 
+    /* ---- The other way: a hand drawn around the 21 points ----
+       Real hand proportions: every finger tapers from knuckle to tip, the thumb is thick at its base, the palm has
+       a rounded heel. Painted once, then softened and firmed up again, which rounds the webs between the fingers. */
+    var kept = [], drawnAt = 0;
+    function drawn(hands, now, size) {
+      if (size) fit(size.w, size.h);
+      if (!n) return null;
+      had = true;
+      var dt = Math.min(0.3, (now - drawnAt) / 1000); drawnAt = now;
+      var list = hands.map(function (o) { return o.pts.map(function (p) { return { x: p.x * w, y: p.y * h }; }); });
+      function len(P) { return Math.max(Math.hypot(P[0].x - P[9].x, P[0].y - P[9].y), Math.hypot(P[5].x - P[17].x, P[5].y - P[17].y) * 1.25) || 1; }
+      // Steady when still, quick when moving: each hand follows its nearest one from before.
+      var free = kept.slice(), next = list.map(function (P) {
+        var best = -1, bd = 1e9, S = len(P);
+        free.forEach(function (o, k) { var d = Math.hypot(o.P[9].x - P[9].x, o.P[9].y - P[9].y) + Math.hypot(o.P[0].x - P[0].x, o.P[0].y - P[0].y); if (d < bd) { bd = d; best = k; } });
+        if (best < 0 || bd > S * 2.4) return { P: P, s: S, t: now, dx: 0, dy: 0 };
+        var o = free.splice(best, 1)[0], Q = P.map(function (p, j) {
+          var q = o.P[j], v = Math.hypot(p.x - q.x, p.y - q.y) / S / Math.max(dt, 0.02), a = 1 - Math.exp(-dt * (5 + v * 14));
+          return { x: q.x + (p.x - q.x) * a, y: q.y + (p.y - q.y) * a };
+        });
+        return { P: Q, s: o.s + (S - o.s) * 0.25, t: now, dx: Q[9].x - o.P[9].x, dy: Q[9].y - o.P[9].y };
+      });
+      // A hand hidden behind the other one stays for a moment, moving with it.
+      free.forEach(function (o) {
+        if (now - o.t > (next.length ? 4000 : 500)) return;
+        var m = next[0]; if (m) o.P = o.P.map(function (q) { return { x: q.x + m.dx, y: q.y + m.dy }; });
+        next.push(o);
+      });
+      kept = next.slice(0, 2);
+      if (!kept.length) { mask.fill(0); arm.fill(99); last = null; return result(0, 0, false); }
+      var s = 0; kept.forEach(function (o) { s = Math.max(s, o.s); });
+      last = { t: now, count: kept.length, s: s };
+      paintHands(kept.map(function (o) { return o.P; }), s);
+      sx.clearRect(0, 0, w, h);
+      kept.forEach(function (o) { handShape(o.P, o.s); });
+      var d = sx.getImageData(0, 0, w, h).data, i, area = 0, r = Math.max(1, Math.round(s * 0.03));
+      box.t = box.t && box.t.length === n ? box.t : new Float32Array(n); box.s = box.s && box.s.length === w ? box.s : new Float32Array(w);
+      for (i = 0; i < n; i++) tmp1[i] = d[i * 4 + 3] / 255;
+      box(tmp1, tmp2, r); box(tmp2, tmp1, r);
+      for (i = 0; i < n; i++) { mask[i] = smooth(0.22, 0.72, tmp1[i]); if (mask[i] > 0.5) area++; }
+      return result(s, area, true);
+    }
+    function limb(pts, rs) { // round spots joined by tapering sides
+      for (var i = 0; i < pts.length; i++) {
+        sx.beginPath(); sx.arc(pts[i].x, pts[i].y, rs[i], 0, 7); sx.fill();
+        if (!i) continue;
+        var a = pts[i - 1], b = pts[i], x = b.x - a.x, y = b.y - a.y, m = Math.hypot(x, y) || 1, nx = -y / m, ny = x / m;
+        sx.beginPath(); sx.moveTo(a.x + nx * rs[i - 1], a.y + ny * rs[i - 1]); sx.lineTo(b.x + nx * rs[i], b.y + ny * rs[i]);
+        sx.lineTo(b.x - nx * rs[i], b.y - ny * rs[i]); sx.lineTo(a.x - nx * rs[i - 1], a.y - ny * rs[i - 1]); sx.closePath(); sx.fill();
+      }
+    }
+    function handShape(P, s) {
+      var gaps = [[5, 9], [9, 13], [13, 17]].map(function (g) { return Math.hypot(P[g[0]].x - P[g[1]].x, P[g[0]].y - P[g[1]].y); });
+      var f = clamp((gaps[0] + gaps[1] + gaps[2]) / 3 * 0.52, s * 0.092, s * 0.128); // half a finger's width at its base
+      function mix2(a, b, t) { return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; }
+      function past(a, b, by) { var x = b.x - a.x, y = b.y - a.y, m = Math.hypot(x, y) || 1; return { x: b.x + x / m * by, y: b.y + y / m * by }; }
+      sx.fillStyle = "#fff"; sx.lineJoin = "round";
+      [[5, 1], [9, 1.02], [13, 0.97], [17, 0.86]].forEach(function (q) {
+        var j = q[0], k = f * q[1], tip = past(P[j + 2], P[j + 3], s * 0.02);
+        limb([P[j], mix2(P[j], P[j + 1], 0.55), P[j + 1], mix2(P[j + 1], P[j + 2], 0.5), P[j + 2], tip], [k * 1.08, k * 0.97, k * 0.98, k * 0.88, k * 0.85, k * 0.7]);
+      });
+      limb([mix2(P[0], P[1], 0.55), P[1], P[2], mix2(P[2], P[3], 0.5), P[3], past(P[3], P[4], s * 0.02)], [f * 1.7, f * 1.75, f * 1.3, f * 1.05, f * 1.08, f * 0.78]);
+      // The wrist's two sides, across the arm.
+      var ax = P[0].x - (P[5].x + P[9].x + P[17].x) / 3, ay = P[0].y - (P[5].y + P[9].y + P[17].y) / 3, m = Math.hypot(ax, ay) || 1; ax /= m; ay /= m;
+      var nx = -ay, ny = ax; if ((P[17].x - P[5].x) * nx + (P[17].y - P[5].y) * ny < 0) { nx = -nx; ny = -ny; }
+      var across = clamp(Math.abs((P[17].x - P[5].x) * nx + (P[17].y - P[5].y) * ny) / s, 0.35, 0.8), wr = s * (0.12 + across * 0.2);
+      var W1 = { x: P[0].x - nx * wr, y: P[0].y - ny * wr }, W2 = { x: P[0].x + nx * wr, y: P[0].y + ny * wr }, heel = mix2(W2, P[17], 0.45);
+      heel = { x: heel.x + nx * s * 0.09, y: heel.y + ny * s * 0.09 };
+      sx.beginPath(); sx.moveTo(W1.x, W1.y); sx.lineTo(P[1].x, P[1].y); sx.lineTo(P[2].x, P[2].y); sx.lineTo(P[5].x, P[5].y);
+      [5, 9, 13].forEach(function (j) { var a = mix2(P[j], P[j + 1], 0.3), b = mix2(P[j + 4], P[j + 5], 0.3); sx.lineTo((a.x + b.x) / 2, (a.y + b.y) / 2); });
+      sx.lineTo(P[17].x, P[17].y); sx.quadraticCurveTo(heel.x, heel.y, W2.x, W2.y); sx.closePath(); sx.fill();
+      sx.lineWidth = f * 0.7; sx.strokeStyle = "#fff"; sx.stroke();
+      // The arm, a little wider further down.
+      var far = { x: P[0].x + ax * s * 1.6, y: P[0].y + ay * s * 1.6 };
+      sx.beginPath(); sx.moveTo(W1.x, W1.y); sx.lineTo(far.x - nx * wr * 1.25, far.y - ny * wr * 1.25); sx.lineTo(far.x + nx * wr * 1.25, far.y + ny * wr * 1.25); sx.lineTo(W2.x, W2.y); sx.closePath(); sx.fill(); sx.stroke();
+    }
+
     var out = {};
     function result(s, area, found) {
       out.w = w; out.h = h; out.mask = mask; out.arm = arm; out.size = s; out.area = area; out.found = found;
@@ -296,7 +472,7 @@
       return out;
     }
     return {
-      take: take, look: look, reset: reset,
+      take: take, look: look, drawn: drawn, skinBox: skinBox, setSkin: setSkin, picture: function () { return cv; }, reset: reset,
       setEmpty: function () { if (!had) return false; empty = { L: L.slice(), U: U.slice(), V: V.slice() }; reset(); return true; },
       clearEmpty: function () { empty = null; reset(); },
       hasEmpty: function () { return !!empty; }
