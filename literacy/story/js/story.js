@@ -29,25 +29,7 @@
   var story = null, placed = [null, null, null, null], order = [];
 
   /* ---------- Voice ---------- */
-  var synth = window.speechSynthesis || null, voice = null;
-  function pickVoice() {
-    if (!synth) return;
-    var en = (synth.getVoices() || []).filter(function (v) { return /^en/i.test(v.lang); });
-    var prefer = ["Samantha", "Karen", "Daniel", "Google US English", "Microsoft Aria", "Microsoft Jenny"];
-    voice = null;
-    for (var i = 0; i < prefer.length && !voice; i++) for (var j = 0; j < en.length; j++) if (en[j].name.indexOf(prefer[i]) === 0) { voice = en[j]; break; }
-    if (!voice) voice = en.filter(function (v) { return v.localService; })[0] || en[0] || null;
-  }
-  if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice); }
-  function speak(text, onEnd) {
-    if (!synth || !window.SpeechSynthesisUtterance || !text) { if (onEnd) setTimeout(onEnd, 300); return; }
-    try { synth.cancel(); } catch (e) {}
-    var u = new SpeechSynthesisUtterance(text);
-    if (voice) u.voice = voice;
-    u.rate = 0.9;
-    u.onend = u.onerror = function () { if (onEnd) onEnd(); };
-    synth.speak(u);
-  }
+  function speak(text, onEnd) { if (window.LitSpeak) window.LitSpeak.say(text, onEnd); else if (onEnd) onEnd(); }
   function img(name) { var i = document.createElement("img"); i.src = SYM + name + ".svg"; i.alt = ""; i.draggable = false; return i; }
   function lower(s) { return s.charAt(0) === "I" && s.charAt(1) === " " ? s : s.charAt(0).toLowerCase() + s.slice(1); }
 

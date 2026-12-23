@@ -28,26 +28,7 @@
   var sentence = []; // [{g: groupIndex, w: word}]
 
   /* ---------- Voice ---------- */
-  var synth = window.speechSynthesis || null, voice = null;
-  function pickVoice() {
-    if (!synth) return;
-    var en = (synth.getVoices() || []).filter(function (v) { return /^en/i.test(v.lang); });
-    var prefer = ["Samantha", "Karen", "Daniel", "Google US English", "Microsoft Aria", "Microsoft Jenny"];
-    voice = null;
-    for (var i = 0; i < prefer.length && !voice; i++) for (var j = 0; j < en.length; j++) if (en[j].name.indexOf(prefer[i]) === 0) { voice = en[j]; break; }
-    if (!voice) voice = en.filter(function (v) { return v.localService; })[0] || en[0] || null;
-  }
-  if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener("voiceschanged", pickVoice); }
-  function speak(text, onWord, onEnd) {
-    if (!synth || !window.SpeechSynthesisUtterance || !text) { if (onEnd) onEnd(); return; }
-    try { synth.cancel(); } catch (e) {}
-    var u = new SpeechSynthesisUtterance(text);
-    if (voice) u.voice = voice;
-    u.rate = 0.9;
-    if (onWord) u.onboundary = function (e) { if (e.name === "word" || e.name === undefined) onWord(e.charIndex); };
-    u.onend = u.onerror = function () { if (onEnd) onEnd(); };
-    synth.speak(u);
-  }
+  function speak(text, onWord, onEnd) { if (window.LitSpeak) window.LitSpeak.say(text, onEnd, onWord); else if (onEnd) onEnd(); }
 
   /* ---------- Words ---------- */
   function isSelf() { for (var i = 0; i < sentence.length; i++) if (sentence[i].g === 0) return !!sentence[i].w.self; return true; }
