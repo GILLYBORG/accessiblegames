@@ -1,6 +1,7 @@
-/* Real Shadow Bird (test page): the real shadow of the child's own hands (js/cutout.js finds the outline)
-   on a lamp-lit wall. Hold a two-handed bird still and that same shadow slowly wakes up:
-   it breathes, an eye opens, it looks around, stretches its wings, then flies away.
+/* Real Shadow Bird (test page): the real shadow of the child's own hands (js/cutout.js finds the outline,
+   or draws a hand around the tracked points) on a plain white wall. Hold a two-handed bird still and that same shadow slowly wakes up:
+   it breathes, ruffles its feathers, leans one way and the other, stretches its wings, then flies away.
+   (No eye and no drawn-on face: SG found it creepy. The movement alone shows that it is alive.)
    Nothing is a drawn bird: the shadow that flies is the picture of the shadow as it was held.
    Test hook: window.__real */
 (function () {
@@ -10,7 +11,7 @@
   function smooth(a, b, v) { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }
 
   /* ---------- Settings (this device) ---------- */
-  var KEY = "ag-shadow-real", settings = { hold: "2", speed: "1", sounds: true, talk: true, turn: "0", fsTipSeen: false };
+  var KEY = "ag-shadow-real", settings = { hands: "camera", hold: "2", speed: "1", sounds: true, talk: true, turn: "0", fsTipSeen: false };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* ignore */ }
   function setSetting(k, v) { settings[k] = v; try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ } }
   var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -55,7 +56,7 @@
   }
   var SFX = {
     breath: function () { air(1.7, 0.09, 520, 0.8); },
-    eye: function () { [784, 1175].forEach(function (f, i) { tone(f, f, 0.7, 0.08, i * 0.12); }); },
+    ruffle: function () { air(0.5, 0.05, 1900, 0.12); },
     chirp: function () { tone(2500, 3500, 0.09, 0.09); tone(3100, 2700, 0.12, 0.07, 0.13); },
     tweet: function () { tone(2600, 3900, 0.08, 0.1); tone(3200, 4300, 0.07, 0.09, 0.12); tone(2800, 3600, 0.1, 0.09, 0.24); },
     flap: function () { air(0.3, 0.16, 700, 0.06); }
@@ -69,11 +70,8 @@
     if (Math.round(r.width) === W && Math.round(r.height) === H && D === dpr) return;
     W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height)); dpr = D;
     canvas.width = bg.width = Math.round(W * dpr); canvas.height = bg.height = Math.round(H * dpr);
-    var g = bg.getContext("2d"), R = Math.max(W, H) * 0.75;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var c = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, R);
-    c.addColorStop(0, "#fff8e8"); c.addColorStop(0.45, "#fae6c0"); c.addColorStop(0.8, "#d9aa70"); c.addColorStop(1, "#9c6a3c");
-    g.fillStyle = c; g.fillRect(0, 0, W, H);
+    var g = bg.getContext("2d");
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, bg.width, bg.height);
   }
   window.addEventListener("resize", function () { clearTimeout(fit.t); fit.t = setTimeout(fit, 80); });
 
@@ -84,7 +82,7 @@
   // Smooth the stair steps, then make the edge firm again. armTo: how much of the arm to show (palm lengths).
   function paintMask(o, g, armFrom, armTo) {
     var w = o.w, h = o.h, W2 = w * UP, H2 = h * UP;
-    if (!img || img.width !== W2 || img.height !== H2) { img = livex.createImageData(W2, H2); rowA = new Float32Array(w * h); for (var q = 0; q < img.data.length; q += 4) { img.data[q] = 26; img.data[q + 1] = 17; img.data[q + 2] = 14; } }
+    if (!img || img.width !== W2 || img.height !== H2) { img = livex.createImageData(W2, H2); rowA = new Float32Array(w * h); for (var q = 0; q < img.data.length; q += 4) { img.data[q] = 24; img.data[q + 1] = 24; img.data[q + 2] = 28; } }
     var m = o.mask, d = img.data, x, y, i;
     for (y = 0, i = 0; y < h; y++) for (x = 0; x < w; x++, i++) {
       var l = x ? i - 1 : i, r = x < w - 1 ? i + 1 : i, u = y ? w : 0, b = y < h - 1 ? w : 0;
@@ -121,13 +119,15 @@
   var chooser = window.CameraChoice.attach({ select: $("set-camera"), onChange: function () { forgetWall(); if (camOn) camStart(); } });
   function camStart() {
     audio(); camOn = true; camSince = performance.now(); cur = null; cut.reset(); showCam();
-    window.TuneHands.start({
+    var started = window.TuneHands.start({
       video: video, numHands: 2, cameraId: window.CameraChoice.saved(), onHands: onHands,
       // Copy the picture before the hand finder looks at it, so the hands and the outline match.
-      onPicture: function (v) { if (watching()) cut.take(v, settings.turn === "180"); },
+      onPicture: function (v) { if (watching() && (byCamera() || checking || counting)) cut.take(v, settings.turn === "180"); },
       onStatus: function (text, kind) { camStatus(kind === "ready" || kind === "recovered" ? "" : text.replace("Draw in the air", "Camera on")); },
       turnFor: function () { return { turn: Number(settings.turn) || 0, auto: false }; }
-    }).then(function () { camSince = performance.now(); chooser.refresh(video.srcObject); say("Make a bird with two hands. " + TIP); })
+    });
+    if (byCamera()) window.SkinFinder.load().catch(function () { /* fine without it */ });
+    started.then(function () { camSince = performance.now(); chooser.refresh(video.srcObject); say("Make a bird with two hands. " + TIP); })
       .catch(function (err) { if (err && err.message === "stopped") return; camOn = false; showCam(); });
   }
   function camStop() {
@@ -139,6 +139,7 @@
   window.addEventListener("pagehide", function () { if (camOn) camStop(); });
 
   // While the shadow is away from the hands there is nothing to look at.
+  function byCamera() { return settings.hands !== "drawn"; }
   function watching() { return !alive || alive.t <= 0.3 || checking; }
   // Every new camera picture.
   function onHands(list) {
@@ -146,7 +147,14 @@
     var t0 = performance.now();
     hands = list;
     if (list.length === 2) { seenTwo = t0; lastHands = list; }
-    var o = cut.look(null, false, list, t0); if (!o) return;
+    var o;
+    if (byCamera() || counting) {
+      // The skin finder answers a little later, about the picture it was given.
+      var box = !counting && !cut.hasEmpty() && window.SkinFinder.ready() ? cut.skinBox(list) : null;
+      if (box) window.SkinFinder.ask(cut.picture(), box, function (p, side) { if (camOn && byCamera()) { cut.setSkin(p, side, box, list); skinFrom = t0; } });
+      o = cut.look(null, false, list, t0);
+    } else o = cut.drawn(list, t0, { w: video.videoWidth, h: video.videoHeight });
+    if (!o) return;
     cur = o;
     if (!alive || checking) paintMask(cur, livex, 0.15, 1.1);
     lookMs = lookMs * 0.9 + (performance.now() - t0) * 0.1;
@@ -154,6 +162,7 @@
   }
 
   /* ---------- Is it a bird, held still? ---------- */
+  var skinFrom = 0, holdFrom = 0, fullAt = 0; // when the skin finder's picture was taken, when the hold began, when it was full
   var hold = 0, lastMatch = 0, still = null, armed = true, notBird = 0, wasBird = 0, matchArea = 0, tipKey = "", tipAt = 0;
   // The shadow in numbers: its middle, box, and how much of it is one piece (the hands touch).
   function shapeOf(o) {
@@ -192,14 +201,19 @@
       return { bird: false, two: true, joined: j };
     }
     // Hands that hide each other: the hand finder loses one. Still a bird if the shadow has not changed.
-    if (now - seenTwo < 4000 && wasBird && now - wasBird < 4000 && matchArea && Math.abs(shape.area / matchArea - 1) < 0.25) return { bird: true, guess: true };
+    if (now - seenTwo < 4000 && wasBird && now - wasBird < 4000 && matchArea && shape.area > matchArea * 0.85 && shape.area < matchArea * 1.25) return { bird: true, guess: true };
+    // Only one hand was ever found, but the shadow has a wing on each side of its thumb.
+    if (hands.length === 1) {
+      var th = hands[0].pts[4].x * cur.w, big = cur.size * 0.8;
+      if (th - shape.x0 > big && shape.x1 - th > big && shape.area > cur.size * cur.size * 2.2) return { bird: true, guess: true };
+    }
     return { bird: false, one: hands.length === 1 };
   }
   function match(now) {
     var dt = Math.min(0.4, (now - lastMatch) / 1000); lastMatch = now;
     if (counting || checking) {
       hold = 0; $("meter-fill").style.width = "0"; $("meter-text").textContent = "";
-      if (checking && !counting) words("Pink is what makes the shadow", cur.dark && !cur.wall ? "It's dark in here. A light in front of your hands will help." : cur.mix > 0.35 && !cur.wall ? "Your hands and the wall look alike. Try a plain wall in another colour." : "Turn off Check the outline to play.");
+      if (checking && !counting) words("Pink is what makes the shadow", cur.dark && !cur.wall ? "It's dark in here. A light in front of your hands will help." : cur.mix > 0.35 && !cur.wall ? "Your hands and the wall look alike. Try a plain wall in another colour." : byCamera() ? "Not a good fit? Try the Drawn hands button." : "These hands are drawn around where the camera finds your fingers.");
       return;
     }
     var s = shapeOf(cur), b = birdNow(now, s), need = Number(settings.hold), moving = false;
@@ -216,7 +230,7 @@
 
     // One tip at a time, and not flickering.
     var key = !armed ? "again" : b.bird ? "hold" : !hands.length && !cur.found ? (now - camSince > 3000 ? "none" : "start")
-      : cur.dark && !cur.wall ? "dark" : cur.mix > 0.35 && !cur.wall ? "alike" : b.two ? (b.joined ? "wings" : "join") : b.one || hands.length === 1 ? "two" : "start";
+      : cur.dark && !cur.wall ? "dark" : cur.mix > 0.35 && !cur.wall && !window.SkinFinder.ready() ? "alike" : b.two ? (b.joined ? "wings" : "join") : b.one || hands.length === 1 ? "two" : "start";
     if (key !== tipKey && now - tipAt > (key === "hold" ? 150 : 1200)) {
       tipKey = key; tipAt = now;
       var T = {
@@ -226,20 +240,25 @@
         join: ["Bring your hands together", "Hook your thumbs. They make the bird's head."],
         wings: ["Open your wings", "Spread your fingers out to the sides, palms towards you."],
         dark: ["It's dark in here", "Turn on a light in front of your hands, not behind you."],
-        alike: ["Your hands are hard to see here", "Try a plain wall in another colour behind your hands, or use Settings, Look at the empty wall."],
+        alike: ["Your hands are hard to see here", "Try a plain wall in another colour behind your hands, or use the Drawn hands button."],
         hold: ["A bird! Hold still...", ""],
         again: ["It flew away!", "Take your hands apart, then make a new bird."]
       }[key];
       words(T[0], T[1]); announce(T[0] + " " + T[1]);
     }
-    if (need && hold >= need && !checking) wake();
+    if (!hold) holdFrom = now;
+    if (!need || hold < need) { fullAt = 0; return; }
+    // Keep the best outline: wait a moment for the skin finder to have seen these held hands.
+    if (!fullAt) fullAt = now;
+    if (byCamera() && !cut.hasEmpty() && window.SkinFinder.waiting() && skinFrom <= holdFrom && now - fullAt < 1800) return;
+    wake();
   }
 
   /* ---------- Coming to life ----------
      The held shadow is kept as a picture, turned so its wings are level, and moved in thin upright strips:
      the further a strip is from the body, the more it swings, so the child's own fingers flap. */
   var alive = null, strip = document.createElement("canvas"), sg = strip.getContext("2d");
-  var T = { breath: 0.2, eye: 4.2, look: 6.0, stretch: 9.6, fly: 12.6, gone: 20.5 }; // seconds, at "Slow"
+  var T = { breath: 0.2, ruffle: 4.4, look: 6.0, stretch: 9.4, fly: 12.4, gone: 20.3 }; // seconds, at "Slow"
 
   function wake() {
     if (alive || !cur || !cur.found) return false;
@@ -247,28 +266,25 @@
     if (shape.area < s * s * 0.4) return false;
     var pair = hands.length === 2 ? hands : performance.now() - seenTwo < 4000 ? lastHands : null;
     // Level the wings: from the middle of one hand to the other.
-    var cx = shape.x, cy = shape.y, tilt = 0, head = null;
+    var cx = shape.x, cy = shape.y, tilt = 0;
     if (pair) {
       var P = pair.map(function (h) { return h.pts.map(function (p) { return { x: p.x * o.w, y: p.y * o.h }; }); });
       if (P[0][9].x > P[1][9].x) P.reverse();
       tilt = clamp(Math.atan2(P[1][9].y - P[0][9].y, P[1][9].x - P[0][9].x), -0.7, 0.7);
       cx = (P[0][0].x + P[1][0].x + P[0][4].x + P[1][4].x) / 4; cy = (P[0][9].y + P[1][9].y) / 2;
-      head = { x: (P[0][4].x + P[1][4].x) / 2, y: (P[0][4].y + P[1][4].y) / 2 };
     }
     // The kept shadow, with the arm faded shorter (two pictures, so the arm can fade away slowly).
     paintMask(o, livex, 0.15, 1.1);
     var full = copy(live), cutOff = document.createElement("canvas"); paintMask(o, cutOff.getContext("2d"), 0.02, 0.4);
-    var eye = eyeSpot(o, s, head || { x: cx, y: shape.y0 + s * 0.25 });
     var R = Math.ceil(Math.max(Math.hypot(o.w, o.h) * 0.5, s * 3)) * UP, v = view(o);
     function level(from) { // turned about the body, wings level, body in the middle
       var c = document.createElement("canvas"); c.width = c.height = R * 2; var g = c.getContext("2d");
       g.translate(R, R); g.rotate(-tilt); g.drawImage(from, -cx * UP, -cy * UP); return c;
     }
-    var ex = (eye.x - cx) * UP, ey = (eye.y - cy) * UP;
     var x = v.x + cx * v.k, y = v.y + cy * v.k, dir = x > W / 2 ? -1 : 1;
     alive = {
       t: 0, last: 0, src: level(full), bare: level(cutOff), R: R, k: v.k / UP, tilt: tilt, x: x, y: y, dir: dir, s: s * UP,
-      eye: { x: ex * Math.cos(tilt) + ey * Math.sin(tilt), y: -ex * Math.sin(tilt) + ey * Math.cos(tilt), r: eye.r * UP }, phase: 0, said: {}
+      phase: 0, said: {}
     };
     // Only the strips that have something in them.
     var reach = Math.ceil(Math.max(shape.x1 - cx, cx - shape.x0, shape.y1 - shape.y0) * UP * 1.15); alive.reach = Math.min(R, reach);
@@ -280,31 +296,14 @@
   }
   function copy(c) { var n = document.createElement("canvas"); n.width = c.width; n.height = c.height; n.getContext("2d").drawImage(c, 0, 0); return n; }
 
-  // A place for the eye: near the thumbs, where the shadow is thick enough to hold it.
-  function eyeSpot(o, s, near) {
-    var w = o.w, h = o.h, m = o.mask, best = null, bs = -1e9, R = s * 0.55, max = Math.ceil(s * 0.2);
-    for (var y = Math.max(1, (near.y - R) | 0); y < Math.min(h - 1, near.y + R); y += 2) for (var x = Math.max(1, (near.x - R) | 0); x < Math.min(w - 1, near.x + R); x += 2) {
-      if (m[y * w + x] < 0.6) continue;
-      var r = 1; // the biggest circle that fits here
-      grow: for (; r < max; r++) for (var a = 0; a < 12; a++) {
-        var X = Math.round(x + Math.cos(a * 0.5236) * r), Y = Math.round(y + Math.sin(a * 0.5236) * r);
-        if (X < 0 || Y < 0 || X >= w || Y >= h || m[Y * w + X] < 0.5) break grow;
-      }
-      var sc = Math.min(r, s * 0.13) - Math.hypot(x - near.x, y - near.y) * 0.22;
-      if (sc > bs) { bs = sc; best = { x: x, y: y, r: r }; }
-    }
-    if (!best) best = { x: near.x, y: near.y, r: s * 0.08 };
-    best.r = clamp(best.r * 0.62, s * 0.045, s * 0.085);
-    return best;
-  }
-
   function at(a, name, t, fn) { if (a.last < t && a.t >= t && !a.said[name]) { a.said[name] = 1; fn(); } }
 
   function stepAlive(dt) {
     var a = alive; a.last = a.t; a.t += dt * (Number(settings.speed) || 1);
     var t = a.t;
     at(a, "b1", T.breath + 0.2, SFX.breath); at(a, "b2", T.breath + 2.2, SFX.breath);
-    at(a, "eye", T.eye, function () { SFX.eye(); words("Look! An eye...", ""); });
+    at(a, "ruffle", T.ruffle, function () { SFX.ruffle(); words("Did it move?", ""); });
+    at(a, "look", T.look, function () { words("It's looking around...", ""); });
     at(a, "chirp", T.look + 1.3, SFX.chirp);
     at(a, "stretch", T.stretch, function () { words("It's stretching its wings...", ""); });
     at(a, "fly", T.fly, function () { SFX.tweet(); words("Off it goes!", ""); say("Your bird is flying away!"); });
@@ -337,7 +336,8 @@
     p.sx = 1 + br * 0.022; p.sy = 1 + br * 0.05; p.y -= br * a.s * a.k * 0.03;
     // It tips its head (the whole shadow leans a little) as it looks each way, then levels out to fly.
     var g = gaze(t);
-    p.lean += g.x * 0.05 * (1 - smooth(T.stretch, T.stretch + 0.6, t));
+    p.x += g * a.s * a.k * 0.06 * (1 - smooth(T.stretch, T.stretch + 0.6, t));
+    p.lean += g * 0.085 * (1 - smooth(T.stretch, T.stretch + 0.6, t));
     p.lean *= 1 - smooth(T.stretch, T.fly, t);
     if (t > T.fly) {
       var f = clamp((t - T.fly) / (T.gone - T.fly - 0.3), 0, 1), e = f * f * (1.7 - 0.7 * f), d = a.dir;
@@ -354,30 +354,29 @@
     }
     return p;
   }
-  // Where the eye looks: left, right, up, then at the child.
+  // Which way it leans to look: left, right, back to the middle.
   function gaze(t) {
-    var K = [[0, 0, 0.1], [T.look, -1, 0], [T.look + 1.4, 1, -0.1], [T.look + 2.7, 0, -0.8], [T.stretch - 0.1, 0, 0.1], [T.fly, 0.2 * (alive ? alive.dir : 1), -0.6]], x = 0, y = 0;
-    for (var i = 0; i < K.length; i++) { var u = smooth(K[i][0], K[i][0] + 0.45, t); x += (K[i][1] - x) * u; y += (K[i][2] - y) * u; }
-    return { x: x, y: y };
+    var x = 0;
+    [[T.look, -1], [T.look + 1.4, 1], [T.look + 2.7, 0]].forEach(function (k) { x += (k[1] - x) * smooth(k[0], k[0] + 0.7, t); });
+    return x;
   }
-  function lid(t) { // 0 shut, 1 open: a sleepy peek, shut again, then open; blinks now and then
-    var v = 0.35 * smooth(T.eye, T.eye + 0.6, t) * (1 - smooth(T.eye + 0.8, T.eye + 1.05, t)) + smooth(T.eye + 1.2, T.eye + 1.75, t);
-    [T.look + 1.2, T.look + 2.5, T.stretch + 0.4, T.fly + 0.9, T.fly + 3.1, T.fly + 5].forEach(function (b) { v *= clamp(Math.abs(t - b) / 0.13, 0, 1); });
-    return v;
-  }
+  function bump(t, from, long) { var u = (t - from) / long; return u <= 0 || u >= 1 ? 0 : Math.sin(u * Math.PI); }
 
   function drawAlive(g) {
     var a = alive, p = pose(a), L = strip.width, mid = L / 2, reach = a.reach, body = a.s * 0.22, step = 2;
     sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, L, L);
-    var ph = a.phase * Math.PI * 2, armGone = smooth(T.breath + 0.4, T.eye, a.t);
+    // The ruffle: a small quick shiver that runs out to the fingertips, once before looking around and once before flying.
+    var shiver = (bump(a.t, T.ruffle, 0.9) + bump(a.t, T.look + 3, 0.6) * 0.7) * (calm ? 0.4 : 1);
+    var ph = a.phase * Math.PI * 2, armGone = smooth(T.breath + 0.4, T.ruffle, a.t);
     function wings(src, alpha) {
       sg.globalAlpha = alpha;
-      if (a.big < 0.002) { sg.drawImage(src, a.R - reach, a.R - reach, reach * 2, reach * 2, mid - reach, mid - reach, reach * 2, reach * 2); return; }
+      if (a.big < 0.002 && shiver < 0.002) { sg.drawImage(src, a.R - reach, a.R - reach, reach * 2, reach * 2, mid - reach, mid - reach, reach * 2, reach * 2); return; }
       sg.drawImage(src, a.R - body, a.R - reach, body * 2, reach * 2, mid - body, mid - reach, body * 2, reach * 2);
       [-1, 1].forEach(function (side) {
         var x = body, y = 0;
         for (var u = body; u < reach; u += step) {
-          var out = (u - body) / a.s, th = a.big * smooth(0, 0.8, out) * Math.sin(ph - out * 0.55) * (1 + out * 0.12);
+          var out = (u - body) / a.s, th = a.big * smooth(0, 0.8, out) * Math.sin(ph - out * 0.55) * (1 + out * 0.12)
+            + shiver * 0.16 * smooth(0.1, 1.2, out) * Math.sin(a.t * 30 - out * 3);
           var dx = Math.cos(th) * step, sx = a.R + side * u - (side < 0 ? step : 0), X = mid + side * x - (side < 0 ? dx : 0);
           sg.drawImage(src, sx, a.R - reach, step, reach * 2, X - 0.5, mid - reach + y, dx + 1, reach * 2);
           x += dx; y -= Math.sin(th) * step * 0.95;
@@ -388,18 +387,6 @@
     wings(a.bare, 1);
     if (armGone < 1) wings(a.src, 1 - armGone);
     sg.globalAlpha = 1;
-    var o = lid(a.t);
-    if (o > 0.03) { // the eye is a hole that lets the lamp light through, with a dark pupil
-      var r = a.eye.r, ex = mid + a.eye.x, ey = mid + a.eye.y, z = gaze(a.t);
-      sg.globalCompositeOperation = "destination-out";
-      sg.beginPath(); sg.ellipse(ex, ey, r, r * o, 0, 0, 7); sg.fill();
-      sg.save(); sg.beginPath(); sg.ellipse(ex, ey, r, r * o, 0, 0, 7); sg.clip();
-      sg.globalCompositeOperation = "source-over"; sg.fillStyle = "rgb(26,17,14)";
-      sg.beginPath(); sg.arc(ex + z.x * r * 0.42, ey + z.y * r * 0.38, r * 0.5, 0, 7); sg.fill();
-      sg.globalCompositeOperation = "destination-out"; // a glint
-      sg.beginPath(); sg.arc(ex + z.x * r * 0.42 + r * 0.17, ey + z.y * r * 0.38 - r * 0.18, r * 0.14, 0, 7); sg.fill();
-      sg.restore(); sg.globalCompositeOperation = "source-over";
-    }
     g.save(); g.translate(p.x, p.y); g.rotate(p.lean); g.scale(p.k * p.sx, p.k * p.sy);
     shadow(g, function (dx, dy) { g.drawImage(strip, -mid + dx / p.k, -mid + dy / p.k); }, p.a);
     g.restore();
@@ -452,6 +439,18 @@
   $("btn-life").addEventListener("click", function (e) { press(); if (e.detail > 0) this.blur(); });
   wrap.addEventListener("click", function () { press(); });
   $("btn-check").addEventListener("click", function (e) { checking = !checking; this.setAttribute("aria-pressed", checking ? "true" : "false"); if (alive) endAlive(); tipKey = ""; tipAt = 0; if (checking && !camOn) camStart(); if (e.detail > 0) this.blur(); });
+  function showHands() {
+    $("btn-hands").setAttribute("aria-pressed", byCamera() ? "false" : "true");
+    $("hands-label").textContent = byCamera() ? "Drawn hands" : "Drawn hands: on";
+    $("set-hands").value = byCamera() ? "camera" : "drawn"; $("cut-section").hidden = !byCamera();
+  }
+  function pickHands(v) {
+    setSetting("hands", v); if (alive) endAlive(); forgetWall(); cut.reset(); hold = 0; tipKey = ""; tipAt = 0; showHands();
+    if (byCamera() && camOn) window.SkinFinder.load().catch(function () { /* fine without it */ });
+    announce(byCamera() ? "The shadow is cut out of the camera picture." : "The shadow is drawn around your fingers.");
+  }
+  $("btn-hands").addEventListener("click", function (e) { pickHands(byCamera() ? "drawn" : "camera"); if (e.detail > 0) this.blur(); });
+  $("set-hands").addEventListener("change", function () { pickHands(this.value); });
   document.addEventListener("keydown", function (e) {
     if (!$("panel-settings").hidden || !$("panel-fullscreen").hidden) { if (e.key === "Escape") closePanels(); return; }
     if (e.key === "Escape" && pseudoFs) { toggleFullscreen(); return; }
@@ -527,14 +526,14 @@
   $("btn-exit-fs").addEventListener("click", function (e) { e.stopPropagation(); toggleFullscreen(); });
 
   /* ---------- Start ---------- */
-  fit(); showCam(); cutWords();
+  fit(); showCam(); cutWords(); showHands();
   if (window.ResizeObserver) new ResizeObserver(function () { fit(); }).observe(wrap);
   if (isStandalone()) { pseudoFs = true; updateFs(); }
   requestAnimationFrame(frame);
 
   // For testing: step the magic by hand and look at the state.
   window.__real = {
-    state: function () { return { camOn: camOn, hands: hands.length, hold: hold, tip: tipKey, armed: armed, alive: alive && alive.t, eye: alive && alive.eye, mix: cur && cur.mix, dark: cur && cur.dark, wall: cut.hasEmpty(), lookMs: lookMs }; },
+    state: function () { return { camOn: camOn, hands: hands.length, hold: hold, tip: tipKey, armed: armed, alive: alive && alive.t, style: settings.hands, skin: window.SkinFinder.ready(), skinMs: window.SkinFinder.took(), mix: cur && cur.mix, dark: cur && cur.dark, wall: cut.hasEmpty(), lookMs: lookMs }; },
     byHand: function (on) { byHand = on; }, step: function (dt, quiet) { if (alive) stepAlive(dt); if (!quiet) draw(dt); }, press: press, timing: T
   };
 })();
