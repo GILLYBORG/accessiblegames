@@ -1,0 +1,8 @@
+/* Real Shadow Bird: only what is different from ../css/style.css. */
+.wall-wrap { background: #f3dfba; }
+.count {
+  position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; pointer-events: none;
+  font: 800 clamp(2rem, 9vmin, 6rem)/1.1 var(--round); color: #fff; background: rgba(0, 0, 0, 0.55); padding: 20px; white-space: pre-line;
+}
+.cam-status { font-size: clamp(1.1rem, 1.4vmin + 0.7rem, 1.5rem); }
+@media (max-height: 560px) and (min-width: 600px) { .controls { width: 210px; } }

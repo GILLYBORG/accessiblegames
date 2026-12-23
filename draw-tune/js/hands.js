@@ -10,6 +10,8 @@
        { t, tip, thumb: {x, y} 0..1 across the picture as the child sees it (mirrored),
          size, pinch (finger-thumb gap in hand sizes), index/middle/ring/pinky (how straight each finger is),
          vw, vh (picture size) }
+     onPicture(video), optional: called just before each picture is looked at, so a page can copy that
+       same picture (looking takes a moment, and the hands move on)
    TuneHands.setNumHands(n) follows 1, 2 or 4 hands. TuneHands.stop() */
 (function () {
   "use strict";
@@ -195,6 +197,7 @@
     if (now <= st.lastT) now = st.lastT + 1; // the hand finder needs a time that always goes up
     st.lastT = now;
     var res;
+    if (st.onPicture) { try { st.onPicture(v); } catch (e) { log("picture error: " + (e && e.message || e)); } }
     try { res = st.lmk.detectForVideo(v, now); } catch (e) {
       st.errs = (st.errs || 0) + 1;
       if (st.errs === 1 || st.errs % 30 === 0) log("hand finder error: " + (e && e.message || e));
@@ -250,7 +253,7 @@
     var hadCamera = !!(st && st.stream);
     stop();
     if (opts.cpu && !forceCPU) useCPU(true);
-    var my = st = { turn: 0, autoTurn: false, onTurn: opts.onTurn, turnFor: opts.turnFor, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: warmT, lastVideoTime: -1, onHands: opts.onHands || function () {} };
+    var my = st = { turn: 0, autoTurn: false, onTurn: opts.onTurn, turnFor: opts.turnFor, video: opts.video, stream: null, raf: 0, vfc: 0, lmk: null, lastT: warmT, lastVideoTime: -1, onHands: opts.onHands || function () {}, onPicture: opts.onPicture };
     setNumHands(opts.numHands);
     var status = opts.onStatus || function () {};
     st.onStatus = status;

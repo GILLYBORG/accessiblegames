@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Real Shadow Bird</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Test page: the real shadow of your own hands. Make a bird with two hands, hold still, and it slowly wakes up and flies away.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
+<!-- When you change css or js files, change the ?v= number so iPads load the new version. -->
+<link rel="stylesheet" href="../css/style.css?v=20261216b">
+<link rel="stylesheet" href="css/real.css?v=20261223a">
+<meta name="theme-color" content="#16100b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shadow Bird">
+<link rel="apple-touch-icon" href="../images/icon-180.png">
+<link rel="icon" href="../images/icon-192.png" type="image/png">
+<script src="../../shared/steady-touch.js?v=20261217a" data-lock></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <h1>Real Shadow Bird</h1>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../../" style="text-decoration:none">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fullscreen-label">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="wall-col">
+      <div class="prompt" id="prompt">
+        <div class="prompt-words">
+          <p class="prompt-title" id="prompt-title">Make a bird with two hands</p>
+          <p class="prompt-tip" id="prompt-tip">Hook your thumbs together for the head. Spread your fingers for wings. Then hold still.</p>
+        </div>
+        <div class="meter" id="meter" role="progressbar" aria-label="Holding still" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+          <div class="meter-fill" id="meter-fill"></div>
+          <span class="meter-text" id="meter-text"></span>
+        </div>
+      </div>
+      <div class="wall-wrap" id="wall-wrap">
+        <!-- The camera picture is only looked at inside this browser. It is never recorded, saved or sent. -->
+        <video id="cam" playsinline muted aria-hidden="true"></video>
+        <canvas id="wall" role="img" aria-label="The shadow wall" aria-describedby="prompt-title prompt-tip"></canvas>
+        <button type="button" class="btn btn-start" id="btn-start-cam">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7.5h3.5L8 5.5h8l1.5 2H21v11H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Turn on the camera</span>
+        </button>
+        <p class="count" id="count" hidden></p>
+        <p class="cam-status" id="cam-status" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="controls" id="controls">
+      <div class="big-row">
+        <button type="button" class="btn btn-big btn-life" id="btn-life" aria-describedby="life-desc">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.5l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="currentColor"/></svg>
+          <span>Bring it to life</span>
+        </button>
+        <span hidden id="life-desc">The shadow on the wall comes to life right now, whatever its shape. A switch press, Space or Enter does the same.</span>
+        <button type="button" class="btn btn-big btn-cam" id="btn-check" aria-pressed="false" aria-describedby="check-desc">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+          <span>Check the outline</span>
+        </button>
+        <span hidden id="check-desc">Shows the camera picture with the part that becomes the shadow coloured in.</span>
+        <button type="button" class="btn btn-big btn-cam" id="btn-cam" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7.5h3.5L8 5.5h8l1.5 2H21v11H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span id="cam-label">Camera on</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <section aria-labelledby="set-cut-title">
+        <h3 id="set-cut-title">Finding the outline</h3>
+        <p class="help" id="cut-now"></p>
+        <button type="button" class="btn" id="btn-empty" aria-describedby="empty-desc">Look at the empty wall</button>
+        <p class="help" id="empty-desc">For a busy or dim room. Keep the camera still and move out of the picture: it counts to 5, then remembers the empty wall. After that, anything new in the picture makes a shadow, arms and sleeves too. Forgotten when the page closes.</p>
+        <button type="button" class="btn" id="btn-forget" hidden>Forget the empty wall</button>
+      </section>
+      <section aria-labelledby="set-magic-title">
+        <h3 id="set-magic-title">The magic</h3>
+        <div class="field">
+          <label for="set-hold">Hold still for</label>
+          <select id="set-hold">
+            <option value="1">1 second</option>
+            <option value="2">2 seconds</option>
+            <option value="3">3 seconds</option>
+            <option value="0">Only when I press Bring it to life</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-speed">How slowly it wakes up</label>
+          <select id="set-speed">
+            <option value="1.4">A little quicker</option>
+            <option value="1">Slow</option>
+            <option value="0.7">Very slow</option>
+          </select>
+        </div>
+      </section>
+      <section aria-labelledby="set-sound-title">
+        <h3 id="set-sound-title">Sound</h3>
+        <label class="toggle" for="set-sounds">
+          <input type="checkbox" id="set-sounds">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Bird sounds: a breath, a tweet and wings</span>
+        </label>
+        <label class="toggle" for="set-talk">
+          <input type="checkbox" id="set-talk">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span class="toggle-text">Talk: say what is happening out loud</span>
+        </label>
+      </section>
+      <section aria-labelledby="set-cam-title">
+        <h3 id="set-cam-title">Camera</h3>
+        <div class="field">
+          <label for="set-camera">Camera</label>
+          <select id="set-camera"></select>
+        </div>
+        <div class="field">
+          <label for="set-turn">Which way up is the camera?</label>
+          <select id="set-turn">
+            <option value="0">The right way up</option>
+            <option value="180">Upside down (turn the picture over)</option>
+          </select>
+        </div>
+        <p class="help">The camera picture is only looked at inside this browser. It is never recorded, saved or sent anywhere, and the camera turns off when you leave the page.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="panel-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fs-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="fs-title" tabindex="-1">Play full screen</h2>
+      <button type="button" class="btn btn-primary" data-close>Done</button>
+    </div>
+    <div class="panel-body prose">
+      <p>This browser cannot hide its own address bar, so the page has hidden its buttons instead. Use <strong>Exit full screen</strong> in the corner to get them back.</p>
+      <p>For true full screen on an iPad, add the page to the Home Screen once: tap Share, then <strong>Add to Home Screen</strong>.</p>
+    </div>
+  </div>
+</div>
+
+<script src="../../shared/audio-wake.js?v=20261129a"></script>
+<script src="../../shared/camera-choice.js?v=20261220a"></script>
+<script src="../../draw-tune/js/hands.js?v=20261223a"></script>
+<script src="../js/puppets.js?v=20261216b"></script>
+<script src="js/cutout.js?v=20261223a"></script>
+<script src="js/real.js?v=20261223a"></script>
+<script src="../../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
