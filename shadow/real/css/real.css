@@ -1,6 +1,6 @@
 /* New Shadow Puppets: only what is different from ../css/style.css. */
 .wall-wrap { background: #ffffff; }
 .cam-status { font-size: clamp(1.1rem, 1.4vmin + 0.7rem, 1.5rem); }
-@media (max-height: 560px) and (min-width: 600px) { .controls { width: 270px; overflow: auto; justify-content: flex-start; } .puppets { grid-template-columns: repeat(3, 1fr); } }
+@media (max-height: 560px) and (min-width: 600px) { .controls { width: 270px; overflow: auto; justify-content: flex-start; } .puppets { grid-template-columns: repeat(4, 1fr); } }
 .pup img { background: #fff; }
 #prompt-tip { display: block; min-height: 1.35em; } /* the wall must not change size when the tip goes away */

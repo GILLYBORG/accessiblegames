@@ -1,8 +1,9 @@
 /* Shadow Puppets, new version (test page): the child's own hand shadow, drawn around the tracked points (js/hand.js),
-   on a plain white wall. Make a bird, a dog or a bunny, hold still, and that same shadow slowly wakes up and goes.
+   on a plain white wall. Make a bird, a dog, a bunny or a goat, hold still, and that same shadow slowly wakes up and goes.
    Only the child's own shadow moves: never a ready-made animal, and no eyes or faces (SG found an eye creepy).
    - Bird: the held shadow is kept as a picture and moved in thin strips, so the fingers flap.
-   - Dog and bunny: the held points themselves are moved (little finger = jaw, thumb = ear; two fingers = ears)
+   - Dog, bunny and goat: the held points themselves are moved (little finger = jaw, thumb = ear; two fingers = ears;
+     thumb = jaw, first and little finger = horns)
      and the hand is drawn again around them.
    Test hook: window.__real */
 (function () {
@@ -58,7 +59,18 @@
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.05);
   }
+  function bleat(dur, vol) { // "maaa": a buzzy voice that shakes
+    if (!settings.sounds || !audio()) return;
+    var t = ac.currentTime, o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(), shake = ac.createOscillator(), much = ac.createGain();
+    o.type = "sawtooth"; o.frequency.setValueAtTime(400, t); o.frequency.linearRampToValueAtTime(330, t + dur);
+    shake.frequency.value = 9; much.gain.value = 32; shake.connect(much); much.connect(o.frequency);
+    f.type = "bandpass"; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1150, t + dur * 0.3); f.Q.value = 1.1;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.06); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f); f.connect(g); g.connect(master); o.start(t); shake.start(t); o.stop(t + dur + 0.05); shake.stop(t + dur + 0.05);
+  }
   var SFX = {
+    maa: function () { bleat(0.95, 0.24); },
+    munch: function () { air(0.12, 0.08, 1300, 0.03); },
     breath: function () { air(1.7, 0.09, 520, 0.8); },
     ruffle: function () { air(0.5, 0.05, 1900, 0.12); },
     chirp: function () { tone(2500, 3500, 0.09, 0.09); tone(3100, 2700, 0.12, 0.07, 0.13); },
@@ -98,9 +110,17 @@
       T: { breath: 0.2, ruffle: 4.4, look: 7.6, stretch: 10.6, go: 12.4, gone: 18.4 },
       at: [[0.4, "breath"], [2.4, "breath"], [4.4, "ruffle", "Did its ear move?"], [5.7, "ruffle"], [7.6, "", "It's looking around..."],
         [10.6, "sniff", "Wiggle, wiggle..."], [10.95, "sniff"], [11.3, "sniff"], [12.4, "", "Off it goes!"]]
+    },
+    goat: {
+      name: "Goat", hands: 1, title: "Make a goat with one hand",
+      tip: "Press your thumb, middle finger and ring finger together for the nose. Put your first and little fingers up for horns.",
+      ready: "A goat! Hold still...", bye: "Your goat is skipping away!", gone: "It skipped away!",
+      T: { breath: 0.2, ruffle: 4.4, look: 6, stretch: 9, go: 13.4, gone: 19 },
+      at: [[0.4, "breath"], [2.4, "breath"], [4.4, "", "Did a horn move?"], [6, "", "It's looking around..."], [9, "munch", "Munch, munch..."],
+        [9.55, "munch"], [10.1, "munch"], [10.65, "munch"], [11.6, "maa", "Maaaa!"], [13.4, "", "Off it goes!"]]
     }
   };
-  var ORDER = ["bird", "dog", "bunny"], link = new URLSearchParams(location.search).get("puppet");
+  var ORDER = ["bird", "dog", "bunny", "goat"], link = new URLSearchParams(location.search).get("puppet");
   var pick = PUPPETS[link] ? link : PUPPETS[settings.puppet] ? settings.puppet : "bird";
   function me() { return PUPPETS[pick]; }
 
@@ -241,6 +261,22 @@
   }
   function palm(P) { return { x: (P[0].x + P[5].x + P[17].x) / 3, y: (P[0].y + P[5].y + P[17].y) / 3 }; }
   function middle(o) { var x = 0, y = 0, k = 0; o.hands.forEach(function (P) { P.forEach(function (q) { x += q.x; y += q.y; k++; }); }); return { x: x / (k || 1), y: y / (k || 1) }; }
+  // The goat: nose of thumb, middle and ring fingertips together; first and little fingers up. raw: how straight each finger is.
+  function goatScore(P, raw, size) {
+    function far(a, b) { return Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y) / size; }
+    var nose = { x: (P[12].x + P[16].x) / 2, y: (P[12].y + P[16].y) / 2 }, low = 1, sum = 0, hint = "";
+    var parts = [
+      [(0.75 - Math.min(far(4, 12), far(4, 16))) / 0.4, "Touch your thumb to your middle and ring fingertips. They make the nose."],
+      [(0.75 - far(12, 16)) / 0.4, "Press your middle and ring fingers together."],
+      [(raw.index - 1) / 0.25, "Put your first finger up for a horn."],
+      [(raw.pinky - 1) / 0.2, "Put your little finger up for the other horn."],
+      [(nose.y - P[8].y) / size / 0.6, "Point the nose sideways, with the horns up."],
+      [(nose.y - P[20].y) / size / 0.3, "Point the nose sideways, with the horns up."],
+      [Math.abs(nose.x - P[5].x) / size / 0.6, "Turn your hand so the nose points sideways."]
+    ];
+    parts.forEach(function (p) { var v = clamp(p[0], 0, 1); sum += v; if (v < low) { low = v; hint = p[1]; } });
+    return { score: 0.5 * sum / parts.length + 0.5 * low, hint: hint };
+  }
   // -> { ok, hint }. chosen: which hand of cur.hands makes the puppet.
   function check() {
     if (!cur.found) return { ok: false, hint: "" };
@@ -258,13 +294,13 @@
     H.forEach(function (P, k) {
       var raw = null, d0 = cur.size; hands.forEach(function (h) { var d = Math.hypot(h.pts[0].x * cur.w - P[0].x, h.pts[0].y * cur.h - P[0].y); if (d < d0) { d0 = d; raw = h; } });
       if (!raw) return;
-      var r = SP.score(pick, [{ px: P, index: raw.index, middle: raw.middle, ring: raw.ring, pinky: raw.pinky }]);
+      var r = pick === "goat" ? goatScore(P, raw, cur.size) : SP.score(pick, [{ px: P, index: raw.index, middle: raw.middle, ring: raw.ring, pinky: raw.pinky }]);
       var dx = P[12].x - P[0].x, dy = P[12].y - P[0].y;
       if (pick === "dog") {
         if (Math.abs(dx) < Math.abs(dy) * 1.1) r = { score: r.score * 0.45, hint: "Turn your hand so your fingers point sideways." };
         else if (P[4].y > P[17].y) r = { score: r.score * 0.45, hint: "Turn your hand over so your thumb is on top." };
         else if (Math.max(Math.hypot(P[8].x - P[12].x, P[8].y - P[12].y), Math.hypot(P[12].x - P[16].x, P[12].y - P[16].y)) > cur.size * 0.42) r = { score: r.score * 0.45, hint: "Squeeze your top three fingers together. They make the nose." };
-      } else if (-dy < Math.abs(dx)) r = { score: r.score * 0.45, hint: "Point your two fingers up." };
+      } else if (pick === "bunny" && -dy < Math.abs(dx)) r = { score: r.score * 0.45, hint: "Point your two fingers up." };
       if (r.score > best.score) best = { score: r.score, hint: r.hint, k: k };
     });
     if (best.score < 0) return { ok: false, hint: "" };
@@ -307,7 +343,7 @@
     var id = bird ? "bird" : pick === "bird" ? "" : pick; if (!id) return false;
     alive = { id: id, t: 0, last: 0, phase: 0, T: PUPPETS[id].T, done: [] };
     if (bird) wakeBird(o, v, s); else wakeHand(o.hands[which] || o.hands[0], v);
-    alive.dir = id === "dog" ? alive.face : alive.x > W / 2 ? -1 : 1;
+    alive.dir = id === "dog" || id === "goat" ? alive.face : alive.x > W / 2 ? -1 : 1;
     hold = 0; armed = false; notIt = 0; tipKey = "";
     $("meter").hidden = true; $("btn-start-cam").hidden = true;
     words("Shhh. It's waking up...", ""); say("Shhh. Your shadow is waking up.");
@@ -342,8 +378,9 @@
     alive.P = P.map(function (q) { return { x: (q.x - c.x) / s * UNIT, y: (q.y - c.y) / s * UNIT }; });
     alive.x = v.x + c.x * v.k; alive.y = v.y + c.y * v.k; alive.k = v.k * s / UNIT; alive.s = s * v.k; // on the wall: place, scale, palm length
     alive.face = P[12].x >= P[0].x ? 1 : -1;
-    // Which way opens the jaw: away from the ring finger.
+    // Which way opens the jaw: the dog's little finger goes away from the ring finger, the goat's thumb from the middle finger.
     alive.jaw = Math.sign(cross(P[17], P[20], P[17], P[16])) > 0 ? -1 : 1;
+    if (alive.id === "goat") { alive.face = P[12].x >= P[5].x ? 1 : -1; alive.jaw = Math.sign(cross(P[2], P[4], P[2], P[11])) > 0 ? -1 : 1; }
   }
   function cross(a, b, c, d) { return (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x); }
   function turn(P, about, ids, ang) {
@@ -371,6 +408,17 @@
         y -= Math.abs(Math.sin(ph / 2 * 2)) * a.s * 0.13 * trot * soft; lean += Math.sin(ph) * 0.045 * trot * soft;
         beat(a, ph / Math.PI, SFX.step);
       }
+    } else if (a.id === "goat") {
+      // Horns: the little one flicks twice, then the big one. Chewing goes round and round. Then a long "maaa", and skipping off.
+      var small = bump(t, T.ruffle, 0.3) + bump(t, T.ruffle + 0.45, 0.3) + bump(t, T.look + 2.4, 0.3), tall = bump(t, T.ruffle + 1, 0.5);
+      var chew = smooth(T.stretch, T.stretch + 0.2, t) * (1 - smooth(T.stretch + 2.1, T.stretch + 2.3, t)), maa = smooth(11.55, 11.75, t) * (1 - smooth(12.35, 12.65, t));
+      var skip = smooth(T.go, T.go + 0.5, t), step = Math.max(0, t - T.go) * 1.5, up = Math.abs(Math.sin(step * Math.PI)), round = (t - T.stretch) * Math.PI * 2 / 0.55;
+      var wide = chew * 0.09 * (1 - Math.cos(round)) + maa * (0.3 + 0.03 * Math.sin(t * 56)) + skip * 0.06 * up;
+      turn(P, 2, [3, 4], a.jaw * wide); turn(P, 9, [10, 11, 12], -a.jaw * wide * 0.12); turn(P, 13, [14, 15, 16], -a.jaw * wide * 0.12);
+      bend(P, 17, -a.face * (small * 0.45 + skip * 0.12 * Math.cos(step * Math.PI * 2) * soft)); bend(P, 5, -a.face * (tall * 0.3 + skip * 0.08 * Math.cos(step * Math.PI * 2) * soft));
+      lean = -a.face * maa * 0.16 + a.face * (g1 * 0.09 + chew * 0.02 * Math.sin(round)) * (1 - skip) - a.face * skip * 0.12 * Math.cos(step * Math.PI * 2) * soft;
+      y -= maa * a.s * 0.05;
+      if (t > T.go) { x += (end - a.x) * f * f * (1.5 - 0.5 * f); y -= up * a.s * 0.36 * skip * soft; beat(a, step + 0.9, SFX.hop); beatB(a, step, SFX.land); }
     } else {
       // Ears: one flops and comes back, then the other; they lag behind when it hops.
       var one = smooth(T.ruffle, T.ruffle + 0.35, t) * (1 - smooth(T.ruffle + 0.8, T.ruffle + 1.05, t)), two = smooth(T.ruffle + 1.3, T.ruffle + 1.65, t) * (1 - smooth(T.ruffle + 2.1, T.ruffle + 2.35, t));
