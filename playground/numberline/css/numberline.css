@@ -1,0 +1,83 @@
+/* Number line. Uses the Math Playground look (../css/style.css): a white board, the hop sizes on
+   the left, the dock underneath. Forward hops are green and solid, back hops orange and dashed,
+   so the direction never depends on colour alone. */
+:root { --fwd: #1b7f4b; --back: #b93c0a; --back-fg: #fff; --here: #1e47c2; --here-fg: #fff; }
+:root.hc { --fwd: #00ff66; --back: #ffaa00; --back-fg: #000; --here: #ffff00; --here-fg: #000; }
+
+.defs { position: absolute; }
+.nl-wrap { flex-direction: column; background: var(--board); border-radius: 8px; box-shadow: 0 0 0 1px var(--grid-5); }
+.nl-sentence {
+  flex: none; margin: 0; padding: 10px 12px 0; min-height: 1.35em; text-align: center;
+  font: 900 clamp(1.8rem, 5.5vmin + .6rem, 3.6rem)/1.15 var(--round); font-variant-numeric: tabular-nums;
+}
+.nl-sentence.long { font-size: clamp(1.1rem, 3vmin + .4rem, 2rem); }
+.nl-sentence .plus { color: var(--fwd); }
+.nl-sentence .minus { color: var(--back); }
+.nl-sentence .soft { color: var(--muted); }
+.nl-sentence .slot { display: inline-block; min-width: 1.3em; padding: 0 .15em; border: 4px dashed var(--pick); border-radius: 12px; color: var(--pick); }
+.nl-sentence .slot.found { border-style: solid; border-color: var(--right); color: var(--right); }
+.nl-fill { flex: 1 1 auto; align-self: stretch; min-height: 0; position: relative; }
+.nl-board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; touch-action: none; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.nl-board text { font-family: var(--round); font-weight: 900; pointer-events: none; }
+
+.nl-guide { stroke: var(--grid); stroke-width: 1; opacity: .7; }
+.nl-guide.five { stroke: var(--grid-5); }
+.nl-line { stroke: var(--fg); stroke-width: 7; stroke-linecap: round; }
+.nl-tip { fill: none; stroke: var(--fg); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.nl-tick { stroke: var(--fg); stroke-width: 3; stroke-linecap: round; }
+.nl-tick.big { stroke-width: 6; }
+.nl-num { fill: var(--fg); }
+.nl-here { fill: var(--here); }
+.nl-num.here { fill: var(--here-fg); }
+.nl-start { fill: none; stroke: var(--pick); stroke-width: 4; }
+.nl-start-word { fill: var(--pick); }
+.nl-target { fill: rgba(124, 58, 237, .14); stroke: var(--pick); stroke-width: 4; stroke-dasharray: 10 6; }
+
+.nl-arc { fill: none; stroke-width: 5; stroke-linecap: round; }
+.nl-arc.fwd { stroke: var(--fwd); }
+.nl-arc.back { stroke: var(--back); stroke-dasharray: 11 9; }
+.nl-head { stroke: none; }
+.nl-head.fwd { fill: var(--fwd); }
+.nl-head.back { fill: var(--back); }
+.nl-label { stroke: var(--board); stroke-width: 7; paint-order: stroke; stroke-linejoin: round; }
+.nl-label.fwd { fill: var(--fwd); }
+.nl-label.back { fill: var(--back); }
+.juicy .nl-hop.new { animation: nl-in .45s ease-out both; }
+@keyframes nl-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+
+.nl-hopper { cursor: grab; }
+.nl-hopper.lifted { cursor: grabbing; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .3)); }
+.nl-dot { fill: var(--pick); stroke: var(--fg); stroke-width: 4; }
+.nl-bubble rect { fill: var(--pick); }
+.nl-bubble text { fill: #fff; }
+.hc .nl-bubble text { fill: #000; }
+
+/* Hop sizes */
+.tray-btn.size { cursor: pointer; touch-action: manipulation; }
+.tray-btn.size svg { width: 56px; height: 24px; color: var(--muted); }
+.tray-btn.size .tray-name { font: 900 1.15rem/1.1 var(--round); }
+.tray-btn.size[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tray-btn.size[aria-pressed="true"] svg { color: inherit; }
+.tray-head { margin: 0; text-align: center; font-weight: 700; font-size: .95rem; color: var(--muted); }
+.portrait .tray-head { align-self: center; }
+
+.btn-back { background: var(--back); color: var(--back-fg); border-color: var(--back); }
+#btn-back, #btn-forward { min-width: 170px; min-height: 72px; font-size: 1.2rem; }
+.field input[type="text"] { min-height: 52px; padding: 6px 10px; border: 3px solid var(--fg); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; font-size: 1.05rem; }
+
+/* Eye gaze dwell bar */
+.dwell-float { position: fixed; z-index: 80; height: 10px; pointer-events: none; background: rgba(0, 0, 0, .15); border-radius: 5px; overflow: hidden; }
+.dwell-float span { display: block; height: 100%; background: var(--scan); transform-origin: left; transform: scaleX(0); }
+.board-wrap .burst { z-index: 70; }
+
+/* Picker */
+.stage.picking { grid-template-columns: 1fr; grid-template-areas: "board" "dock"; }
+.picker { grid-column: 1 / -1; grid-row: 1 / -1; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 8px 4px 16px; }
+.picker .kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; width: min(760px, 100%); }
+@media (max-width: 560px) {
+  .picker .kinds { grid-template-columns: 1fr; width: min(420px, 100%); }
+  #btn-back, #btn-forward { min-width: 0; flex: 1 1 40%; min-height: 64px; font-size: 1.05rem; }
+  .portrait .tray-btn.size { min-width: 64px; }
+  .tray-head { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .nl-hop { animation: none !important; } }

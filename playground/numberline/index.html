@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Number line - Math Playground</title>
+<meta name="description" content="A number line for adding and taking away. Hop forward and back and watch the number sentence grow. Works by touch, mouse, keyboard, switch and eye gaze.">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Number line">
+<link rel="icon" href="../../home/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="../css/style.css?v=20261219a">
+<link rel="stylesheet" href="css/numberline.css?v=20261228a">
+<script src="../../shared/steady-touch.js?v=20261217a" data-lock></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="bar-text">
+      <h1 id="title">Number line</h1>
+    </div>
+    <div class="actions">
+      <a class="btn" id="btn-home" href="../../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Home</span>
+      </a>
+      <a class="btn" id="btn-mats" href="../">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="13.5" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Mats</span>
+      </a>
+      <button type="button" class="btn" id="btn-play" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17C5 5 15 5 18 15M18 16l-5-2.5M18 16l2.5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Hop freely or solve</span>
+      </button>
+      <button type="button" class="btn" id="btn-undo" disabled>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Undo</span>
+      </button>
+      <button type="button" class="btn" id="btn-settings" aria-haspopup="dialog" aria-controls="panel-settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        <span>Teacher settings</span>
+      </button>
+      <button type="button" class="btn" id="btn-fullscreen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+      <!-- Our own frog, feet at 0,0 and 100 wide -->
+      <g id="frog-art">
+        <g stroke="#14532d" stroke-width="4" stroke-linejoin="round">
+          <ellipse cx="-33" cy="-15" rx="16" ry="14" fill="#2f9e4f"/><ellipse cx="33" cy="-15" rx="16" ry="14" fill="#2f9e4f"/>
+          <circle cx="-20" cy="-72" r="15" fill="#4cc06a"/><circle cx="20" cy="-72" r="15" fill="#4cc06a"/>
+          <path d="M0-72C30-72 42-52 40-32 38-12 22-5 0-5S-38-12-40-32C-42-52-30-72 0-72z" fill="#4cc06a"/>
+          <path d="M-32-1c-4-8 14-10 16-1zM32-1c4-8-14-10-16-1z" fill="#2f9e4f"/>
+        </g>
+        <ellipse cx="0" cy="-21" rx="22" ry="13" fill="#d6f5c3"/>
+        <circle cx="-20" cy="-73" r="9" fill="#fff"/><circle cx="20" cy="-73" r="9" fill="#fff"/>
+        <circle cx="-19" cy="-72" r="5" fill="#14213d"/><circle cx="21" cy="-72" r="5" fill="#14213d"/>
+        <path d="M-18-46Q0-32 18-46" fill="none" stroke="#14532d" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </defs></svg>
+    <!-- Picker: hop freely, or solve adding and taking away problems -->
+    <section class="picker" id="picker" hidden>
+      <h2 class="launch-lead">How do you want to hop?</h2>
+      <div class="kinds" id="kinds">
+        <button type="button" class="mat-tile" data-play="free">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><path d="M12 84h176" stroke="#14213d" stroke-width="5" stroke-linecap="round"/><path d="M20 76v16M52 76v16M84 76v16M116 76v16M148 76v16M180 76v16" stroke="#14213d" stroke-width="4" stroke-linecap="round"/><path d="M20 74Q36.0 22 52 74" fill="none" stroke="#1b7f4b" stroke-width="4"/><path d="M52 74Q68.0 22 84 74" fill="none" stroke="#1b7f4b" stroke-width="4"/><path d="M84 74Q100.0 22 116 74" fill="none" stroke="#1b7f4b" stroke-width="4"/><g transform="translate(116 80) scale(.42)"><use href="#frog-art"/></g><g font-family="Nunito, sans-serif" font-weight="900" font-size="17" text-anchor="middle" fill="#14213d"><text x="20" y="112">0</text><text x="52" y="112">1</text><text x="84" y="112">2</text><text x="116" y="112">3</text><text x="148" y="112">4</text><text x="180" y="112">5</text></g></svg></span>
+          <span class="mat-name">Hop freely</span>
+          <span class="mat-about">Hop forward and back. Make your own number sentence</span>
+        </button>
+        <button type="button" class="mat-tile" data-play="solve">
+          <span class="mat-art" aria-hidden="true"><svg viewBox="0 0 200 120"><path d="M12 84h176" stroke="#14213d" stroke-width="5" stroke-linecap="round"/><path d="M20 76v16M52 76v16M84 76v16M116 76v16M148 76v16M180 76v16" stroke="#14213d" stroke-width="4" stroke-linecap="round"/><g transform="translate(52 80) scale(.42)"><use href="#frog-art"/></g><text x="100" y="24" font-family="Nunito, sans-serif" font-weight="900" font-size="24" text-anchor="middle" fill="#14213d">1 + 3 = ?</text><g font-family="Nunito, sans-serif" font-weight="900" font-size="17" text-anchor="middle" fill="#14213d"><text x="20" y="112">0</text><text x="52" y="112">1</text><text x="84" y="112">2</text><text x="116" y="112">3</text><text x="148" y="112">4</text><text x="180" y="112">5</text></g></svg></span>
+          <span class="mat-name">Solve it</span>
+          <span class="mat-about">Hop to find the answer. Adding and taking away</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- How far one hop goes. Filled by numberline.js -->
+    <nav class="tray" id="tray" aria-label="Hop size"></nav>
+
+    <div class="board-wrap nl-wrap" id="board-wrap">
+      <p class="nl-sentence" id="sentence" aria-hidden="true"></p>
+      <div class="nl-fill" id="fill"><svg class="nl-board" id="board" role="img" aria-label="Number line" xmlns="http://www.w3.org/2000/svg">
+        <g id="layer-line"></g>
+        <g id="layer-arcs"></g>
+        <g id="layer-hopper"></g>
+      </svg></div>
+    </div>
+
+    <!-- What to do now. One bar for touch, switch, keyboard and eye gaze. -->
+    <div class="dock" id="dock">
+      <p class="dock-hint" id="dock-hint"></p>
+      <div class="dock-row" id="dock-hop">
+        <button type="button" class="btn big btn-back" id="btn-back"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 17C19 5 9 5 6 15M6 16l5-2.5M6 16l-2.5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Hop back</span></button>
+        <button type="button" class="btn big btn-go" id="btn-forward"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17C5 5 15 5 18 15M18 16l-5-2.5M18 16l2.5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Hop forward</span></button>
+        <button type="button" class="btn big" id="btn-start"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 21V4M6 5h11l-3 4 3 4H6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Pick a start</span></button>
+        <button type="button" class="btn big" id="btn-again"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5M5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Start again</span></button>
+        <button type="button" class="btn big" id="btn-skip"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>New problem</span></button>
+        <button type="button" class="btn big" id="btn-tell"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Tell me</span></button>
+      </div>
+      <div class="dock-row" id="dock-start" hidden>
+        <button type="button" class="btn big arrow" id="btn-left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Left</span></button>
+        <button type="button" class="btn big arrow" id="btn-right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Right</span></button>
+        <button type="button" class="btn big btn-go" id="btn-start-done"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Start here</span></button>
+      </div>
+      <div class="dock-row" id="dock-solved" hidden>
+        <button type="button" class="btn big btn-go" id="btn-next"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Next one</span></button>
+        <button type="button" class="btn big" id="btn-tell-solved"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Tell me</span></button>
+        <button type="button" class="btn big" id="btn-same"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5M5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Do it again</span></button>
+      </div>
+      <p class="scan-hint" id="scan-hint" hidden></p>
+    </div>
+  </main>
+
+  <button type="button" class="btn fs-exit" id="btn-exit-fs" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Exit full screen</span>
+  </button>
+
+  <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<div class="overlay" id="panel-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <h2 id="settings-title" tabindex="-1">Teacher settings</h2>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+    <div class="panel-body">
+      <h3>Number line</h3>
+      <div class="field">
+        <label for="set-nline">Numbers on the line</label>
+        <select id="set-nline">
+          <option value="10">0 to 10</option>
+          <option value="20">0 to 20</option>
+          <option value="100">0 to 100 (hop by tens and ones)</option>
+          <option value="neg">&minus;10 to 10</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-nsizes">Hop sizes</label>
+        <select id="set-nsizes">
+          <option value="all">Students can choose (1, 2, 5, 10)</option>
+          <option value="one">Only hops of 1</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-nnums">Numbers shown</label>
+        <select id="set-nnums">
+          <option value="all">Every number that fits</option>
+          <option value="some">Only every 5 (every 10 on 0 to 100)</option>
+          <option value="ends">Only the two ends</option>
+          <option value="none">None</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="set-nsent">Number sentence</label>
+        <select id="set-nsent" aria-describedby="set-nsent-desc">
+          <option value="join">Hops joined (3 + 4 = 7)</option>
+          <option value="each">Every hop (3 + 1 + 1 + 1 + 1 = 7)</option>
+          <option value="none">Hidden</option>
+        </select>
+      </div>
+      <p class="help" id="set-nsent-desc">Solve it always shows its problem.</p>
+      <div class="field">
+        <label for="set-nsay">After each hop, say</label>
+        <select id="set-nsay" aria-describedby="set-nsay-desc">
+          <option value="land">The number it lands on (4, 5, 6, 7)</option>
+          <option value="count">How far it has hopped (1, 2, 3, 4)</option>
+          <option value="none">Nothing</option>
+        </select>
+      </div>
+      <p class="help" id="set-nsay-desc">Students often count the number they start on as 1. Counting the hops out loud can help with that.</p>
+      <label class="toggle" for="set-nlabels">
+        <input type="checkbox" id="set-nlabels">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Show the size of each hop (+1, &minus;1)</span>
+      </label>
+      <div class="field">
+        <label for="set-nhopper">Who hops</label>
+        <select id="set-nhopper">
+          <option value="frog">A frog</option>
+          <option value="dot">A plain marker</option>
+        </select>
+      </div>
+      <div class="field" data-solve-only>
+        <label for="set-nops">Problems</label>
+        <select id="set-nops">
+          <option value="both">Adding and taking away</option>
+          <option value="add">Only adding</option>
+          <option value="take">Only taking away</option>
+        </select>
+      </div>
+      <div class="field" data-solve-only>
+        <label for="set-nown">Your own problems (leave empty for random ones)</label>
+        <input type="text" id="set-nown" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="3+4, 9-5, 6+2" aria-describedby="set-nown-desc">
+      </div>
+      <p class="help" id="set-nown-desc" data-solve-only aria-live="polite">Put a comma between problems. They come up in this order.</p>
+
+      <h3>Switch</h3>
+      <p class="help">A switch press (Space) starts the light. The light steps through Hop forward, Hop back, the hop sizes and the other buttons. After a hop the light waits on the same button, so the next press hops again.</p>
+      <div class="field">
+        <label for="set-switches">Switches</label>
+        <select id="set-switches" aria-describedby="switches-desc">
+          <option value="one">One switch (the light moves by itself)</option>
+          <option value="two">Two switches (Space moves the light, Enter picks)</option>
+        </select>
+      </div>
+      <p class="help" id="switches-desc">Most switch boxes can send Space and Enter.</p>
+      <label class="toggle" for="set-auto">
+        <input type="checkbox" id="set-auto">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Light starts by itself (no first press)</span>
+      </label>
+      <div class="field">
+        <label for="set-scan-speed">Scanning speed</label>
+        <select id="set-scan-speed">
+          <option value="1">1 second per step</option>
+          <option value="1.5">1.5 seconds per step</option>
+          <option value="2">2 seconds per step</option>
+          <option value="3">3 seconds per step</option>
+          <option value="4">4 seconds per step</option>
+          <option value="6">6 seconds per step</option>
+        </select>
+      </div>
+      <label class="toggle" for="set-say">
+        <input type="checkbox" id="set-say">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Say each choice as the light moves</span>
+      </label>
+
+      <h3>Eye gaze</h3>
+      <div class="field">
+        <label for="set-dwell">Look at something to press it</label>
+        <select id="set-dwell" aria-describedby="dwell-desc">
+          <option value="0">Off</option>
+          <option value="1">After 1 second</option>
+          <option value="1.5">After 1.5 seconds</option>
+          <option value="2">After 2 seconds</option>
+          <option value="3">After 3 seconds</option>
+        </select>
+      </div>
+      <p class="help" id="dwell-desc">For eye gaze bars that move the mouse. Look at a hop button, or look at a number on the line to go there. To hop again, look away and back. Leave off if the eye gaze software already clicks.</p>
+
+      <h3>Keyboard</h3>
+      <p class="help">Right and left arrows hop forward and back. Up and down arrows change the hop size. Backspace undoes, S starts again, T tells you where you are, N gives the next problem. Tab and Enter work on every button.</p>
+
+      <h3>Sound and look</h3>
+      <label class="toggle" for="set-voice">
+        <input type="checkbox" id="set-voice">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Voice</span>
+      </label>
+      <label class="toggle" for="set-sounds">
+        <input type="checkbox" id="set-sounds">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Sounds</span>
+      </label>
+      <div class="field">
+        <label for="set-volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" step="10">
+      </div>
+      <label class="toggle" for="set-contrast">
+        <input type="checkbox" id="set-contrast">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">High contrast</span>
+      </label>
+      <label class="toggle" for="set-calm">
+        <input type="checkbox" id="set-calm">
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-text">Calm motion (no stars)</span>
+      </label>
+
+      <h3>Share</h3>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-link">Copy a link with these settings</button>
+      </div>
+      <p class="help" id="link-status" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+
+<script src="../../shared/audio-wake.js?v=20261129a"></script>
+<script src="../../shared/face-switch.js?v=20261220a"></script>
+<script src="js/numberline.js?v=20261228a"></script>
+<script src="../../shared/draw-layer.js?v=20261220a" data-before="#btn-settings"></script>
+<script src="../../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
