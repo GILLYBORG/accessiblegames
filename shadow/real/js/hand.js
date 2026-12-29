@@ -184,6 +184,8 @@
       [5, 9, 13].forEach(function (j) { var a = mix2(P[j], P[j + 1], 0.3), b = mix2(P[j + 4], P[j + 5], 0.3); sx.lineTo((a.x + b.x) / 2, (a.y + b.y) / 2); });
       sx.lineTo(P[17].x, P[17].y); sx.quadraticCurveTo(heel.x, heel.y, W2.x, W2.y); sx.closePath(); sx.fill();
       sx.lineWidth = f * 0.7; sx.strokeStyle = "#fff"; sx.stroke();
+      // Seen from the side (the goat), the back of the hand still runs straight from the knuckles to the wrist.
+      sx.beginPath(); sx.moveTo(W1.x, W1.y); sx.lineTo(P[5].x, P[5].y); sx.lineTo(P[17].x, P[17].y); sx.lineTo(W2.x, W2.y); sx.closePath(); sx.fill();
       // The arm, a little wider further down.
       var far = { x: P[0].x + ax * s * 1.25, y: P[0].y + ay * s * 1.25 };
       sx.beginPath(); sx.moveTo(W1.x, W1.y); sx.lineTo(far.x - nx * wr * 1.25, far.y - ny * wr * 1.25); sx.lineTo(far.x + nx * wr * 1.25, far.y + ny * wr * 1.25); sx.lineTo(W2.x, W2.y); sx.closePath(); sx.fill(); sx.stroke();
