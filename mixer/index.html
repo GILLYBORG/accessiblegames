@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Visual Mixer</title>
+<meta name="description" content="Movement, sound, a switch, touch or eye gaze drives big full-screen visuals. Choose what makes it go and what it looks like, then share the mix as a link.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Nunito:wght@800&display=swap">
+<link rel="icon" href="../home/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=20261228a">
+<script src="../shared/steady-touch.js?v=20261217a" data-lock></script>
+</head>
+<body>
+<canvas id="view" role="img" aria-label="Moving lights and shapes that answer you"></canvas>
+<video id="cam" playsinline muted hidden></video>
+
+<div id="bar">
+  <a id="btn-home" class="btn" href="../"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5"/></svg><span>Home</span></a>
+  <span class="gap"></span>
+  <button id="btn-fs" class="btn" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Full screen</span></button>
+  <button id="btn-setup" class="btn" type="button" aria-expanded="false" aria-controls="panel-settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4v7M5 15v5M12 4v2M12 10v10M19 4v9M19 17v3M2.5 13h5M9.5 8h5M16.5 15h5"/></svg><span>Mixer</span></button>
+</div>
+<button id="btn-exitfs" class="btn" type="button" aria-label="Exit full screen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+<p id="status" role="status"></p>
+
+<section id="panel-settings" aria-label="Mixer controls" hidden>
+  <header><h2>Mixer</h2><button id="btn-close" class="btn" type="button" data-close>Done</button></header>
+  <div class="panel-body">
+    <h3>Start from a mix</h3>
+    <div id="mix-buttons" class="chips"></div>
+
+    <h3>What makes it go</h3>
+    <div class="source"><label class="check"><input type="checkbox" data-in="touch"> Touch or mouse press</label><i class="meter" data-meter="touch"></i></div>
+    <div class="source"><label class="check"><input type="checkbox" data-in="hover"> Eye gaze or mouse moving</label><i class="meter" data-meter="hover"></i></div>
+    <div class="source"><label class="check"><input type="checkbox" data-in="switch"> Switch (Space or Enter)</label><i class="meter" data-meter="switch"></i></div>
+    <label class="slide" data-for="switch">Each press lasts <output></output><input type="range" data-num="press" min="1" max="10" step="1" data-unit=" s"></label>
+    <div class="source"><label class="check"><input type="checkbox" data-in="move"> Body movement (camera)</label><i class="meter" data-meter="move"></i></div>
+    <div data-for="move">
+      <label class="slide">Movement sensitivity <output></output><input type="range" data-num="moveSens" min="0" max="100" step="5"></label>
+      <label class="field">Camera <select id="set-camera"></select></label>
+      <label class="check"><input type="checkbox" data-flag="showcam"> Show the camera picture behind</label>
+      <label class="check"><input type="checkbox" data-flag="flip"> Flip left and right, like a mirror</label>
+    </div>
+    <div class="source"><label class="check"><input type="checkbox" data-in="sound"> Sound (microphone)</label><i class="meter" data-meter="sound"></i></div>
+    <label class="slide" data-for="sound">Sound sensitivity <output></output><input type="range" data-num="soundSens" min="0" max="100" step="5"></label>
+    <p class="small">The camera and microphone are only used live, on this device. Nothing is recorded, saved or sent.</p>
+
+    <h3>What you see</h3>
+    <div id="look-buttons" class="chips"></div>
+    <div data-look="picture">
+      <label class="btn file"><input id="set-picture" type="file" accept="image/*"><span>Use your own picture</span></label>
+      <p class="small">Your picture stays on this screen only. It is gone when the page is refreshed, and it is not part of the share link.</p>
+    </div>
+    <label class="field">Kaleidoscope mirrors
+      <select data-pick="mirrors"><option value="0">Off</option><option value="4">4</option><option value="6">6</option><option value="8">8</option><option value="12">12</option></select></label>
+    <label class="field">Colours
+      <select data-pick="colours"><option value="rainbow">Rainbow</option><option value="ocean">Ocean</option><option value="sunset">Sunset</option><option value="northern">Northern lights</option><option value="contrast">High contrast (yellow and white)</option></select></label>
+
+    <h3>Link them together</h3>
+    <p class="small">Choose what each thing listens to, and how strongly it answers.</p>
+    <div id="links"></div>
+
+    <h3>Feel</h3>
+    <label class="slide">When nothing happens, keep going <output></output><input type="range" data-num="rest" min="0" max="100" step="5"></label>
+    <label class="slide">Sparkle trails <output></output><input type="range" data-num="trails" min="0" max="100" step="5"></label>
+    <label class="check"><input type="checkbox" data-flag="calm"> Calm (slower, softer, fewer)</label>
+    <label class="check"><input type="checkbox" data-flag="notes"> Soft notes when it wakes up</label>
+    <p id="notes-help" class="small" hidden>Notes stay quiet while the microphone is on, so the mixer does not hear itself.</p>
+
+    <h3>Share this mix</h3>
+    <button id="btn-share" class="btn wide" type="button">Copy the link</button>
+    <input id="share-link" type="text" readonly aria-label="Link to this mix" hidden>
+    <p class="small">The link opens this mix with the controls tucked away, ready for a student.</p>
+  </div>
+</section>
+
+<main id="start">
+  <div class="card">
+    <h1>Visual Mixer</h1>
+    <div id="start-shared" hidden>
+      <p id="shared-uses"></p>
+      <button id="btn-go" class="btn go" type="button">Start</button>
+    </div>
+    <div id="start-choose">
+      <p>Move, make a sound, press a switch, touch or look. The screen answers. Pick a mix to begin, then open Mixer to change anything.</p>
+      <div id="start-mixes"></div>
+    </div>
+    <p class="small">The camera and microphone are only used live, on this device. Nothing is recorded, saved or sent.</p>
+  </div>
+</main>
+
+<script src="../shared/audio-wake.js?v=20261129a"></script>
+<script src="../shared/camera-choice.js?v=20261220a"></script>
+<script src="../shared/face-switch.js?v=20261220a"></script>
+<script src="js/inputs.js?v=20261228a"></script>
+<script src="js/looks.js?v=20261228a"></script>
+<script src="js/mixer.js?v=20261228a"></script>
+<script src="../shared/fullscreen-lock.js?v=20261218c"></script>
+</body>
+</html>
